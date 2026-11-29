@@ -433,3 +433,35 @@ body.myturn #shortcutsBox, body.myturn .dicegrid, body.myturn .formula-bar, body
 body.myturn #modeSeg, body.myturn #rollBtn, body.myturn #inspBtn, body.myturn #slotCard{display:none}
 .ailobby{margin:0 0 8px;font-size:15px}
 .ailobby .ok{color:var(--good,#7fc97f)}
+/* Dnd The Game: the first tab is the master; dice only for a roll the game asks for */
+body.aimode #shortcutsBox, body.aimode .dicegrid, body.aimode .formula-bar, body.aimode #advSeg,
+body.aimode #modeSeg, body.aimode #rollBtn, body.aimode #inspBtn, body.aimode .tdice{display:none}
+body.aimode:not(.rolling) #trayWrap{display:none}
+/* Dnd The Game: dice screen, every roll of the table full screen */
+#fHead, #fClose { display: none; }
+body.aimode #trayWrap { position: fixed; inset: 0; z-index: 300; height: auto; min-height: 0; max-height: none; border-radius: 0; border: 0; box-shadow: none;
+  background: radial-gradient(ellipse at center, #3a2614 0%, #120b06 80%); }
+body.aimode #trayWrap canvas { position: absolute; left: 0; right: 0; top: 84px; height: calc(100% - 330px); min-height: 200px; }
+body.aimode #fHead { display: block; position: absolute; top: 0; left: 0; right: 0; padding: 16px 14px 6px; text-align: center; font-size: 17px; color: #e9d9b8; }
+body.aimode #fHead b { display: block; font-size: 24px; color: var(--gold); font-family: var(--display); }
+body.aimode #result { top: auto; bottom: 44px; padding: 10px 12px; background: none; font-size: 20px; }
+body.aimode #result .die { font-size: 22px; min-width: 40px; }
+body.aimode #result .big { font-size: 40px; }
+body.aimode #fClose { display: block; position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; color: var(--dim); font-size: 14px; }
+body.aimode.manual #trayWrap { height: auto; }
+.verdict { font-size: 46px; font-weight: 900; letter-spacing: .06em; line-height: 1.1; margin-top: 6px; font-family: var(--display); color: #fff; }
+.verdict.v-hit { color: #5fe07a; text-shadow: 0 0 14px rgba(60, 220, 110, .5); }
+.verdict.v-miss { color: #ff5a4a; text-shadow: 0 0 14px rgba(255, 60, 40, .45); }
+.verdict.v-crit { color: #ffd76a; text-shadow: 0 0 18px #ffb300; }
+.verdict.v-dmg { color: #ff9a3d; text-shadow: 0 0 14px rgba(255, 140, 40, .5); }
+.vsub { font-size: 18px; color: #e9d9b8; }
+.turnres .rl.hit { color: #5fe07a; }
+.turnres .rl.miss { color: #ff7a6a; }
+.turnres .rl.dmg { color: #ffb070; }
+.turnres .rl b { font-weight: 900; }
+.turnres .rl .dmgn { font-size: 18px; color: #ff9a3d; }
+/* confirmation of the important actions: above everything, even the dice screen */
+#askModal { z-index: 400; }
+#askModal p { font-size: 18px; }
+.askrow { display: flex; gap: 10px; margin-top: 14px; }
+.askrow button { flex: 1; min-height: 56px; font-size: 19px; }

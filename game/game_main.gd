@@ -29,7 +29,8 @@ var ambience := Ambience.new()
 var story := GameStory.new()
 var rng := RandomNumberGenerator.new()
 var settings := {"model": Narrator.DEFAULT_MODEL, "voice": "", "voice_on": true, "ambience_on": true, "refine": true,
-	"gemini_on": false, "gemini_key": "", "gemini_model": Narrator.GEMINI_MODEL, "gemini_cap": Narrator.GEMINI_CAP}
+	"gemini_on": false, "gemini_key": "", "gemini_model": Narrator.GEMINI_MODEL, "gemini_cap": Narrator.GEMINI_CAP,
+	"claude_on": true, "claude_model": Narrator.CLAUDE_MODEL, "claude_path": ""}
 
 var test_mode := false  # no files, no network outside this PC, no window tweaks
 var llm_in_tests := false  # tests: ask the real local model too
@@ -55,8 +56,18 @@ var btn_start: Button
 var _start_event := ""  # the opening waits for Inizia (PC or phone)
 var _ready_chars := {}  # char id -> true: phones that pressed Pronto
 var _auto_more := 0  # replies in a row the narrator went on by itself
-const NARRATION_TOKENS := 400  # one or two full paragraphs
-const MORE_MAX := 2  # replies without a question that go on by themselves
+## Group turn: when one phone acts, the others may add their action or pass;
+## the narrator then answers all of them at once. char id -> text ("" = passes).
+var _gather := {}
+var _gather_by := ""
+var _gather_clock := 0.0
+var _intro_next := ""  # the opening event, told after the introduction
+var _skip_route := false  # several actions at once: the router reads only one line
+const GATHER_SECONDS := 45.0  # nobody answers: the turn goes ahead anyway
+const NARRATION_TOKENS := 280  # a short paragraph (the prompt asks 2-4 sentences)
+const MORE_MAX := 0  # replies that go on by themselves: none, every reply ends with the players' turn
+const HOW_TO_PLAY := "Come si gioca: quando il master chiede Cosa fate?, scrivete sul telefono cosa fa il vostro personaggio (oppure toccate Parla). Quando uno agisce, gli altri possono aggiungere la loro azione o premere Passo: il master risponde a tutti insieme. Le prove si tirano dal telefono quando arriva la richiesta; in combattimento ognuno agisce nel suo turno."
+const INTRO_TEXT := "Prima di cominciare: presentati come master e, in 4-6 frasi semplici e chiare, spiega ai giocatori chi sono i loro personaggi e perché sono insieme, dove si trovano, cosa sta succedendo e qual è il primo problema da affrontare. Non svelare i segreti della traccia e non chiedere Cosa fate?: subito dopo comincia la storia."
 const MORE_TEXT := "Continua il racconto da dove ti sei fermato, senza ripetere."
 var btn_undo: Button
 var _reading := false   # reading the "Da leggere" text of the chapter aloud
@@ -91,6 +102,10 @@ var _turn_key := ""
 var _wait := 0.0
 var _wait_call: Callable = Callable()
 var _wait_max := 0.0
+## Initiative asked to the phones before the first turn: seconds left
+## (0 = not waiting). Who has not rolled by then rolls automatically.
+var _init_wait := 0.0
+const INIT_SECONDS := 40.0
 var checks: Dictionary = {}  # request id -> {label, dc, chars, results: {cid: [total, outcome]}}
 var _closing := false
 var _chapter_prose := ""
@@ -147,12 +162,15 @@ func _ready() -> void:
 	net.clients_changed.connect(func():
 		_ui_dirty = true
 		if _start_event != "":
-			_check_ready.call_deferred())
+			_check_ready.call_deferred()
+		if not _gather.is_empty():
+			_gather_update.call_deferred())
 	net.player_message.connect(toast)
 	net.player_said.connect(_on_player_said)
 	net.player_secret.connect(_on_player_secret)
 	net.player_end_turn.connect(func(cid): _end_pc_turn(cid))
 	net.player_read.connect(_on_player_read)
+	net.player_pass.connect(_on_player_pass)
 	net.player_action.connect(_on_player_action)
 	_open_story()
 	if screenshot_path != "":
@@ -183,6 +201,10 @@ func _apply_gemini() -> void:
 	narrator.gemini_key = key if bool(settings.gemini_on) else ""
 	narrator.gemini_model = str(settings.gemini_model).strip_edges() if str(settings.gemini_model).strip_edges() != "" else Narrator.GEMINI_MODEL
 	narrator.gemini_cap = maxi(1, int(settings.gemini_cap))
+	narrator.claude_on = bool(settings.claude_on) and not test_mode
+	narrator.claude_model = str(settings.claude_model).strip_edges() if str(settings.claude_model).strip_edges() != "" else Narrator.CLAUDE_MODEL
+	narrator.claude_path = str(settings.claude_path).strip_edges()
+	narrator.claude_blocked = ""
 
 
 func _save_settings() -> void:
@@ -369,8 +391,16 @@ func _modal(title_text: String, content: Control, width := 760) -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	modal_layer.add_child(center)
-	var box := UI.vbox([UI.title(title_text), content, UI.btn("Chiudi", _close_modal, 48)], 14)
-	box.custom_minimum_size = Vector2(width, 0)
+	# the content scrolls when it is taller than the window (Impostazioni on a
+	# laptop screen), so the title and Chiudi stay visible
+	var vp := get_viewport_rect().size
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, mini(int(vp.y) - 230, maxi(120, int(content.get_combined_minimum_size().y) + 10)))
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(content)
+	var box := UI.vbox([UI.title(title_text), sc, UI.btn("Chiudi", _close_modal, 48)], 14)
+	box.custom_minimum_size = Vector2(mini(width, int(vp.x) - 60), 0)
 	center.add_child(UI.card(box, UI.PANEL, 22))
 
 
@@ -478,7 +508,15 @@ func _show_settings() -> void:
 	box.add_child(UI.hbox([UI.lbl("Chiave", 17, UI.DIM), UI.expand(g_key)], 8))
 	box.add_child(UI.hbox([UI.lbl("Modello", 17, UI.DIM), UI.expand(g_model), UI.lbl("Chiamate al giorno", 17, UI.DIM), g_cap], 8))
 	box.add_child(UI.wrap_lbl("Con Ragiona acceso gemma scrive la bozza e Gemini la rilegge: italiano e regole migliori. Oltre il tetto giornaliero, senza internet o se Google rifiuta, rilegge gemma come prima. La chiave resta solo su questo PC. " + narrator.cloud_text(), 17, UI.DIM))
-	var gem := [g_on, g_key, g_model, g_cap]
+	var c_on := CheckBox.new()
+	c_on.text = "Revisione con Claude (abbonamento Claude, serve internet)"
+	c_on.button_pressed = bool(settings.claude_on)
+	var c_model := UI.edit(str(settings.claude_model), Narrator.CLAUDE_MODEL, Callable(), 200)
+	box.add_child(UI.lbl("Claude per la revisione", 20, UI.DIM))
+	box.add_child(c_on)
+	box.add_child(UI.hbox([UI.lbl("Modello", 17, UI.DIM), UI.expand(c_model)], 8))
+	box.add_child(UI.wrap_lbl("Gemini scrive la bozza e Claude la rilegge, con Claude Code e l'accesso del tuo abbonamento (nessuna chiave). Se Claude non risponde il master racconta la bozza. " + narrator.claude_text(), 17, UI.DIM))
+	var gem := [g_on, g_key, g_model, g_cap, c_on, c_model]
 	var opt: OptionButton = null
 	var vlist := voice.voices()
 	if not vlist.is_empty():
@@ -496,7 +534,10 @@ func _show_settings() -> void:
 
 
 func _apply_settings(model: LineEdit, opt: OptionButton, vlist: Array, tone: LineEdit, pinned: TextEdit, factions: TextEdit, npcs: TextEdit, gem := []) -> void:
-	if gem.size() == 4:
+	if gem.size() >= 4:
+		if gem.size() >= 6:
+			settings.claude_on = gem[4].button_pressed
+			settings.claude_model = gem[5].text.strip_edges()
 		settings.gemini_on = gem[0].button_pressed
 		settings.gemini_key = gem[1].text.strip_edges()
 		settings.gemini_model = gem[2].text.strip_edges()
@@ -582,16 +623,116 @@ func _send_input() -> void:
 	if t == "":
 		return
 	input.text = ""
+	if not _gather.is_empty():  # the PC closes the group turn
+		_gather["pc"] = t
+		_gather_flush()
+		return
 	_player_says("Il gruppo", t)
 
 
+## Characters played on a phone right now.
+func _phone_pcs() -> Array:
+	var out: Array = []
+	for cid in state.online_chars:
+		if state.is_pc(str(cid)) and not state.find_entity(str(cid)).is_empty():
+			out.append(str(cid))
+	return out
+
+
+func _who(cid: String) -> String:
+	return "Il gruppo" if cid == "pc" else str(state.find_entity(cid).get("name", "Giocatore"))
+
+
+## A phone acts. Out of a fight, with other phones at the table, the action
+## waits for theirs (or their Passo): one answer for the whole group.
+func _gather_add(cid: String, text: String) -> void:
+	if state.ini().active or (_gather.is_empty() and _phone_pcs().filter(func(x): return x != cid).is_empty()):
+		_player_says(_who(cid), text)
+		return
+	if _gather.is_empty():
+		_gather_by = _who(cid)
+		_gather_clock = 0.0
+		add_feed("Tavolo", "%s ha agito. Gli altri: scrivete cosa fate, oppure premete Passo sul telefono." % _gather_by, "info")
+	var before := str(_gather.get(cid, ""))
+	_gather[cid] = (before + " " + text).strip_edges() if before != "" else text
+	_gather_update()
+
+
+func _on_player_pass(cid: String) -> void:
+	if _gather.is_empty() or _gather.has(cid):
+		return
+	_gather[cid] = ""
+	_gather_update()
+
+
+func _gather_update() -> void:
+	if _gather.is_empty():
+		return
+	var wait: Array = []
+	var done: Array = []
+	for cid in _phone_pcs():
+		if _gather.has(cid):
+			done.append(_who(cid))
+		else:
+			wait.append({"id": cid, "name": _who(cid)})
+	if wait.is_empty():
+		_gather_flush()
+		return
+	state.ai_gather = {"by": _gather_by, "done": done, "wait": wait, "left": int(GATHER_SECONDS - _gather_clock)}
+	state.changed.emit()
+
+
+## Everyone answered (or time ran out): all the actions go to the narrator
+## together, in one request.
+func _gather_flush() -> void:
+	var acts: Array = []
+	for cid in _gather:
+		if str(_gather[cid]) != "":
+			acts.append([_who(str(cid)), str(_gather[cid])])
+	_gather = {}
+	_gather_by = ""
+	state.ai_gather = {}
+	state.changed.emit()
+	if acts.is_empty():
+		return
+	if _start_event != "":
+		_start_event = ""
+		_refresh_read_btn()
+	_auto_more = 0
+	for a in acts:
+		add_feed(a[0], a[1], "player")
+		story.add("user", a[0], a[1])
+	story.hand_over()
+	_refresh_read_btn()
+	_skip_route = acts.size() > 1
+	narrate()
+
+
+func _gather_tick(delta: float) -> void:
+	if _gather.is_empty():
+		return
+	var before := int(GATHER_SECONDS - _gather_clock)
+	_gather_clock += delta
+	if _gather_clock >= GATHER_SECONDS:
+		add_feed("Tavolo", "Tempo scaduto: il master risponde a chi ha agito.", "info")
+		_gather_flush()
+	elif int(GATHER_SECONDS - _gather_clock) != before and int(GATHER_SECONDS - _gather_clock) % 5 == 0:
+		_gather_update()
+
+
 func _on_player_said(cid: String, text: String) -> void:
-	_player_says(str(state.find_entity(cid).get("name", "Giocatore")), text)
+	if _start_event != "":  # a phone cannot start the game by writing
+		add_feed("Tavolo", "La partita non è ancora iniziata: premete Sono pronto.", "info")
+		return
+	_gather_add(cid, text)
 
 
 ## A player plots in secret: the table shows nothing, the narrator answers on
 ## that phone only, and keeps the plot in mind for the story.
 func _on_player_secret(cid: String, text: String) -> void:
+	if _start_event != "":
+		add_feed("Tavolo", "La partita non è ancora iniziata: premete Sono pronto.", "info")
+		return
 	story.add_secret(cid, str(state.find_entity(cid).get("name", "Giocatore")), text)
 	_secret_queue.append(cid)
 	if narrator.current_tag() == "prep":
@@ -613,12 +754,14 @@ func _run_secret() -> void:
 
 
 func _player_says(who: String, text: String) -> void:
-	if _start_event != "":  # speaking first also starts the game
+	if _start_event != "":  # speaking at the PC also starts the game
 		_start_event = ""
 		_refresh_read_btn()
 	_auto_more = 0
 	add_feed(who, text, "player")
 	story.add("user", who, text)
+	story.hand_over()
+	_refresh_read_btn()
 	narrate()
 
 
@@ -647,7 +790,9 @@ func narrate() -> void:
 	# first the router reads the player's line (JSON, a second or two), then
 	# the story; the filler line and the dots cover the wait
 	var last: Dictionary = story.transcript.back() if not story.transcript.is_empty() else {}
-	if bool(settings.refine) and not state.ini().active and str(last.get("role", "")) == "user" and not str(last.get("who", "")) in ["Tavolo", "Master"]:
+	var skip := _skip_route
+	_skip_route = false
+	if not skip and bool(settings.refine) and not state.ini().active and str(last.get("role", "")) == "user" and not str(last.get("who", "")) in ["Tavolo", "Master"]:
 		if narrator.ask(story.route_messages(), {"max": 80, "temp": 0.1, "tag": "route", "format": GameStory.route_schema()}):
 			_sync_phones()
 			return
@@ -660,7 +805,7 @@ func _ask_story() -> void:
 	# two passes: a hidden draft, then the draft checked against the rules
 	# and the story
 	if bool(settings.refine):
-		narrator.ask(story.messages(), {"max": NARRATION_TOKENS, "tag": "draft"})
+		narrator.ask(story.messages(), {"max": NARRATION_TOKENS, "tag": "draft", "cloud": true})
 	else:
 		narrator.ask(story.messages(), {"max": NARRATION_TOKENS})
 
@@ -715,18 +860,8 @@ func _on_chunk(piece: String) -> void:
 	var raw := str(_live.get("raw", "")) + piece
 	_live["raw"] = raw
 	if narrator.current_tag() == "rev":
-		# "Ecco il testo corretto:" must not be read aloud: the start of the
-		# revision waits until a preamble can be recognised and cut
-		var cut := GameStory.clean_revision(raw)
-		if _rev_hold:
-			if raw.length() < 60 and not raw.contains("\n"):
-				return
-			_rev_hold = false
-			voice.feed(cut)
-		else:
-			voice.feed(piece)
-		_set_feed_text(_live, GameStory.strip_tags(cut))
-		_scroll_down.call_deferred()
+		# the revision is shown and read only when it is complete: a revision
+		# cut off halfway (timeout, quota) must never reach the players
 		return
 	voice.feed(piece)
 	_set_feed_text(_live, GameStory.strip_tags(raw))
@@ -774,14 +909,23 @@ func _on_finished(full: String, ok: bool, tag: String) -> void:
 				_live["raw"] = ""
 			var msgs := story.revise_messages(full.strip_edges()) if draft != "" else story.messages()
 			_draft = full.strip_edges() if draft != "" else ""
-			# the revision goes to Gemini when it is set up (see Narrator.ask)
+			# the draft was written by Gemini (or gemma when Gemini is not
+			# there); Claude revises it. Without Claude: a gemma draft goes
+			# to Gemini as before, a Gemini draft is told as it is.
+			var from_cloud := narrator.last_cloud
+			if draft != "" and narrator.claude_ready():
+				if narrator.ask(msgs, {"max": NARRATION_TOKENS, "tag": "rev", "claude": true}):
+					return
+			if draft != "" and from_cloud:
+				_on_finished(full, true, "rev")
+				return
 			if narrator.ask(msgs, {"max": NARRATION_TOKENS, "temp": 0.4, "tag": "rev" if draft != "" else "", "cloud": draft != ""}):
 				return
 			if ok:
 				voice.feed(full)
 			_on_finished(full, ok, "")
 			return
-		"rev" when not ok and narrator.last_cloud and _rev_fallback(full):
+		"rev" when not ok and _rev_fallback(full):
 			return
 		"secret":
 			var reply := GameStory.clean_secret(full) if ok else ""
@@ -798,10 +942,13 @@ func _on_finished(full: String, ok: bool, tag: String) -> void:
 					e.kind = "info"
 			else:
 				if tag == "rev":
-					if _rev_hold:  # short reply: nothing was read yet
-						voice.feed(GameStory.clean_revision(full))
+					full = GameStory.trim_unfinished(GameStory.clean_revision(full))
+					if GameStory.strip_tags(full).strip_edges().length() < 40 and _draft != "":
+						full = GameStory.trim_unfinished(_draft)  # the revision came back empty or cut: the draft is complete
 					_rev_hold = false
-					full = GameStory.clean_revision(full)
+					voice.feed(full)
+				else:
+					full = GameStory.trim_unfinished(full)
 				var clean := GameStory.strip_tags(full)
 				_set_feed_text(e, clean)
 				UI.announce(sr, "Master: " + clean)
@@ -813,6 +960,10 @@ func _on_finished(full: String, ok: bool, tag: String) -> void:
 				_ensure_check(tags)
 				_ensure_fight(tags)
 				_go_on(clean, tags)
+			if _intro_next != "":
+				var nx := _intro_next
+				_intro_next = ""
+				_start_chapter(nx)
 	_sync_phones()
 	if _want_narration and not narrator.busy:
 		narrate()
@@ -824,17 +975,17 @@ func _on_finished(full: String, ok: bool, tag: String) -> void:
 
 ## Gemini did not revise the draft (no internet, quota, timeout): gemma
 ## revises it as before. When some words were already read, they stand.
-func _rev_fallback(partial: String) -> bool:
-	if partial.strip_edges() != "":
-		_on_finished(partial, true, "rev")
-		return true
+## A revision cut off halfway is thrown away: the draft, already complete, is
+## told instead (quicker than a second revision on this PC).
+func _rev_fallback(_partial: String) -> bool:
 	if _draft == "":
 		return false
-	toast("Gemini non risponde (%s): rilegge il narratore su questo PC." % narrator.status)
-	_rev_hold = true
-	if not _live.is_empty():
-		_live["raw"] = ""
-	return narrator.ask(story.revise_messages(_draft), {"max": NARRATION_TOKENS, "temp": 0.4, "tag": "rev"})
+	if narrator.last_claude:
+		toast("Claude non risponde (%s): il master racconta la bozza." % narrator.status)
+	elif narrator.last_cloud:
+		toast("Gemini non risponde (%s): racconta la bozza del narratore su questo PC." % narrator.status)
+	_on_finished(_draft, true, "rev")
+	return true
 
 
 ## The player's action needed a check and the narrator forgot to ask for it:
@@ -842,7 +993,7 @@ func _rev_fallback(partial: String) -> bool:
 func _ensure_check(tags: Array) -> void:
 	var pc := _want_check
 	_want_check = {}
-	if pc.is_empty() or state.ini().active or not checks.is_empty():
+	if pc.is_empty() or bool(pc.get("ask_why", false)) or state.ini().active or not checks.is_empty():
 		return
 	for t in tags:
 		if str(t[0]) in ["prova", "combattimento", "fine capitolo"]:
@@ -1212,6 +1363,13 @@ func begin_game() -> void:
 	_ready_chars.clear()
 	state.ai_lobby = []
 	_refresh_read_btn()
+	if story.is_new():
+		# first a short welcome: how to play, then who and where the
+		# characters are; the story starts when it is told
+		_intro_next = ev
+		add_feed("Tavolo", HOW_TO_PLAY, "info")
+		_event(INTRO_TEXT)
+		return
 	_start_chapter(ev)
 
 
@@ -1247,6 +1405,10 @@ func _refresh_read_btn() -> void:
 	if mode != state.ai_reading:
 		state.ai_reading = mode
 		state.changed.emit()  # the phones show Inizia / Pausa / Riprendi
+	var lock := _start_event == "" and not story.is_new()
+	if lock != state.sheet_locked:
+		state.sheet_locked = lock
+		state.changed.emit()
 	if btn_start != null:
 		btn_start.visible = _start_event != ""
 	if btn_read == null:
@@ -1329,7 +1491,14 @@ func ask_check(arg: String) -> Dictionary:
 	if chars.is_empty():
 		return {}
 	var label := Rules.check_label(type, param) + " (CD %d)" % dc
-	var r := state.make_request(chars, type, param, dc, "Il master chiede: " + Rules.check_label(type, param))
+	# the phone shows what the roll is for: the player's last action
+	var why := "Il master chiede: " + Rules.check_label(type, param)
+	for i in range(story.transcript.size() - 1, maxi(-1, story.transcript.size() - 4), -1):
+		var t: Dictionary = story.transcript[i]
+		if t.role == "user" and not str(t.who) in ["Tavolo", "Master"]:
+			why = "Per: %s (%s)" % [str(t.text).left(110), str(t.who)]
+			break
+	var r := state.make_request(chars, type, param, dc, why)
 	checks[r.id] = {"label": label, "dc": dc, "chars": chars, "results": {}, "type": type, "param": param, "reason": r.reason}
 	add_feed("Tavolo", label + ": " + ", ".join(chars.map(func(c): return str(state.find_entity(c).name))) + ". Tirate dal telefono.", "info")
 	# characters without a phone roll at once
@@ -1386,7 +1555,7 @@ func _check_done() -> void:
 			bits.append("%s %d %s" % [state.find_entity(cid).get("name", "?"), int(r[0]), "riuscita" if r[1] == "success" else "fallita"])
 		var txt: String = "%s: %s." % [ck.label, ", ".join(bits)]
 		add_feed("Tavolo", txt, "info")
-		_event("Risultato della prova. " + txt + " Racconta cosa succede.")
+		_event("Risultato della prova. " + txt + " Racconta subito l'esito concreto: chi riesce ottiene davvero quello che cercava (un'informazione precisa, un effetto, un PNG convinto); chi fallisce subisce una conseguenza chiara. La storia cambia di conseguenza. Non chiedere di nuovo la stessa prova.")
 
 
 func _roll_missing() -> void:
@@ -1414,15 +1583,60 @@ func start_combat(arg: String) -> bool:
 	_battle_map()
 	MonsterAI.reset()
 	state.roll_monster_initiative()
+	# the characters with a phone roll their own initiative; the others
+	# roll here. The first turn starts once everyone has a score.
+	var asked: Array = []
 	for c in state.ini().combatants:
 		if c.type != "pc":
 			continue
-		var e: Dictionary = state.find_entity(c.ref)
-		var d := rng.randi_range(1, 20)
-		var entry := state.add_roll({"who": e.name, "who_id": c.ref, "who_type": "pc", "kind": "Iniziativa",
-			"dice": [{"s": 20, "v": d, "drop": false}], "mod": int(c.mod), "adv": "none", "reason": "Iniziativa",
-			"secret": false, "formula": "1d20%+d" % int(c.mod)})
-		c.score = int(entry.total)
+		if state.online_chars.has(str(c.ref)):
+			asked.append(str(c.ref))
+		else:
+			_auto_initiative(c)
+	_turn_key = ""
+	_ui_dirty = true
+	if not asked.is_empty():
+		state.make_request(asked, "init", "", -1, "Combattimento! Tira l'iniziativa")
+		_init_wait = INIT_SECONDS
+		var txt0 := "Combattimento! Tirate l'iniziativa dal telefono."
+		add_feed("Tavolo", txt0, "combat")
+		voice.say(txt0)
+		return true
+	_begin_rounds()
+	return true
+
+
+func _auto_initiative(c: Dictionary) -> void:
+	var e: Dictionary = state.find_entity(c.ref)
+	var d := rng.randi_range(1, 20)
+	var entry := state.add_roll({"who": e.name, "who_id": c.ref, "who_type": "pc", "kind": "Iniziativa",
+		"dice": [{"s": 20, "v": d, "drop": false}], "mod": int(c.mod), "adv": "none", "reason": "Iniziativa",
+		"secret": false, "formula": "1d20%+d" % int(c.mod)})
+	c.score = int(entry.total)
+
+
+## Waiting for the phones' initiative: starts the first turn when everyone
+## has rolled or the time is up (the missing ones roll automatically).
+func _init_tick(delta: float) -> void:
+	if _init_wait <= 0.0:
+		return
+	if not state.ini().active:
+		_init_wait = 0.0
+		return
+	_init_wait -= delta
+	var missing: Array = state.ini().combatants.filter(func(c): return c.type == "pc" and int(c.score) == Rules.NO_SCORE)
+	if not missing.is_empty() and _init_wait > 0.0:
+		return
+	_init_wait = 0.0
+	for c in missing:
+		_auto_initiative(c)
+	for r in state.data.requests.duplicate():
+		if r.type == "init":
+			state.data.requests.erase(r)
+	_begin_rounds()
+
+
+func _begin_rounds() -> void:
 	state.sort_combatants()
 	state.next_turn()
 	var order: Array = []
@@ -1433,7 +1647,6 @@ func start_combat(arg: String) -> bool:
 	voice.say(txt)
 	_turn_key = ""
 	_ui_dirty = true
-	return true
 
 
 const NOT_MONSTERS := ["nessuno", "nessun", "niente", "nulla", "none", "nobody", "mostro", "mostri", "nemico", "nemici", "creatura", "creature", "sconosciuto", "tbd", "da definire"]
@@ -1648,12 +1861,18 @@ func _battle_map() -> void:
 		for m2 in state.data.maps:
 			if str(m2.get("name", "")) == map_name:
 				mp = m2
+		var info := SceneArt.make_map(place, 24, 16, _scene_text().to_lower().contains("notte"))
 		if mp.is_empty():
-			mp = state.add_map(map_name, SceneArt.make(place, 24, 16, _scene_text().to_lower().contains("notte")))
+			mp = state.add_map(map_name, info.img)
 			if mp.is_empty():
 				return
 			state.update_map(str(mp.id), {"cell": float(SceneArt.CELL), "ox": 0.0, "oy": 0.0, "grid": true})
 			mp = state.find_map(str(mp.id))
+		# walls and props of the picture can't be walked through (maps drawn
+		# before this kept none: same place, same picture, so they are added)
+		if not mp.has("blocked"):
+			mp["blocked"] = info.blocked
+			mp["difficult"] = info.difficult
 	mp.tokens = []
 	var n := GameState.map_size(mp)
 	var pcs: Array = []
@@ -1797,6 +2016,7 @@ func _stop_combat() -> void:
 	state.combat_end()
 	_turn_key = ""
 	_wait_call = Callable()
+	_init_wait = 0.0
 	add_feed("Tavolo", "Combattimento interrotto.", "info")
 
 
@@ -1805,8 +2025,10 @@ func _process(delta: float) -> void:
 	state.undo_tick()
 	if btn_undo:
 		btn_undo.disabled = not state.can_undo()
+	_init_tick(delta)
 	_combat_tick(delta)
 	_reading_tick(delta)
+	_gather_tick(delta)
 	_sync_clock += delta
 	# a reply being written reaches the phones about three times a second
 	if _feed_dirty and _sync_clock > (0.35 if not _live.is_empty() else 0.8):

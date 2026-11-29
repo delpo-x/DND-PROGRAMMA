@@ -642,7 +642,8 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 				var res_txt := "CRITICO" if crit else ("colpito" if hit else "mancato")
 				st.add_roll({"who": aname, "who_id": actor_id, "who_type": _who_type(st, actor_id),
 					"kind": "Attacco", "dice": r[1], "mod": bonus, "adv": _adv_name(adv),
-					"reason": "%s contro %s: %s" % [title, t.name, res_txt], "formula": "1d20%+d" % bonus}, false)
+					"reason": "%s contro %s: %s" % [title, t.name, res_txt], "formula": "1d20%+d" % bonus,
+					"res": "crit" if crit else ("hit" if hit else "miss"), "target": str(t.name)}, false)
 				var line := "%s%s contro %s: %d (%d%+d) vs CA %d, %s" % [title, (" #%d" % (i + 1)) if times > 1 else "", t.name, total, nat, bonus, ac, res_txt]
 				if nat == 1:
 					line += " (1 naturale)"
@@ -755,7 +756,7 @@ static func _deal(st, actor_id: String, tid: String, formula: String, dtype: Str
 	var r := roll(st.rng, formula, crit)
 	st.add_roll({"who": st.find_entity(actor_id).get("name", "?"), "who_id": actor_id, "who_type": _who_type(st, actor_id),
 		"kind": "Danni", "dice": r.dice, "mod": int(r.mod), "reason": "%s su %s%s" % [title, t.name, " (critico)" if crit else ""],
-		"formula": formula}, false)
+		"formula": formula, "target": str(t.name)}, false)
 	return _apply_damage(st, tid, int(r.total), dtype, lines, formula + (", dadi raddoppiati" if crit else ""), crit)
 
 
@@ -834,6 +835,7 @@ static func phone_turn(st, char_id: String) -> Dictionary:
 			"save": ABILITY_NAMES.get(str(a.save), str(a.save)), "dmg": a.dmg, "type": a.type, "dmg2": a.dmg2, "type2": a.type2,
 			"half": bool(a.half), "cond": a.cond, "times": int(a.times), "targets": int(a.targets), "lvl": int(a.lvl),
 			"conc": bool(a.conc), "ranged": bool(a.ranged), "note": a.note, "upcast": a.upcast, "up_times": bool(a.up_times),
+			"ok": action_cost(st, char_id, a) != "",
 			"friendly": a.mode == "heal" or (a.mode == "effect" and str(a.cond) in ["", "Invisibile"] and not norm(a.name).contains("anatema"))})
 	var targets: Array = []
 	for c in ini.combatants:
@@ -843,7 +845,7 @@ static func phone_turn(st, char_id: String) -> Dictionary:
 		targets.append({"ref": c.ref, "name": e.name, "ally": st.is_pc(c.ref), "me": c.ref == char_id,
 			"status": st.status_of(e), "cond": str(e.get("conditions", "")), "down": int(e.hp) <= 0,
 			"img": Art.key_for(e, "pc" if st.is_pc(c.ref) else "monster")})
-	return {"actions": acts, "targets": targets, "round": int(ini.round),
+	return {"actions": acts, "targets": targets, "round": int(ini.round), "econ": economy_text(st, char_id),
 		"concentration": str(me.get("concentration", "")),
 		"move": {"map": st.map_pos(char_id).x >= 0, "left": GameState._m(1.5 * st.move_left(char_id)),
 			"dash": st.turn_flag("dash", char_id), "dis": st.turn_flag("disengage", char_id), "prone": has_cond(me, "Prono")}}
@@ -865,6 +867,109 @@ static func phone_actions(st, char_id: String) -> Array:
 	return out
 
 
+# ------------------------------------------------------------ action economy
+## PHB 2024, one turn: one action (the Attack action gives one attack, more
+## with Extra Attack), one bonus action, movement. Kept in ini().econ:
+## {ref: {action: bool, attacks: int, bonus: bool}}, cleared at every turn.
+const BONUS_SPELLS := ["parola guaritrice", "healing word", "arma spirituale", "spiritual weapon", "passo velato",
+	"misty step", "marchio del cacciatore", "hunter's mark", "maledizione", "hex", "scudo della fede", "shield of faith",
+	"punizione", "smite", "colpo intrappolante", "ensnaring strike", "parola di guarigione"]
+const LIGHT_WEAPONS := ["pugnale", "dagger", "spada corta", "shortsword", "scimitarra", "scimitar", "ascia", "handaxe",
+	"martello leggero", "light hammer", "falcetto", "sickle", "randello", "club"]
+
+
+static func attacks_per_action(e: Dictionary) -> int:
+	var cls := norm(str(e.get("cls", "")))
+	var lv := int(e.get("level", 1))
+	var n := 1
+	for k in ["guerrier", "fighter", "ranger", "paladin", "barbar", "monac", "monk"]:
+		if cls.contains(k) and lv >= 5:
+			n = 2
+	if cls.contains("guerrier") or cls.contains("fighter"):
+		n = 4 if lv >= 20 else (3 if lv >= 11 else n)
+	return n
+
+
+static func _has_cls(e: Dictionary, words: Array, min_lv := 1) -> bool:
+	var cls := norm(str(e.get("cls", "")))
+	for k in words:
+		if cls.contains(k) and int(e.get("level", 1)) >= min_lv:
+			return true
+	return false
+
+
+static func economy(st, ref: String) -> Dictionary:
+	var all: Dictionary = st.ini().get("econ", {})
+	var ec: Dictionary = all.get(ref, {})
+	return {"action": bool(ec.get("action", false)), "attacks": int(ec.get("attacks", 0)), "bonus": bool(ec.get("bonus", false))}
+
+
+static func _is_bonus(a: Dictionary) -> bool:
+	if str(a.get("group", "")) != "Incantesimi":
+		return norm(str(a.get("name", ""))).contains("azione bonus")
+	var n := norm(str(a.get("name", "")))
+	for w in BONUS_SPELLS:
+		if n.contains(w):
+			return true
+	return false
+
+
+## What doing `a` now costs: "attack", "action", "bonus", or "" when the
+## turn has nothing left for it.
+static func action_cost(st, ref: String, a: Dictionary) -> String:
+	var ec := economy(st, ref)
+	var e: Dictionary = st.find_entity(ref)
+	if _is_bonus(a):
+		return "" if ec.bonus else "bonus"
+	if str(a.get("mode", "")) == "attack" and str(a.get("group", "")) == "Attacchi":
+		if ec.attacks > 0 and ec.attacks < attacks_per_action(e):
+			return "attack"  # the Attack action already begun
+		if not ec.action:
+			return "attack"
+		# after the Attack action: the monk's unarmed strike, or the light weapon
+		# in the other hand, as the bonus action
+		var n := norm(str(a.get("name", "")))
+		var unarmed := n.contains("senz") or n.contains("pugn") or n.contains("colpo") or n.contains("unarmed")
+		var light := false
+		for w in LIGHT_WEAPONS:
+			light = light or n.contains(w)
+		if ec.attacks > 0 and not ec.bonus and ((_has_cls(e, ["monac", "monk"]) and unarmed) or light):
+			return "bonus"
+		return ""
+	return "" if ec.action else "action"
+
+
+static func spend(st, ref: String, cost: String) -> void:
+	var all: Dictionary = st.ini().get("econ", {})
+	var ec: Dictionary = all.get(ref, {})
+	match cost:
+		"attack":
+			ec["attacks"] = int(ec.get("attacks", 0)) + 1
+			ec["action"] = true
+		"action":
+			ec["action"] = true
+		"bonus":
+			ec["bonus"] = true
+	all[ref] = ec
+	st.ini()["econ"] = all
+
+
+## What the turn still allows, in words for the phone.
+static func economy_text(st, ref: String) -> String:
+	var ec := economy(st, ref)
+	var e: Dictionary = st.find_entity(ref)
+	var bits: Array = []
+	var per := attacks_per_action(e)
+	if not ec.action:
+		bits.append("azione libera" + (" (%d attacchi)" % per if per > 1 else ""))
+	elif ec.attacks > 0 and ec.attacks < per:
+		bits.append("%d attacco%s rimasto" % [per - ec.attacks, "" if per - ec.attacks == 1 else "/i"])
+	else:
+		bits.append("azione usata")
+	bits.append("azione bonus usata" if ec.bonus else "azione bonus libera")
+	return ", ".join(bits)
+
+
 ## A combatant a player may pick: characters, and monsters the master revealed.
 static func target_visible(st, ref: String) -> bool:
 	if st.is_pc(ref):
@@ -884,6 +989,9 @@ static func phone_act(st, char_id: String, msg: Dictionary) -> Dictionary:
 	if i < 0 or i >= acts.size() or str(acts[i].name) != str(msg.get("name", "")):
 		return {"ok": false, "error": "Azione non più disponibile: riprova", "lines": []}
 	var a: Dictionary = acts[i]
+	var cost := action_cost(st, char_id, a)
+	if cost == "":
+		return {"ok": false, "error": "Hai già usato %s in questo turno: muoviti o premi Fine turno" % ("l'azione bonus" if _is_bonus(a) else "la tua azione"), "lines": []}
 	var combat: Dictionary = {}
 	for c in st.ini().combatants:
 		combat[str(c.ref)] = true
@@ -902,7 +1010,11 @@ static func phone_act(st, char_id: String, msg: Dictionary) -> Dictionary:
 		adv = "auto"
 	if bool(msg.get("insp", false)) and a.get("mode", "") == "attack" and st.use_inspiration(char_id):
 		adv = "adv"  # advantage paid with inspiration
-	return resolve(st, char_id, a, targets, {"adv": adv, "slot": clampi(int(msg.get("slot", a.lvl)), 0, 9)})
+	var res: Dictionary = resolve(st, char_id, a, targets, {"adv": adv, "slot": clampi(int(msg.get("slot", a.lvl)), 0, 9)})
+	if bool(res.get("ok", false)):
+		spend(st, char_id, cost)
+		st.touch()
+	return res
 
 
 static var _re_ca := RegEx.create_from_string(" vs CA [0-9]+")

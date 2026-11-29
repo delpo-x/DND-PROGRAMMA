@@ -60,7 +60,7 @@
     <div id="slotCard" class="card hidden"></div>
     <div id="resCard" class="card hidden"></div>
     <div id="reqCard" class="card hidden" style="border-color:var(--gold)"></div>
-    <div id="trayWrap"><canvas id="tray"></canvas><div id="result"></div></div>
+    <div id="trayWrap"><div id="fHead"></div><canvas id="tray"></canvas><div id="result"></div><div id="fClose">Tocca per chiudere</div></div>
     <div class="dicegrid" id="diceGrid"></div>
     <div class="formula-bar">
       <div class="f" id="formula">1d20</div>
@@ -125,6 +125,7 @@
   <button data-tab="log"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Registro</span></button>
 </nav>
 <div id="reqModal" class="modal hidden"><div class="box" id="reqBox"></div></div>
+<div id="askModal" class="modal hidden"><div class="box" id="askBox"></div></div>
 <div id="pickModal" class="modal hidden"><div class="box pick" id="pickBox"></div></div>
 <div id="rollMenu" class="modal hidden"><div class="box" id="rollMenuBox"></div></div>
 <div id="toast" class="toast hidden"></div>
@@ -176,8 +177,17 @@
       renderReqCard();
     } else if (m.t === 'roll') {
       var e = m.e;
-      if (e.who_id && e.who_id === S.myId) return;
-      toast(stripTags(T.rollLine(e)));
+      if (e.secret) return;
+      if (e.phone && e.who_id && e.who_id === S.myId) {
+        // my own roll, already on screen: add the master's verdict
+        if (e.outcome && document.body.classList.contains('rolling')) $('result').insertAdjacentHTML('beforeend', verdictHtml(e));
+        return;
+      }
+      if (!document.body.classList.contains('aimode')) { if (e.who_id !== S.myId) toast(stripTags(T.rollLine(e))); return; }
+      if (e.kind === 'Iniziativa' && e.who_id !== S.myId) return;  // the order is announced at the start
+      FQ.push(e);
+      if (FQ.length > 10) FQ.shift();
+      playFocus();
     } else if (m.t === 'act_result') {
       S.act.busy = false;
       S.act.result = { title: m.title, lines: m.lines || [] };
@@ -195,6 +205,14 @@
   function isTypingField(el) { return el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit)$/i.test(el.type))); }
   document.addEventListener('focusin', function (ev) { if (isTypingField(ev.target)) document.body.classList.add('typing'); });
   document.addEventListener('focusout', function () { setTimeout(function () { if (!isTypingField(document.activeElement)) document.body.classList.remove('typing'); }, 0); });
+  // a field redrawn or disabled while in focus sends no focusout: without this
+  // check the tab bar would stay hidden until the page is reloaded
+  function fixTyping() {
+    var el = document.activeElement;
+    if (document.body.classList.contains('typing') && !(isTypingField(el) && document.contains(el) && !el.disabled)) document.body.classList.remove('typing');
+  }
+  setInterval(fixTyping, 700);
+  document.addEventListener('touchstart', function () { setTimeout(fixTyping, 0); }, { passive: true });
   function stripTags(h) { var d = document.createElement('div'); d.innerHTML = h; return d.textContent; }
 
   function toast(text) {
@@ -308,9 +326,23 @@
   }
 
   function renderAll() {
+    setTimeout(fixTyping, 0);
     renderJoin();
     if (!S.me) return;
     $('topName').textContent = S.me.name + (S.me.inspiration ? ' ✦' : '');
+    // Dnd The Game: the first tab is the master. Free dice, shortcuts and
+    // character values are not on it: the dice show up only for a roll the
+    // game asks for, slots and resources go to the Scheda tab.
+    var aim = !!(S.view && S.view.ai);
+    document.body.classList.toggle('aimode', aim);
+    $('tabs').querySelector('[data-tab=dice] span').textContent = aim ? 'Master' : 'Dadi';
+    if (aim && !S.cardsMoved) {
+      S.cardsMoved = true;
+      var sh = $('sheet');
+      sh.parentNode.insertBefore($('slotCard'), sh);
+      sh.parentNode.insertBefore($('resCard'), sh);
+      document.body.appendChild($('trayWrap'));
+    }
     var hp = 'PF ' + S.me.hp + '/' + S.me.hp_max + (S.me.hp_temp > 0 ? ' +' + S.me.hp_temp : '') + '  CA ' + S.me.ac;
     $('topHp').textContent = hp;
     $('topHp').className = 'hp' + (S.me.hp <= 0 ? ' down' : (S.me.hp * 2 <= S.me.hp_max ? ' low' : ''));
@@ -404,12 +436,84 @@
     return { logical: logical, mod: mod };
   }
 
+  // ---------- confirmation for the actions that cannot be taken back
+  // (a big dialog instead of the browser's confirm, which some phones block)
+  function askYes(title, text, yes, onYes) {
+    $('askBox').innerHTML = '<h2>' + esc(title) + '</h2>' + (text ? '<p>' + esc(text) + '</p>' : '') +
+      '<div class="askrow"><button id="askNo">Annulla</button><button id="askOk" class="primary">' + esc(yes || 'Conferma') + '</button></div>';
+    $('askModal').classList.remove('hidden');
+    $('askNo').onclick = function () { $('askModal').classList.add('hidden'); };
+    $('askOk').onclick = function () { $('askModal').classList.add('hidden'); onYes(); };
+  }
+
+  // ---------- dice screen (Dnd The Game): every roll of the table, one at a
+  // time, with the dice rolling and the result in big coloured letters
+  var FQ = [], fPlaying = false;
+  function focusOn() { clearTimeout(S.rollShow); document.body.classList.add('rolling'); tray.resize(); }
+  function focusOffLater(ms) {
+    clearTimeout(S.rollShow);
+    S.rollShow = setTimeout(function () { if (!fPlaying && !S.rolling) document.body.classList.remove('rolling'); }, ms);
+  }
+  function verdictHtml(e) {
+    var sub = function (t) { return t ? '<div class="vsub">' + esc(t) + '</div>' : ''; };
+    if (e.res === 'crit') return '<div class="verdict v-crit">CRITICO!</div>' + sub(e.target && 'contro ' + e.target);
+    if (e.res === 'hit') return '<div class="verdict v-hit">COLPITO</div>' + sub(e.target && 'contro ' + e.target);
+    if (e.res === 'miss') return '<div class="verdict v-miss">MANCATO</div>' + sub(e.target && 'contro ' + e.target);
+    if (e.kind === 'Danni') return '<div class="verdict v-dmg">' + e.total + ' DANNI</div>' + sub(e.target && 'a ' + e.target);
+    if (e.outcome === 'success') return '<div class="verdict v-hit">RIUSCITA</div>';
+    if (e.outcome === 'fail') return '<div class="verdict v-miss">FALLITA</div>';
+    if (e.kind === 'Iniziativa') return '<div class="verdict">INIZIATIVA ' + e.total + '</div>';
+    return '';
+  }
+  function diceRowHtml(e) {
+    return '<div>' + (e.dice || []).map(function (d) {
+      var cls = d.drop ? 'die drop' : (d.s === 20 && d.v === 20 ? 'die nat20' : (d.s === 20 && d.v === 1 ? 'die nat1' : 'die'));
+      return '<span class="' + cls + '">' + d.v + '</span>';
+    }).join('') + (e.mod && !e.mod_hidden ? ' <span class="dim">' + T.fmtMod(e.mod) + '</span>' : '') + ' <span class="big">= ' + e.total + '</span>' +
+      (e.manual ? ' <span class="realdice">dadi veri</span>' : '') + '</div>';
+  }
+  function playFocus() {
+    if (fPlaying || S.rolling) return;
+    if (S.pendingRoll) { var o = S.pendingRoll; S.pendingRoll = null; doRoll(o); return; }
+    if (!FQ.length) return;
+    fPlaying = true;
+    var e = FQ.shift();
+    focusOn();
+    $('fHead').innerHTML = '<b>' + esc(e.who) + '</b><div>' + esc(e.reason || e.kind) + '</div>';
+    $('result').innerHTML = '<span class="dim">I dadi rotolano...</span>';
+    var after = function () {
+      $('result').innerHTML = diceRowHtml(e) + verdictHtml(e);
+      if (!e.manual && e.nat === 20) { tray.celebrate('crit'); DiceSfx.play('crit', 0.9); }
+      else if (!e.manual && e.nat === 1) { tray.celebrate('fumble'); DiceSfx.play('fumble', 0.9); }
+      if (e.res === 'hit' || e.res === 'crit' || e.kind === 'Danni') T.buzz([50]);
+      setTimeout(function () {
+        fPlaying = false;
+        if (FQ.length || S.pendingRoll) playFocus(); else focusOffLater(4500);
+      }, FQ.length ? 1700 : 300);
+    };
+    if (e.manual || !(e.dice || []).length) { after(); return; }
+    var ph = DiceMath.physicalFor(e.dice.map(function (d) { return { s: d.s }; }));
+    tray.roll(ph.specs, DiceMath.forcedPhysical(e.dice)).then(after);
+  }
+  $('trayWrap').addEventListener('click', function () {
+    // a tap closes the dice screen (the rolls still waiting are skipped)
+    if (!document.body.classList.contains('aimode') || S.rolling) return;
+    FQ = [];
+    clearTimeout(S.rollShow);
+    document.body.classList.remove('rolling');
+  });
+
   function doRoll(o) {
     if (S.rolling) return;
     if (!S.me) { toast('Scegli prima il tuo personaggio'); return; }
+    if (fPlaying) { S.pendingRoll = o; return; }  // after the roll on screen
     S.rolling = true;
     $('rollBtn').disabled = true;
-    showTab('dice');
+    if (!document.body.classList.contains('aimode')) showTab('dice');
+    clearTimeout(S.rollShow);
+    document.body.classList.add('rolling');  // the tray shows for this roll
+    $('fHead').innerHTML = '<b>' + esc(S.me.name) + '</b><div>' + esc(o.reason || o.kind || '') + '</div>';
+    tray.resize();
     var logical = o.logical.slice();
     if (!logical.length) logical.push({ s: 20 });
     if (o.adv !== 'none') {
@@ -417,7 +521,11 @@
       logical.push({ s: 20, pair: true });
     }
     var formula = o.formula || formulaText(logical.filter(function (l) { return !l.pair; }), o.mod, o.adv);
-    var done = function () { S.rolling = false; $('rollBtn').disabled = false; };
+    var done = function () {
+      S.rolling = false; $('rollBtn').disabled = false;
+      S.rollShow = setTimeout(function () { if (!fPlaying) document.body.classList.remove('rolling'); }, 6000);
+      if (FQ.length) setTimeout(playFocus, 2500);
+    };
     if (S.manual) {
       // Dadi veri: il giocatore tocca il numero uscito su ogni dado.
       $('result').innerHTML = '<span class="dim">Inserisci i dadi che hai tirato...</span>';
@@ -673,10 +781,15 @@
       (r.reason ? '<div class="dim">' + esc(r.reason) + '</div>' : '') +
       '<div class="mod">1d20 ' + T.fmtMod(reqMod(r)) + ' (dalla tua scheda)</div>' +
       '<div class="seg" id="mAdv"><button data-adv="dis">Svantaggio</button><button data-adv="none" class="sel">Normale</button><button data-adv="adv">Vantaggio</button></div>' +
+      '<div class="seg" id="mMode" style="margin-top:8px"><button data-m="app"' + (S.manual ? '' : ' class="sel"') + '>Dadi dell\'app</button><button data-m="real"' + (S.manual ? ' class="sel"' : '') + '>Dadi veri</button></div>' +
       '<button class="primary" id="mRoll" style="width:100%;margin-top:12px;min-height:70px;font-size:28px">TIRA</button>' +
       '<button id="mLater" style="width:100%;margin-top:8px">Più tardi</button>';
     $('reqBox').innerHTML = html;
     $('reqModal').classList.remove('hidden');
+    $('mMode').onclick = function (ev) {
+      var b = ev.target.closest('button'); if (!b) return; setManual(b.getAttribute('data-m') === 'real');
+      document.querySelectorAll('#mMode button').forEach(function (x) { x.classList.toggle('sel', x === b); });
+    };
     $('mAdv').onclick = function (ev) {
       var b = ev.target.closest('button'); if (!b) return; modalAdv = b.getAttribute('data-adv');
       document.querySelectorAll('#mAdv button').forEach(function (x) { x.classList.toggle('sel', x === b); });
@@ -764,9 +877,16 @@
   function renderSheet() {
     var me = S.me, box = $('sheet');
     var focused = document.activeElement && box.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-    if (S.sheetFor === me.id && (S.sheetDirty || focused)) return;
-    S.sheetFor = me.id;
+    var locked = !!(S.view && S.view.sheet_locked);
+    if (S.sheetFor === me.id && S.sheetLocked === locked && (S.sheetDirty || focused)) return;
+    S.sheetFor = me.id; S.sheetLocked = locked;
     box.innerHTML = sheetHtml(me);
+    if (locked) {
+      // game under way: values are read only, the notes stay free
+      box.querySelectorAll('input, select, textarea').forEach(function (el) { if (el.getAttribute('data-k') !== 'notes') el.disabled = true; });
+      box.querySelectorAll('#addAtk, #addSpell, [data-delatk], [data-delspell], [data-hp]').forEach(function (el) { el.classList.add('hidden'); });
+      box.insertAdjacentHTML('afterbegin', '<p class="dim card">Partita in corso: la scheda è bloccata. Puoi scrivere solo nelle Note; i punti ferita li aggiorna il gioco.</p>');
+    }
     S.sheetBase = collectSheet();
   }
   function collectSheet() {
@@ -817,7 +937,7 @@
   $('sheet').addEventListener('focusout', function () { setTimeout(function () { if (!S.sheetDirty && S.me) renderSheet(); }, 50); });
   $('sheet').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
-    if (b.id === 'releaseBtn') { if (confirm('Vuoi scegliere un altro personaggio?')) { link.send({ t: 'release' }); S.myId = ''; S.me = null; S.sheetFor = ''; renderJoin(); } return; }
+    if (b.id === 'releaseBtn') { askYes('Cambiare personaggio?', 'Lasci ' + (S.me ? S.me.name : 'questo personaggio') + ' e torni alla scelta.', 'Cambia', function () { link.send({ t: 'release' }); S.myId = ''; S.me = null; S.sheetFor = ''; renderJoin(); }); return; }
     if (b.id === 'addAtk') { $('atkList').insertAdjacentHTML('beforeend', atkRow({ name: 'Attacco', bonus: 0, damage: '1d6' }, $('atkList').children.length)); sheetChanged(); return; }
     if (b.hasAttribute('data-delatk')) { b.closest('.atk').remove(); sheetChanged(); return; }
     if (b.id === 'addSpell') { $('spellList').insertAdjacentHTML('beforeend', spellRow({ name: '', lvl: 1, prep: true }, $('spellList').children.length)); var ins = $('spellList').querySelectorAll('[data-sp=name]'); ins[ins.length - 1].focus(); return; }
@@ -899,7 +1019,7 @@
     return p.join(' · ');
   }
   function turnAction(tr) {
-    for (var i = 0; i < tr.actions.length; i++) if (tr.actions[i].name === S.act.name) return i;
+    for (var i = 0; i < tr.actions.length; i++) if (tr.actions[i].name === S.act.name && tr.actions[i].ok !== false) return i;
     return -1;
   }
   // first enemy still standing; most wounded ally for a healing; oneself for a buff; nobody for an area
@@ -992,7 +1112,7 @@
     if (!ai) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
     if (!$('aiFeed')) {
-      box.innerHTML = '<div class="aihead"><b>Il master</b><span class="dim" id="aiState"></span><button class="aivoice" id="aiVoice"></button><button class="airead hidden" id="aiRead"></button></div><div id="aiLobby" class="ailobby hidden"></div><div id="aiFeed" class="aifeed"></div>' +
+      box.innerHTML = '<div class="aihead"><b>Il master</b><span class="dim" id="aiState"></span><button class="aivoice" id="aiVoice"></button><button class="airead hidden" id="aiRead"></button></div><div id="aiLobby" class="ailobby hidden"></div><div id="aiGather" class="ailobby hidden"></div><div id="aiFeed" class="aifeed"></div>' +
         '<div class="aiask"><textarea id="aiText" rows="2" maxlength="400" placeholder="Interagisci: scrivi, o tocca Parla"></textarea><div class="aibtns"><button id="aiMic">Parla</button><button class="primary" id="aiSend">Invia</button></div></div>' +
         '<label class="aisec"><input type="checkbox" id="aiSecret"> In segreto: lo sa solo il master</label><div id="aiSecrets" class="aisecrets"></div>';
       $('aiMic').addEventListener('click', toggleMic);
@@ -1024,10 +1144,31 @@
     rb.classList.toggle('hidden', !rd);
     rb.classList.toggle('start', rd === 'start' && !meReady);
     rb.textContent = rd === 'start' ? (meReady ? 'Pronto ✓ (annulla)' : 'Sono pronto') : (rd === 'on' ? 'Pausa' : 'Riprendi lettura');
+    // group turn: someone acted, the others add theirs or pass
+    var g = ai.gather || {}, gb = $('aiGather'), gw = g.wait || [];
+    var mine = gw.some(function (x) { return x.id === S.myId; });
+    gb.classList.toggle('hidden', !gw.length);
+    if (gw.length) {
+      var key = (g.by || '') + ':' + mine + ':' + gw.length + ':' + (g.left || 0);
+      if (gb.getAttribute('data-k') !== key) {
+        gb.setAttribute('data-k', key);
+        gb.innerHTML = (mine ? '<b>' + esc(g.by) + ' ha agito.</b> Vuoi fare qualcosa anche tu? Scrivi qui sotto e premi Invia, oppure ' +
+          '<button id="aiPass">Passo</button>' : 'Il master aspetta: ' + gw.map(function (x) { return esc(x.name); }).join(', ')) +
+          (g.left > 0 ? ' <span class="dim">(al massimo ' + g.left + ' s)</span>' : '');
+        var pb = $('aiPass');
+        if (pb) pb.addEventListener('click', function () {
+          askYes('Passi?', 'Il master risponde senza un\'azione del tuo personaggio.', 'Passo', function () { if (link.send({ t: 'pass' })) T.buzz([20]); else toast('Non collegato al tavolo'); });
+        });
+      }
+    } else gb.removeAttribute('data-k');
     var lb = $('aiLobby');
     lb.classList.toggle('hidden', rd !== 'start' || !lobby.length);
     lb.innerHTML = rd === 'start' ? 'Pronti ' + lobby.filter(function (x) { return x.ready; }).length + ' di ' + lobby.length + ': ' +
       lobby.map(function (x) { return '<span class="' + (x.ready ? 'ok' : 'dim') + '">' + esc(x.name) + (x.ready ? ' ✓' : '') + '</span>'; }).join(', ') : '';
+    // nothing to say until the game starts
+    var waiting = rd === 'start';
+    $('aiText').disabled = $('aiMic').disabled = $('aiSend').disabled = $('aiSecret').disabled = waiting;
+    $('aiText').placeholder = waiting ? 'Premi Sono pronto: la partita non è ancora iniziata' : 'Interagisci: scrivi, o tocca Parla';
     $('aiVoice').textContent = Say.on ? 'Voce: sì' : 'Voce: no';
     $('aiVoice').classList.toggle('on', Say.on);
     var feed = ai.feed || [], live = feed.filter(function (x) { return x.live; })[0];
@@ -1057,8 +1198,9 @@
     var boxes = document.querySelectorAll('.turnbox');
     var tr = S.view && S.view.turn, st = S.act, h = '';
     var res = st.result ? '<div class="card turnres"><b>' + esc(st.result.title) + '</b>' + st.result.lines.map(function (l) {
-      var cls = /CRITICO|SCONFITTO|A TERRA/.test(l) ? ' hot' : (/mancato|perde la concentrazione/.test(l) ? ' dim' : (/^Nota/.test(l) ? ' note' : ''));
-      return '<div class="rl' + cls + '">' + esc(l) + '</div>';
+      var cls = /CRITICO|SCONFITTO|A TERRA/.test(l) ? ' hot' : (/mancato/.test(l) ? ' miss' : (/colpito/.test(l) ? ' hit' : (/subisce \d+ danni/.test(l) ? ' dmg' : (/perde la concentrazione/.test(l) ? ' dim' : (/^Nota/.test(l) ? ' note' : '')))));
+      var t = esc(l).replace(/\b(colpito|mancato|CRITICO)\b/g, '<b>$1</b>').replace(/subisce (\d+) danni/, 'subisce <b class="dmgn">$1 danni</b>');
+      return '<div class="rl' + cls + '">' + t + '</div>';
     }).join('') + '</div>' : '';
     if (!tr || !tr.actions) {
       document.body.classList.remove('myturn');
@@ -1070,6 +1212,7 @@
     if (key !== st.key) { st.key = key; st.name = ''; st.cat = ''; st.busy = false; st.dice = false; }
     document.body.classList.toggle('myturn', !st.dice);
     h += '<div class="card turnpanel"><div class="turnhead"><b>Il tuo turno</b><span class="dim">Round ' + tr.round + '</span></div>';
+    if (tr.econ) h += '<div class="dim" style="margin:2px 0 6px">' + esc(tr.econ) + '</div>';
     if (tr.concentration) h += '<div class="conc">Concentrato su ' + esc(tr.concentration) + ' <button class="tendc">Fine</button></div>';
     var mv = tr.move || {}, ai = turnAction(tr), a = ai >= 0 ? tr.actions[ai] : null;
     if (!a) st.name = '';
@@ -1077,10 +1220,11 @@
       // step 1: what kind of action
       h += '<div class="tlabel">Cosa fai?</div><div class="tcats">';
       CATS.forEach(function (c) {
-        var n = tr.actions.filter(function (x) { return x.group === c[0]; }).length;
+        var n = tr.actions.filter(function (x) { return x.group === c[0] && x.ok !== false; }).length;
         if (n) h += '<button class="tcat' + (c[0] === 'Incantesimi' ? ' spell' : '') + '" data-cat="' + c[0] + '"><span>' + c[1] + '</span><small>' + n + ' · ' + c[2] + '</small></button>';
       });
       h += '<button class="tcat move" data-cat="Movimento"><span>Movimento</span><small>' + (mv.map ? esc(mv.left) + ' m rimasti · ' : '') + 'scatto, disimpegno</small></button></div>';
+      if (tr.actions.length && !tr.actions.some(function (x) { return x.ok !== false; })) h += '<p class="dim">Hai usato le tue azioni: puoi ancora muoverti, poi premi Fine turno.</p>';
       if (!tr.actions.length) h += '<p class="dim">Nessun attacco o incantesimo nella scheda: aggiungili nella Scheda o chiedi al master.</p>';
     } else if (st.cat === 'Movimento') {
       h += '<button class="tback">&lsaquo; Indietro</button><div class="tlabel">Movimento' + (mv.map ? ': ' + esc(mv.left) + ' m rimasti (sposta la pedina nella Mappa)' : '') + '</div>';
@@ -1092,7 +1236,7 @@
       h += '<button class="tback">&lsaquo; Indietro</button><div class="tlabel">' + esc(catLabel(st.cat)) + '</div><div class="tacts">';
       tr.actions.forEach(function (x, i) {
         if (x.group !== st.cat) return;
-        h += '<button class="tact' + (x.group === 'Incantesimi' ? ' spell' : '') + '" data-i="' + i + '"><span>' + esc(x.name) + (x.lvl > 0 ? ' <small>' + x.lvl + '&deg;</small>' : (x.lvl === 0 ? ' <small>T</small>' : '')) + '</span><b>' + esc(actSummary(x)) + '</b></button>';
+        h += '<button class="tact' + (x.group === 'Incantesimi' ? ' spell' : '') + '" data-i="' + i + '"' + (x.ok === false ? ' disabled' : '') + '><span>' + esc(x.name) + (x.lvl > 0 ? ' <small>' + x.lvl + '&deg;</small>' : (x.lvl === 0 ? ' <small>T</small>' : '')) + '</span><b>' + esc(actSummary(x)) + '</b></button>';
       });
       h += '</div>';
     } else {
@@ -1135,9 +1279,25 @@
     var b = ev.target.closest && ev.target.closest('.turnbox button');
     if (!b || b.disabled) return;
     var tr = S.view && S.view.turn, st = S.act;
-    if (b.classList.contains('tendc')) { link.send({ t: 'end_conc' }); return; }
-    if (b.classList.contains('tend')) { st.result = null; st.cat = ''; st.name = ''; link.send({ t: 'end_turn' }); return; }
-    if (b.classList.contains('tmv')) { link.send({ t: 'maneuver', k: b.getAttribute('data-k') }); T.buzz(15); return; }
+    if (b.classList.contains('tendc')) {
+      askYes('Smettere di concentrarti?', 'L\'incantesimo ' + ((tr && tr.concentration) || '') + ' finisce subito.', 'Smetti', function () { link.send({ t: 'end_conc' }); });
+      return;
+    }
+    if (b.classList.contains('tend')) {
+      var endNow = function () { st.result = null; st.cat = ''; st.name = ''; link.send({ t: 'end_turn' }); renderTurn(); };
+      var left = tr && tr.actions && tr.actions.some(function (x) { return x.ok !== false; });
+      if (left) askYes('Finire il turno?', 'Hai ancora azioni da usare' + (tr.econ ? ' (' + tr.econ + ')' : '') + '.', 'Fine turno', endNow);
+      else endNow();
+      return;
+    }
+    if (b.classList.contains('tmv')) {
+      var k = b.getAttribute('data-k');
+      var mvGo = function () { link.send({ t: 'maneuver', k: k }); T.buzz(15); };
+      if (k === 'dash') askYes('Scatto?', 'Usi la tua azione per raddoppiare il movimento.', 'Scatto', mvGo);
+      else if (k === 'disengage') askYes('Disimpegno?', 'Usi la tua azione: per questo turno niente attacchi di opportunità.', 'Disimpegno', mvGo);
+      else mvGo();
+      return;
+    }
     if (b.classList.contains('tdice')) { st.dice = !st.dice; renderTurn(); return; }
     if (!tr || !tr.actions) return;
     if (b.classList.contains('tback')) { if (st.name) st.name = ''; else st.cat = ''; }
@@ -1158,9 +1318,21 @@
     } else if (b.classList.contains('tgo')) {
       var i = turnAction(tr);
       if (i < 0) return;
-      st.busy = true;
-      if (!link.send({ t: 'act', i: i, name: tr.actions[i].name, targets: Object.keys(st.targets), adv: st.adv, slot: st.slot, insp: !!st.insp })) { st.busy = false; toast('Non collegato al tavolo'); }
-      st.insp = false;
+      var go = function () {
+        st.busy = true;
+        if (!link.send({ t: 'act', i: i, name: tr.actions[i].name, targets: Object.keys(st.targets), adv: st.adv, slot: st.slot, insp: !!st.insp })) { st.busy = false; toast('Non collegato al tavolo'); }
+        st.insp = false;
+        renderTurn();
+      };
+      // a spell that spends a slot, or inspiration: asked once more
+      var lv = tr.actions[i].lvl > 0 ? Math.max(tr.actions[i].lvl, st.slot || 0) : 0;
+      if (lv > 0 || st.insp) {
+        var what = [lv > 0 ? 'usa uno slot di ' + lv + '° livello' : '', st.insp ? 'spende l\'ispirazione' : ''].filter(Boolean).join(' e ');
+        askYes(tr.actions[i].name + '?', 'Questa azione ' + what + '.', 'Conferma', go);
+        return;
+      }
+      go();
+      return;
     }
     renderTurn();
   });

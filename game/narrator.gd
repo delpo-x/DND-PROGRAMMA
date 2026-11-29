@@ -41,6 +41,20 @@ var _cloud_msgs: Array = []
 var _cloud_opts := {}
 var status := "Narratore non ancora usato"
 
+# --- Claude (optional, see ask with opts.claude): Claude Code in print mode,
+# with the login of the user's Claude subscription (no API key). It reads
+# the prompt from a file and writes the answer to a file.
+const CLAUDE_MODEL := "sonnet"
+const CLAUDE_TIMEOUT := 60.0
+var claude_on := false
+var claude_path := ""  # claude.exe; "" = looked up (see find_claude)
+var claude_model := CLAUDE_MODEL
+var claude_blocked := ""  # why Claude is off ("" = usable)
+var last_claude := false  # the last request went to Claude
+var _claude := false
+var _pid := -1
+var _cdir := ""
+
 var _http: HTTPClient
 var _phase := 0  # 0 idle, 1 connecting, 2 waiting for the reply, 3 reading, 4 waiting before a retry
 var _body := ""
@@ -66,8 +80,17 @@ func ask(messages: Array, opts := {}) -> bool:
 	_buf = PackedByteArray()
 	_err_body = ""
 	last_stats = {}
-	_cloud = bool(opts.get("cloud", false)) and cloud_ready()
+	_claude = bool(opts.get("claude", false)) and claude_ready()
+	last_claude = _claude
+	_cloud = not _claude and bool(opts.get("cloud", false)) and cloud_ready()
 	last_cloud = _cloud
+	if _claude:
+		if _claude_start(messages):
+			return true
+		_claude = false
+		last_claude = false
+		busy = false
+		return false
 	if _cloud:
 		_cloud_msgs = messages
 		_cloud_opts = opts
@@ -100,6 +123,8 @@ func current_tag() -> String:
 func cancel() -> void:
 	if not busy:
 		return
+	if _claude:
+		_claude_kill()
 	_phase = 0
 	if _http:
 		_http.close()
@@ -150,6 +175,9 @@ func _process(delta: float) -> void:
 	if _phase == 0:
 		return
 	_clock += delta
+	if _phase == 6:
+		_claude_poll()
+		return
 	if _phase == 4:
 		if _clock > 5.0:
 			_connect()
@@ -251,7 +279,9 @@ func _done(ok: bool, why: String) -> void:
 		_http.close()
 	busy = false
 	if ok:
-		if _cloud:
+		if _claude:
+			_set_status("Narratore pronto (bozza Gemini, revisione Claude)")
+		elif _cloud:
 			_set_status("Narratore pronto (%s; revisione Gemini %d di %d oggi)" % [model, gemini_used, gemini_cap])
 		elif _tag != "secret":
 			_set_status("Narratore pronto (%s, su questo PC)" % model)
@@ -413,3 +443,130 @@ func _cloud_failed() -> void:
 	if j is Dictionary and j.has("error"):
 		msg = str(j.error.get("message", ""))
 	_done(false, "Gemini (%d): %s" % [code, (gemini_blocked if gemini_blocked != "" else msg).left(140)])
+
+
+# -------------------------------------------------------------------- Claude
+## Claude can revise now: switched on, claude.exe found, not blocked.
+func claude_ready() -> bool:
+	if not claude_on or claude_blocked != "":
+		return false
+	if claude_path == "" or not FileAccess.file_exists(claude_path):
+		claude_path = find_claude()
+	return claude_path != ""
+
+
+func claude_text() -> String:
+	if not claude_on:
+		return "Claude spento."
+	if claude_blocked != "":
+		return "Claude fermo: " + claude_blocked
+	if find_claude() == "":
+		return "Claude Code non trovato su questo PC."
+	return "Claude pronto (%s)." % claude_model
+
+
+## claude.exe: the one installed on its own (~/.local/bin), else the newest
+## copy that comes with the Claude desktop app.
+static func find_claude() -> String:
+	var home := OS.get_environment("USERPROFILE")
+	for p in [home + "\\.local\\bin\\claude.exe", OS.get_environment("APPDATA") + "\\npm\\claude.cmd"]:
+		if FileAccess.file_exists(p):
+			return p
+	var best := ""
+	var best_ver := ""
+	var root := OS.get_environment("LOCALAPPDATA") + "\\Claude-Data"
+	for inst in DirAccess.get_directories_at(root):
+		var cc: String = root + "\\" + inst + "\\claude-code"
+		for ver in DirAccess.get_directories_at(cc):
+			for h in DirAccess.get_directories_at(cc + "\\" + ver):
+				var exe: String = cc + "\\" + ver + "\\" + h + "\\claude.exe"
+				if FileAccess.file_exists(exe) and _ver_key(ver) > best_ver:
+					best_ver = _ver_key(ver)
+					best = exe
+	return best
+
+
+static func _ver_key(v: String) -> String:
+	var out := ""
+	for part in v.split("."):
+		out += part.lpad(6, "0")
+	return out
+
+
+## The chat as one text for Claude: the system messages become its system
+## prompt, the rest a transcript ending with the last request.
+static func claude_prompt(messages: Array) -> Array:
+	var sys: Array = []
+	var talk: Array = []
+	for m in messages:
+		var c := str(m.get("content", ""))
+		match str(m.get("role", "")):
+			"system":
+				sys.append(c)
+			"assistant":
+				talk.append("### Il master (tu) ha scritto:\n" + c)
+			_:
+				talk.append("### Messaggio:\n" + c)
+	talk.append("Rispondi solo con il testo richiesto nell'ultimo messaggio, in italiano, senza commenti.")
+	return ["\n\n".join(sys), "\n\n".join(talk)]
+
+
+func _claude_start(messages: Array) -> bool:
+	_cdir = OS.get_environment("TEMP") + "\\dndtavolo"
+	DirAccess.make_dir_recursive_absolute(_cdir)
+	var parts := claude_prompt(messages)
+	for f in [["sys.txt", parts[0]], ["in.txt", parts[1]]]:
+		var fa := FileAccess.open(_cdir + "\\" + f[0], FileAccess.WRITE)
+		if fa == null:
+			return false
+		fa.store_string(f[1])
+		fa.close()
+	for f in ["out.txt", "err.txt", "code.txt"]:
+		DirAccess.remove_absolute(_cdir + "\\" + f)
+	# no tools, no MCP servers, no settings or CLAUDE.md of other folders:
+	# only the text in, the text out
+	var bat := "@echo off\r\ncd /d \"%~dp0\"\r\n\"" + claude_path + "\" -p --model " + claude_model \
+		+ " --tools \"\" --strict-mcp-config --setting-sources local --no-session-persistence --disable-slash-commands" \
+		+ " --system-prompt-file \"%~dp0sys.txt\" < \"%~dp0in.txt\" > \"%~dp0out.txt\" 2> \"%~dp0err.txt\"\r\n" \
+		+ "(echo %ERRORLEVEL%)> \"%~dp0code.txt\"\r\n"  # in brackets: "echo 0> f" would redirect stream 0
+	var fb := FileAccess.open(_cdir + "\\run.bat", FileAccess.WRITE)
+	if fb == null:
+		return false
+	fb.store_string(bat)
+	fb.close()
+	_pid = OS.create_process("cmd.exe", ["/c", _cdir + "\\run.bat"])
+	if _pid <= 0:
+		return false
+	_clock = 0.0
+	_phase = 6
+	_set_status("Claude rilegge la bozza...")
+	return true
+
+
+func _claude_poll() -> void:
+	if not OS.is_process_running(_pid):  # the files are complete only when the batch has ended
+		var code := FileAccess.get_file_as_string(_cdir + "\\code.txt").strip_edges()
+		var out := FileAccess.get_file_as_string(_cdir + "\\out.txt").strip_edges()
+		var err := FileAccess.get_file_as_string(_cdir + "\\err.txt").strip_edges()
+		if code == "0" and out != "":
+			_full = out
+			if _tag != "warm":
+				chunk.emit(out)
+			_done(true, "")
+			return
+		var why := (out + " " + err).strip_edges()
+		if why.to_lower().contains("auth") or why.to_lower().contains("login"):
+			claude_blocked = "accesso scaduto: serve claude auth login"
+		elif why.to_lower().contains("limit"):
+			claude_blocked = "limite dell'abbonamento raggiunto"
+		_done(false, "Claude: " + (claude_blocked if claude_blocked != "" else why.left(140)))
+		return
+	if _clock > CLAUDE_TIMEOUT:
+		_claude_kill()
+		_done(false, "Claude non risponde")
+
+
+func _claude_kill() -> void:
+	if _pid > 0 and OS.is_process_running(_pid):
+		OS.execute("taskkill", ["/F", "/T", "/PID", str(_pid)])
+	_pid = -1

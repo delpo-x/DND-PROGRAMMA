@@ -17,6 +17,7 @@ signal player_action(char_id: String, title: String, lines: Array)
 signal player_said(char_id: String, text: String)
 signal player_secret(char_id: String, text: String)  # Dnd The Game: only the master hears it
 signal player_end_turn(char_id: String)
+signal player_pass(char_id: String)  # Dnd The Game: a phone has nothing to add to the group turn
 signal player_read(char_id: String, on: bool)  # Dnd The Game: Pausa / Riprendi lettura
 
 const WEB_DIR := "res://web/"
@@ -578,13 +579,17 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 				return true
 		"update_char":
 			if c.role == "player" and c.char_id != "" and msg.get("char") is Dictionary:
-				state.update_character(c.char_id, msg.char)
+				var ch: Dictionary = msg.char
+				if state.sheet_locked:  # game under way: stats stay as they are
+					ch = {"notes": ch.notes} if ch.has("notes") else {}
+				if not ch.is_empty():
+					state.update_character(c.char_id, ch)
 		"roll":
 			if c.role == "player" and c.char_id != "":
 				state.player_roll(c.char_id, msg)
 		"hp":
 			# -/+ buttons of the phone: same rules as the master's damage and healing
-			if c.role == "player" and c.char_id != "":
+			if c.role == "player" and c.char_id != "" and not state.sheet_locked:
 				state.change_hp(c.char_id, clampi(int(msg.get("d", 0)), -999, 999))
 		"slot":
 			if c.role == "player" and c.char_id != "":
@@ -655,6 +660,9 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 					player_secret.emit(c.char_id, txt)
 				elif txt != "":
 					player_said.emit(c.char_id, txt)
+		"pass":
+			if c.role == "player" and c.char_id != "" and state.ai_master:
+				player_pass.emit(c.char_id)
 		"read":
 			if c.role == "player" and c.char_id != "" and state.ai_master:
 				player_read.emit(c.char_id, bool(msg.get("on", false)))

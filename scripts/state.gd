@@ -42,6 +42,8 @@ var ai_master := false
 var ai_feed: Array = []  # [{who, text}]
 var ai_secrets: Dictionary = {}  # char id -> [{q, a}]: each player sees only their own
 var ai_busy := false
+var sheet_locked := false  # Dnd The Game, game under way: the phones change only the notes
+var ai_gather := {}  # Dnd The Game, group turn: {by, done: [names], wait: [{id, name}]}
 var ai_lobby: Array = []  # Dnd The Game: before the start, [{id, name, ready}] of the players on a phone
 var ai_reading := ""  # Dnd The Game: "on" while the chapter text is read aloud, "paused" when there is more to read
 
@@ -1382,7 +1384,7 @@ func roll_monster_initiative(only_missing := true) -> void:
 		var entry := add_roll({
 			"who": e.get("name", c.name), "who_id": c.ref, "who_type": "monster", "kind": "Iniziativa",
 			"dice": [{"s": 20, "v": d, "drop": false}], "mod": int(c.mod), "adv": "none",
-			"reason": "Iniziativa", "secret": true, "formula": "1d20%s" % _mod_suffix(int(c.mod)),
+			"reason": "Iniziativa", "secret": false, "formula": "1d20%s" % _mod_suffix(int(c.mod)),
 		}, false)
 		c.score = int(entry.total)
 	sort_combatants()
@@ -1424,6 +1426,7 @@ func next_turn() -> void:
 	# a new turn: movement, Scatto and Disimpegno start again; the creature
 	# whose turn it is gets its reaction back
 	ini()["moved"] = {}
+	ini()["econ"] = {}  # action, attacks and bonus action start again
 	ini()["dash"] = {}
 	ini()["disengage"] = {}
 	var reacted: Dictionary = ini().get("reacted", {})
@@ -1631,6 +1634,8 @@ func add_roll(info: Dictionary, emit := true) -> Dictionary:
 		"adv": str(info.get("adv", "none")), "nat": nat, "dc": dc, "outcome": outcome,
 		"check_hidden": bool(info.get("check_hidden", false)),
 		"manual": bool(info.get("manual", false)),
+		# for the phones' dice screen: rolled on a phone, attack result, target
+		"phone": bool(info.get("phone", false)), "res": str(info.get("res", "")), "target": str(info.get("target", "")),
 	}
 	data.log.append(entry)
 	if nat == 20 and entry.who_type == "pc" and not entry.secret and str(entry.kind) in INSPIRING_KINDS:
@@ -1720,7 +1725,7 @@ func player_roll(char_id: String, msg: Dictionary) -> Dictionary:
 	var info := {"who": ch.name, "who_id": char_id, "who_type": "pc", "kind": kind, "dice": dice,
 		"mod": clampi(int(msg.get("mod", 0)), -50, 50), "adv": str(msg.get("adv", "none")).left(8),
 		"reason": str(msg.get("reason", "")).left(120), "secret": false,
-		"formula": str(msg.get("formula", "")).left(80), "manual": bool(msg.get("manual", false))}
+		"formula": str(msg.get("formula", "")).left(80), "manual": bool(msg.get("manual", false)), "phone": true}
 	# advantage paid with inspiration (the phone rolled 2d20)
 	if bool(msg.get("insp", false)) and info.adv == "adv" and use_inspiration(char_id):
 		info.reason = (str(info.reason) + " (ispirazione)").strip_edges()
@@ -1778,7 +1783,8 @@ func public_entry(e: Dictionary) -> Dictionary:
 			who = "Master"
 	var p := {"id": e.id, "time": e.time, "who": who, "who_id": e.who_id if e.who_type == "pc" else "",
 		"kind": e.kind, "dice": e.dice, "total": e.total, "reason": e.reason, "adv": e.adv, "nat": e.nat,
-		"secret": false, "manual": bool(e.get("manual", false))}
+		"secret": false, "manual": bool(e.get("manual", false)), "phone": bool(e.get("phone", false)),
+		"res": str(e.get("res", "")), "target": str(e.get("target", ""))}
 	if mod_hidden:
 		p.formula = _dice_formula(e.dice)
 		p.mod_hidden = true
@@ -1877,10 +1883,10 @@ func player_view(char_id: String) -> Dictionary:
 		"party": _party(), "monsters": _public_monsters(), "init": _public_init(char_id),
 		"quests": _public_quests(), "log": _public_log(), "requests": reqs,
 		"chronicle": _public_chronicle(), "xp_total": int(data.get("xp_total", 0)),
-		"map": _public_map(char_id),
+		"map": _public_map(char_id), "sheet_locked": sheet_locked,
 		"me_img": Art.key_for(me, "pc") if not me.is_empty() else "",
 		"turn": Actions.phone_turn(self, char_id) if not me.is_empty() else {},
-		"ai": {"feed": ai_feed.slice(maxi(0, ai_feed.size() - 8)), "busy": ai_busy, "reading": ai_reading, "lobby": ai_lobby,
+		"ai": {"feed": ai_feed.slice(maxi(0, ai_feed.size() - 8)), "busy": ai_busy, "reading": ai_reading, "lobby": ai_lobby, "gather": ai_gather,
 			"secrets": ai_secrets.get(char_id, [])} if ai_master else null,
 	}
 
@@ -2021,6 +2027,8 @@ func place_token(map_id: String, ref: String, x: int, y: int) -> bool:
 	var other := token_at(mp, x, y)
 	if not other.is_empty() and other.ref != ref:
 		return false
+	if is_blocked(mp, x, y):
+		return false
 	for t in mp.tokens:
 		if t.ref == ref:
 			t.x = x
@@ -2046,7 +2054,7 @@ func free_square(map_id: String, x: int, y: int) -> Vector2i:
 				if maxi(absi(dx), absi(dy)) != r:
 					continue
 				var p := Vector2i(x + dx, y + dy)
-				if p.x >= 0 and p.y >= 0 and p.x < n.x and p.y < n.y and token_at(mp, p.x, p.y).is_empty():
+				if p.x >= 0 and p.y >= 0 and p.x < n.x and p.y < n.y and token_at(mp, p.x, p.y).is_empty() and not is_blocked(mp, p.x, p.y):
 					return p
 	return Vector2i(-1, -1)
 
@@ -2094,6 +2102,11 @@ static func _sq_key(x: int, y: int) -> String:
 
 ## Difficult terrain (PHB): every square of it costs one extra square of
 ## movement. Kept per map as "x,y" keys.
+## Walls and props of a drawn scene: nobody stands or walks there.
+static func is_blocked(mp: Dictionary, x: int, y: int) -> bool:
+	return mp.get("blocked", []).has(_sq_key(x, y))
+
+
 static func is_difficult(mp: Dictionary, x: int, y: int) -> bool:
 	return mp.get("difficult", []).has(_sq_key(x, y))
 
@@ -2117,13 +2130,41 @@ func toggle_difficult(map_id: String, x: int, y: int) -> void:
 
 ## Movement cost in squares along the most direct route (a diagonal step
 ## costs like a straight one); difficult squares count double.
+## Cheapest way in squares (diagonals cost 1, difficult squares 2), around
+## walls and props; a straight line on a map without them. -1: no way there.
 static func path_cost(mp: Dictionary, from: Vector2i, to: Vector2i) -> int:
-	var p := from
-	var cost := 0
-	while p != to:
-		p += Vector2i(signi(to.x - p.x), signi(to.y - p.y))
-		cost += 2 if is_difficult(mp, p.x, p.y) else 1
-	return cost
+	if mp.get("blocked", []).is_empty():
+		var p := from
+		var cost := 0
+		while p != to:
+			p += Vector2i(signi(to.x - p.x), signi(to.y - p.y))
+			cost += 2 if is_difficult(mp, p.x, p.y) else 1
+		return cost
+	if is_blocked(mp, to.x, to.y):
+		return -1
+	var n := map_size(mp)
+	var best := {from: 0}
+	var open: Array = [from]
+	while not open.is_empty():
+		# small boards: a plain search for the cheapest open square is enough
+		var bi := 0
+		for i in open.size():
+			if int(best[open[i]]) < int(best[open[bi]]):
+				bi = i
+		var p: Vector2i = open[bi]
+		open.remove_at(bi)
+		if p == to:
+			return int(best[p])
+		for dy in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				var q := p + Vector2i(dx, dy)
+				if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or is_blocked(mp, q.x, q.y):
+					continue
+				var c := int(best[p]) + (2 if is_difficult(mp, q.x, q.y) else 1)
+				if not best.has(q) or c < int(best[q]):
+					best[q] = c
+					open.append(q)
+	return -1
 
 
 ## Per-turn flags of the fight: "dash", "disengage", "reacted".
@@ -2171,7 +2212,12 @@ func player_move(char_id: String, x: int, y: int) -> String:
 		return "La tua pedina non è sulla mappa"
 	var me := find_entity(char_id)
 	var prone := Actions.has_cond(me, "Prono")
-	var cost := path_cost(mp, from, Vector2i(x, y)) * (2 if prone else 1)
+	if is_blocked(mp, x, y):
+		return "Lì c'è un ostacolo: scegli una casella libera"
+	var cost := path_cost(mp, from, Vector2i(x, y))
+	if cost < 0:
+		return "Non c'è un passaggio per arrivare lì"
+	cost *= 2 if prone else 1
 	var fighting := _fighting(char_id)
 	if fighting:
 		if str(current_combatant().get("ref", "")) != char_id:
@@ -2255,6 +2301,15 @@ func maneuver(ref: String, kind: String) -> Dictionary:
 				return {"ok": false, "error": "Serve solo in combattimento"}
 			if turn_flag(kind, ref):
 				return {"ok": false, "error": "Già fatto in questo turno"}
+			# Scatto and Disimpegno take the action; the rogue (Azione scaltra)
+			# and the monk (Passo del vento) may use the bonus action instead
+			var ec := Actions.economy(self, ref)
+			var cost := "action" if not ec.action else ""
+			if cost == "" and not ec.bonus and Actions._has_cls(e, ["ladr", "rogue", "monac", "monk"], 2):
+				cost = "bonus"
+			if cost == "":
+				return {"ok": false, "error": "Hai già usato la tua azione in questo turno"}
+			Actions.spend(self, ref, cost)
 			set_turn_flag(kind, ref)
 			touch()
 			if kind == "dash":
@@ -2293,7 +2348,7 @@ func monster_approach(ref: String, tid: String, want: int) -> int:
 		for dy in [-1, 0, 1]:
 			for dx in [-1, 0, 1]:
 				var q := p + Vector2i(dx, dy)
-				if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or not token_at(mp, q.x, q.y).is_empty():
+				if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or not token_at(mp, q.x, q.y).is_empty() or is_blocked(mp, q.x, q.y):
 					continue
 				var d := maxi(absi(q.x - t.x), absi(q.y - t.y))
 				var c := 2 if is_difficult(mp, q.x, q.y) else 1

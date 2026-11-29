@@ -118,6 +118,8 @@ func _init() -> void:
 	check("saving throw for one character", sv is Dictionary and sv.type == "save" and sv.param == "DES" and sv.chars.size() == 1, sv)
 
 	# a player talks from the phone
+	g._start_event = ""  # the game is under way
+	g._refresh_read_btn()
 	g.net.player_said.emit(str(st.characters()[0].id), "Apro la porta piano")
 	check("phone words in the story", g.story.transcript.back().text == "Apro la porta piano" and g.story.transcript.back().who == "Aria")
 	g._sync_phones()
@@ -156,7 +158,8 @@ func _init() -> void:
 	# chapter: closed, numbered, transcript emptied
 	g._ask_close_chapter()
 	check("chapter closed", g.story.chapter == 2, g.story.chapter)
-	check("next chapter starts", g.story.transcript.size() == 1 and str(g.story.transcript[0].text).begins_with("Inizia il capitolo 2"), g.story.transcript)
+	check("next chapter starts", str(g.story.transcript.back().text).begins_with("Inizia il capitolo 2") and g.story.transcript.size() <= 5, g.story.transcript)
+	check("the last lines of the chapter carry over", g.story.carried and g.story.transcript.any(func(t): return str(t.text) == "Apro la porta piano"))
 	var md: String = g.story.chapter_markdown("Il gruppo ha sconfitto i goblin.")
 	check("chapter markdown", md.contains("# Capitolo 2") and md.contains("## Riassunto") and md.contains("sconfitto i goblin"))
 	var sys: String = g.story.system_prompt()
@@ -360,6 +363,8 @@ Altro.".repeat(300)}
 	g._player_says("Bruno", "Corro avanti.")
 	check("a player acting drops the preparation", g._prep_key.is_empty() and g._prep.is_empty())
 	g.story.read_pos = 1
+	check("a player acting hands the text to the narrator", g.story.handed and not g.story.reading_left() and str(g.story.messages().back().content).contains("Come va avanti l'avventura"))
+	g.story.handed = false
 	check("narrator told the next text", str(g.story.messages().back().content).contains("Prossimo testo"))
 	# a check when the action needs one, even if the narrator forgets it
 	check("hint: traps", GameStory.check_hint("Prima di toccarla cerco con attenzione trappole.") == "Percezione")
@@ -425,6 +430,8 @@ Altro.".repeat(300)}
 	# the game waits for Inizia; a phone can press it too
 	g._wait_start("Pronti?", "Inizia l'avventura.")
 	check("start waits", g._start_event != "" and st.ai_reading == "start" and g.btn_start.visible)
+	g._on_player_said(st.characters()[0].id, "Vado avanti.")
+	check("a phone message does not start the game", g._start_event != "")
 	st.online_chars = {c0: true, c1: true}
 	g._on_player_read(c0, true)
 	check("one ready: still waiting", g._start_event != "" and st.ai_lobby.size() == 2 and st.player_view(c0).ai.lobby.size() == 2)
@@ -440,7 +447,7 @@ Altro.".repeat(300)}
 	g._auto_more = 0
 	g._want_narration = false
 	g._go_on("La porta si apre su un corridoio buio.", [])
-	check("reply without question goes on", g._want_narration and str(g.story.transcript.back().text) == g.MORE_TEXT)
+	check("a reply never goes on by itself", not g._want_narration and str(g.story.transcript.back().text) != g.MORE_TEXT)
 	g._want_narration = false
 	g._go_on("Il corridoio scende ancora.", [])
 	g._want_narration = false
@@ -490,12 +497,59 @@ Altro.".repeat(300)}
 	g._draft = "Bozza di prova."
 	nr.last_cloud = true
 	g._on_finished("", false, "rev")
-	check("gemini failed, gemma revises", nr.busy and nr.current_tag() == "rev" and not nr.last_cloud)
-	nr.cancel()
-	# Gemini stopped after some words: they stand
+	check("gemini failed: the draft is told", g.story.transcript.back().text == "Bozza di prova.", g.story.transcript.back())
+	# Gemini stopped after some words: they are thrown away, the draft is told
+	g._draft = "La nebbia sale dal fiume e copre i ponti."
 	nr.last_cloud = true
-	g._on_finished("La nebbia sale dal fiume.", false, "rev")
-	check("gemini partial text kept", g.story.transcript.slice(-2).any(func(t): return str(t.text) == "La nebbia sale dal fiume."))
+	g._on_finished("La nebbia sa", false, "rev")
+	check("gemini cut text dropped", g.story.transcript.back().text == "La nebbia sale dal fiume e copre i ponti.", g.story.transcript.back())
+	check("unfinished sentence trimmed", GameStory.trim_unfinished("Il ponte trema sotto i vostri piedi. Una voce chiama dal buio, poi si") == "Il ponte trema sotto i vostri piedi.")
+	check("finished text kept", GameStory.trim_unfinished("Cosa fate?") == "Cosa fate?")
+	# Gemini wrote the draft and Claude is off: the draft is told as it is
+	check("claude off in tests", not nr.claude_ready())
+	g._live = {}
+	nr.last_cloud = true
+	g._on_finished("Il vento porta odore di fumo dal villaggio. Cosa fate?", true, "draft")
+	check("gemini draft told without a second pass", g.story.transcript.back().text == "Il vento porta odore di fumo dal villaggio. Cosa fate?" and not nr.busy, g.story.transcript.back())
+	# Claude failed: the draft is told
+	g._draft = "La torre crolla in una nube di polvere."
+	nr.last_cloud = false
+	nr.last_claude = true
+	g._on_finished("", false, "rev")
+	check("claude failed: the draft is told", g.story.transcript.back().text == "La torre crolla in una nube di polvere.")
+	nr.last_claude = false
+	var cp := Narrator.claude_prompt([{"role": "system", "content": "S"}, {"role": "user", "content": "A"}, {"role": "assistant", "content": "B"}])
+	check("claude prompt: system apart, chat as text", cp[0] == "S" and str(cp[1]).contains("A") and str(cp[1]).contains("Il master (tu) ha scritto:\nB"))
+
+	# a roll with no aim: the master asks what it is for
+	check("bare roll: persuasion", GameStory.bare_check("Fammi fare una prova su persuasione") == "Persuasione", GameStory.bare_check("Fammi fare una prova su persuasione"))
+	check("bare roll: perception", GameStory.bare_check("Tiro percezione") == "Percezione")
+	check("roll with an aim", GameStory.bare_check("Faccio una prova di persuasione per convincere la guardia ad aprire") == "")
+	check("plain action", GameStory.bare_check("Apro la porta") == "")
+	g.story.add("user", "Aria", "Fammi fare una prova su persuasione")
+	check("master asks why", g.story.pending_check().get("ask_why", false) and str(g.story.messages().back().content).contains("non dice cosa vuole ottenere"))
+
+	# group turn: one phone acts, the others add theirs or pass, one answer
+	var pa1: String = st.characters()[0].id
+	var pb1: String = st.characters()[1].id
+	st.online_chars = {pa1: true, pb1: true}
+	g._start_event = ""
+	var before_g: int = g.story.transcript.size()
+	g._on_player_said(pa1, "Apro la cassa.")
+	check("group turn waits for the others", not g._gather.is_empty() and g.story.transcript.size() == before_g and st.player_view(pb1).ai.gather.wait.size() == 1)
+	g._on_player_said(pb1, "Io faccio la guardia alla porta.")
+	check("group turn: both actions in one go", g._gather.is_empty() and g.story.transcript.size() == before_g + 2 and st.ai_gather.is_empty())
+	g._on_player_said(pa1, "Guardo dentro.")
+	g._on_player_pass(pb1)
+	check("group turn: Passo closes it", g._gather.is_empty() and g.story.transcript.back().text == "Guardo dentro.")
+	g._on_player_said(pa1, "Ascolto.")
+	g._gather_tick(g.GATHER_SECONDS + 1.0)
+	check("group turn: time runs out", g._gather.is_empty() and g.story.transcript.back().text == "Ascolto.")
+	st.online_chars = {}
+
+	# the sheet is locked once the game is under way: only the notes change
+	g._refresh_read_btn()
+	check("sheet locked during the game", st.sheet_locked and st.player_view(pa1).sheet_locked)
 	nr.last_cloud = false
 	nr.cancel()
 	g._want_narration = false
@@ -528,6 +582,27 @@ Altro.".repeat(300)}
 	var am := st.find_map(str(st.data.map_active))
 	check("cellar map active", str(am.get("name", "")) == "Scena: Cantina" and float(am.cell) == 48.0 and am.tokens.size() >= 2, am.get("name", ""))
 	st.combat_end()
+
+	# initiative: a character with a phone rolls it there, the first turn waits
+	var ip: String = st.characters()[0].id
+	st.online_chars = {ip: true}
+	check("fight asks initiative to the phone", g.start_combat("Goblin"))
+	var ireq: Array = st.data.requests.filter(func(r): return r.type == "init" and r.chars == [ip])
+	check("initiative request sent, no turn yet", ireq.size() == 1 and str(st.ini().current) == "" and g._init_wait > 0.0)
+	var goblin_roll: Array = st.data.log.filter(func(l): return l.kind == "Iniziativa" and l.who_type == "monster")
+	check("monster initiative is visible", not goblin_roll.is_empty() and not bool(goblin_roll.back().secret))
+	st.player_roll(ip, {"dice": [{"s": 20, "v": 12}], "kind": "Iniziativa", "mod": 2, "request_id": ireq[0].id})
+	check("phone roll marked", bool(st.data.log.back().phone))
+	g._init_tick(0.1)
+	check("phone roll starts the rounds", str(st.ini().current) != "" and g._init_wait == 0.0)
+	st.combat_end()
+	g.start_combat("Goblin")
+	g._init_tick(g.INIT_SECONDS + 1.0)
+	check("initiative time out: rolled automatically", str(st.ini().current) != "" and st.ini().combatants.all(func(c): return int(c.score) != Rules.NO_SCORE) and not st.data.requests.any(func(r): return r.type == "init"))
+	st.combat_end()
+	st.online_chars = {}
+	var atk_log := st.add_roll({"who": "x", "kind": "Attacco", "dice": [{"s": 20, "v": 15}], "res": "hit", "target": "Goblin"})
+	check("attack result reaches the phones", st.public_entry(atk_log).res == "hit" and st.public_entry(atk_log).target == "Goblin")
 
 	# router: the JSON answer is checked, a check gets its difficulty, an
 	# attack on a monster of the campaign starts the fight

@@ -36,6 +36,11 @@ var secrets: Array = []
 const SECRETS_MAX := 30
 var read_pos := 0  # next "Da leggere" paragraph of the chapter to read aloud
 var read_mark := 0  # transcript size right after the last paragraph read
+## The players acted while the chapter text was being read: from then on the
+## narrator tells the rest of it in its own words, following their choices
+## (the "Riprendi lettura" button kept stopping the game).
+var handed := false
+var carried := false  # the new chapter starts with the last lines of the one before
 
 
 func open(state) -> void:
@@ -47,6 +52,8 @@ func open(state) -> void:
 	transcript = []
 	read_pos = 0
 	read_mark = 0
+	handed = false
+	carried = false
 	chron_start = st.data.get("chronicle", []).size()
 	summary = _read(dir + "/riassunto.md")
 	var saved := _read(dir + "/corrente.json")
@@ -59,13 +66,16 @@ func open(state) -> void:
 		chron_start = clampi(int(j.get("chron_start", chron_start)), 0, st.data.get("chronicle", []).size())
 		read_pos = maxi(0, int(j.get("read_pos", 0)))
 		read_mark = clampi(int(j.get("read_mark", transcript.size())), 0, transcript.size())
+		handed = bool(j.get("handed", false))
+		carried = bool(j.get("carried", false))
 
 
 func save() -> void:
 	if not st.persist:
 		return
 	_write(dir + "/corrente.json", JSON.stringify({"chapter": chapter, "title": chapter_title,
-		"transcript": transcript, "secrets": secrets, "chron_start": chron_start, "read_pos": read_pos, "read_mark": read_mark}, "\t"))
+		"transcript": transcript, "secrets": secrets, "chron_start": chron_start, "read_pos": read_pos, "read_mark": read_mark,
+		"handed": handed, "carried": carried}, "\t"))
 
 
 ## Paragraphs of the current chapter written to be read aloud to the players:
@@ -76,13 +86,20 @@ func read_aloud() -> Array:
 
 
 func reading_left() -> bool:
-	return read_pos < read_aloud().size()
+	return not handed and read_pos < read_aloud().size()
+
+
+## A player acted during the reading: the narrator takes the rest of the text.
+func hand_over() -> void:
+	if reading_left():
+		handed = true
+		save()
 
 
 ## True when something happened at the table since the last paragraph read
 ## (a player acted, a check, a fight): the next paragraph may no longer fit.
 func reading_diverged() -> bool:
-	return read_pos > 0 and transcript.size() > read_mark
+	return (read_pos > 0 or carried) and transcript.size() > read_mark
 
 
 ## Asks the narrator to fit the next paragraph to what the players did: the
@@ -147,6 +164,46 @@ const CHECK_WORDS: Array = [
 ]
 
 
+## Words that only ask for a roll, with no aim: "fammi fare una prova su
+## persuasione", "tiro percezione". Whatever is left once they are taken out
+## is what the player wants to get.
+const ROLL_WORDS := ["prova", "prove", "tiro", "tiri", "tirare", "tirate", "tiriamo", "fammi", "fatemi", "fare", "faccio",
+	"facciamo", "voglio", "vorrei", "vogliamo", "posso", "possiamo", "una", "un", "uno", "su", "sul", "sulla", "di", "del",
+	"della", "in", "a", "con", "per", "il", "la", "lo", "le", "i", "gli", "tutti", "noi", "io", "mi", "ci", "dado", "dadi",
+	"d20", "salvezza", "ts", "abilità", "abilita", "check", "master", "ok", "allora", "adesso", "ora", "anche", "e"]
+
+
+## A line that asks for a roll of some skill without saying what for: the
+## skill, or "" (a normal action, or a roll with its aim).
+static func bare_check(text: String) -> String:
+	var low := text.to_lower()
+	for p in [",", ".", "!", "?", ":", ";", "'", "\""]:
+		low = low.replace(p, " ")
+	var words: Array = Array(low.split(" ", false))
+	if not words.any(func(w): return w in ["prova", "prove", "tiro", "tiri", "tirare", "tirate", "tiriamo"]):
+		return ""
+	var skill := ""
+	var rest: Array = words.filter(func(w): return not w in ROLL_WORDS)
+	for s in Rules.SKILLS:
+		var parts: Array = Array(str(s[1]).to_lower().replace("à", "a").split(" ", false))
+		var hit := false
+		for w in rest.duplicate():
+			var nw := str(w).replace("à", "a")
+			if parts.any(func(p): return str(p).length() >= 4 and (nw.begins_with(str(p).left(5)) or str(p).begins_with(nw.left(5)) and nw.length() >= 5)):
+				hit = true
+				rest.erase(w)
+		if hit and skill == "":
+			skill = str(s[1])
+	for a in ["forza", "destrezza", "costituzione", "intelligenza", "saggezza", "carisma"]:
+		if rest.has(a):
+			rest.erase(a)
+			if skill == "":
+				skill = a.capitalize()
+	if skill == "":
+		return ""
+	return skill if rest.size() <= 1 else ""
+
+
 ## The skill a player's action probably needs, or "" (see CHECK_WORDS).
 static func check_hint(text: String) -> String:
 	var low := " " + text.to_lower() + " "
@@ -168,6 +225,10 @@ func pending_check() -> Dictionary:
 	var last: Dictionary = transcript.back()
 	if str(last.role) != "user" or str(last.who) in ["Tavolo", "Master"]:
 		return {}
+	var bare := bare_check(str(last.text))
+	if bare != "":
+		# a roll with no aim: the master asks what it is for, no check yet
+		return {"skill": bare, "who": str(last.who), "ask_why": true}
 	# the router read this very line: its answer wins over the word list
 	if not route.is_empty() and str(route.get("line", "")) == str(last.text):
 		if str(route.tipo) != "prova" or str(route.abilita) == "":
@@ -180,6 +241,17 @@ func pending_check() -> Dictionary:
 
 
 func add(role: String, who: String, text: String) -> void:
+	if role == "assistant" and handed and read_pos < read_aloud().size():
+		# the narrator told this paragraph (enough of its words came back): the
+		# next one is offered from now on
+		var want := _words(strip_tags(str(read_aloud()[read_pos])), false)
+		var got := _words(text, false)
+		var same := 0
+		for w in want:
+			if got.has(w):
+				same += 1
+		if same >= mini(4, maxi(2, want.size() / 4)):
+			read_pos += 1
 	var t := text.strip_edges()
 	if t == "":
 		return
@@ -316,24 +388,29 @@ func system_prompt() -> String:
 	var p := PackedStringArray()
 	p.append("Sei il Dungeon Master di una partita di Dungeons & Dragons 5ª edizione. Parli sempre in italiano, a un gruppo di amici seduti attorno al tavolo.")
 	p.append("Regole del tuo modo di narrare:")
-	p.append("- Da 4 a 8 frasi, in uno o due paragrafi: racconta con calma e con dettagli concreti (luce, rumori, odori, gesti dei PNG). La tua voce viene letta ad alta voce.")
-	p.append("- Comincia da come il luogo e i PNG reagiscono a quello che il giocatore ha appena fatto o detto, senza raccontare di nuovo la sua azione.")
+	p.append("- Rispondi breve: da 2 a 4 frasi, al massimo 70 parole. La tua voce viene letta ad alta voce e il ritmo del gioco conta più delle descrizioni.")
+	p.append("- Comincia subito dall'effetto di quello che i giocatori hanno appena fatto o detto: cosa succede, come reagiscono i PNG. Non raccontare di nuovo la loro azione.")
+	p.append("- Non ripetere mai descrizioni già fatte (luogo, vento, freddo, odori, luce): i giocatori le hanno già sentite. Ogni risposta deve dire qualcosa di nuovo.")
+	p.append("- I giocatori decidono cosa fanno i loro personaggi. Ogni azione possibile succede davvero, anche se è strana o fuori dalla traccia: non bloccarla, non ignorarla e non riportare la scena a prima. Se è rischiosa chiedi una prova. Le conseguenze restano e cambiano la storia; la traccia del capitolo si adatta a loro, non il contrario.")
+	p.append("- Se un giocatore fa una domanda, rispondi in modo diretto con quello che il personaggio sa, vede o ha scoperto.")
+	p.append("- Se più giocatori agiscono insieme, racconta l'esito di ciascuno, in poche parole.")
 	p.append("- Parla solo di luoghi, rumori, PNG e mostri. I personaggi dei giocatori fanno e dicono soltanto ciò che scrivono i giocatori: non farli muovere, parlare o pensare.")
-	p.append("- Chiedi Cosa fate? solo quando i giocatori devono davvero decidere qualcosa. Se la scena va avanti da sola, chiudi senza domande: il racconto prosegue.")
+	p.append("- Chiudi sempre lasciando la parola ai giocatori: finisci con Cosa fate?, oppure con la prova da tirare.")
 	p.append("- Non tirare dadi e non inventare numeri: dadi, danni e punti ferita li gestisce il tavolo.")
 	p.append("- Chiedi una prova solo se fallire cambierebbe la scena: parlare, guardarsi attorno o avvicinarsi senza pericolo riescono e basta.")
+	p.append("- Una prova serve sempre a qualcosa di preciso. Se un giocatore chiede di tirare senza dire per cosa (ad esempio: fammi fare una prova di Persuasione), non dargliela: chiedigli cosa vuole ottenere.")
 	p.append("- Se un'azione ha un esito incerto chiedi una prova scrivendo alla fine, su una riga a parte, ad esempio: [[PROVA: Percezione CD 15: Aria]] (abilità, difficoltà da 10 a 20, chi la tira oppure tutti).")
 	p.append("- Per un tiro salvezza: [[PROVA: TS Destrezza CD 13: tutti]].")
 	p.append("- Quando inizia un combattimento scrivi alla fine: [[COMBATTIMENTO: Goblin x2, Lupo]] usando i nomi dei mostri qui sotto. Poi non narrare i colpi: li risolve il tavolo.")
 	if not adventure_over():
-		p.append("- Quando il capitolo arriva a una conclusione naturale scrivi alla fine [[FINE CAPITOLO]].")
+		p.append("- Quando il capitolo arriva a una conclusione naturale scrivi alla fine [[FINE CAPITOLO]]: solo quando la scena è chiusa e nessuna scelta dei giocatori è in sospeso, e in quella risposta non chiedere Cosa fate?.")
 	p.append("- Quando un PNG con un nome cambia atteggiamento verso il gruppo, o ne incontrate uno nuovo che conta, scrivi alla fine [[PNG: Marta amichevole]] con uno di questi: ostile, diffidente, neutrale, amichevole, alleato.")
 	p.append("- I marcatori tra doppie parentesi quadre vanno solo alla fine e solo quando servono.")
 	p.append("- La traccia del capitolo può essere scritta ad appunti, senza articoli: tu racconta sempre in italiano pieno e scorrevole, senza sigle.")
 	p.append("- Se la traccia ha una linea temporale, porta il gruppo da un momento al successivo seguendo le loro scelte, senza saltare avanti. Quando arriva il momento indicato come fine, chiudi il capitolo.")
 	p.append("- Le battute del Master che vengono dal testo da leggere sono già state lette ai giocatori: non ripeterle, riprendi da lì.")
 	p.append("- A volte ricevi un brano dal testo dell'avventura: usalo per luoghi, dialoghi e indizi, riassumendolo con parole tue.")
-	p.append("Esempio di risposta giusta. Giocatore: Entriamo nella grotta. Master: L'aria si fa umida e fredda, e un odore di fumo e di carne bruciata vi punge la gola. Le pareti sono coperte di muschio scuro e l'acqua gocciola da qualche parte nel buio, con un ritmo lento. Dopo una curva il passaggio si allarga: tremola la luce rossastra di un fuoco e si sentono voci gracchianti che litigano in una lingua aspra. Una delle voci ride, poi qualcosa di metallico cade a terra con un clangore. Cosa fate?")
+	p.append("Esempio di risposta giusta. Giocatore: Entriamo nella grotta. Master: Dopo una curva il passaggio si allarga sulla luce rossastra di un fuoco. Tre goblin litigano attorno a un sacco squarciato; uno si gira di scatto e vi indica con il coltello. Cosa fate?")
 	p.append("")
 	p.append("Il gruppo: " + "; ".join(party) + ".")
 	if not known.is_empty():
@@ -399,19 +476,60 @@ func messages(extra := "") -> Array:
 	if passage != "":
 		last = "[Dal testo dell'avventura, usalo se serve: " + passage + "]\n" + last
 	var paras := read_aloud()
-	if extra == "" and read_pos > 0 and read_pos < paras.size():
+	if extra == "" and handed and read_pos < paras.size():
+		last = "[Come va avanti l'avventura (i giocatori non l'hanno ancora sentito): quando la scena ci arriva raccontalo con parole tue, in breve, adattato a quello che hanno fatto: %s]\n" % GameStory.strip_tags(str(paras[read_pos])).left(500) + last
+	elif extra == "" and read_pos > 0 and read_pos < paras.size():
 		last = "[Prossimo testo che verrà letto ai giocatori, non raccontarlo tu: %s]\n" % str(paras[read_pos]).left(200) + last
 	var pc := pending_check() if extra == "" and check_hints else {}
-	if not pc.is_empty():
+	if bool(pc.get("ask_why", false)):
+		last = ("[%s chiede una prova di %s ma non dice cosa vuole ottenere. Non chiedere la prova e non scrivere [[PROVA]]: " % [pc.who, pc.skill]
+			+ "chiedigli in una frase, restando nella scena, cosa vuole fare o ottenere e con chi o con cosa. La prova arriva dopo, quando si sa a cosa serve.]\n") + last
+	elif not pc.is_empty():
 		last = ("[L'azione di %s ha un esito incerto e serve una prova. Descrivi in una o due frasi solo l'ambiente e il rischio, " % pc.who
 			+ "senza far muovere il personaggio e senza dire come finisce. Poi scrivi Cosa fate? e, su una riga a parte, "
 			+ ("la prova, esattamente [[PROVA: %s CD %d: %s]].]\n" % [pc.skill, int(pc.dc), pc.who] if pc.has("dc")
 				else "la prova, ad esempio [[PROVA: %s CD 15: %s]], con la difficoltà che scegli tu da 10 a 20.]\n" % [pc.skill, pc.who])) + last
+	var starts := _recent_starts()
+	if not starts.is_empty():
+		last = "[Le tue ultime risposte cominciavano così: %s. Comincia in un altro modo e non ripetere quelle descrizioni.]\n" % ", ".join(starts) + last
 	if extra != "":
 		last = extra + "\n" + last
 	last = _secrets_note() + last
 	out.append({"role": "user", "content": last})
 	return out
+
+
+## First words of the last master replies, so the next one starts otherwise.
+func _recent_starts() -> Array:
+	var out: Array = []
+	for i in range(transcript.size() - 1, -1, -1):
+		if out.size() >= 3:
+			break
+		var t: Dictionary = transcript[i]
+		if t.role == "assistant" and str(t.who) == "Master":
+			var words := str(t.text).strip_edges().split(" ", false)
+			if words.size() >= 4:
+				out.append("«" + " ".join(words.slice(0, 7)) + "...»")
+	return out
+
+
+## Drops the last sentence when it stops halfway (a reply cut by the token
+## limit): the players never hear words left hanging.
+static func trim_unfinished(text: String) -> String:
+	var t := text.strip_edges()
+	var body := strip_tags(t).strip_edges()
+	if body == "" or body.right(1) in [".", "!", "?", "»", "\"", "…", ")"]:
+		return t
+	var tag_at := t.find("[[")
+	var tags_part := t.substr(tag_at) if tag_at >= 0 else ""
+	var main := t.left(tag_at).strip_edges() if tag_at >= 0 else t
+	var cut := -1
+	for m in [". ", "! ", "? ", ".\n", "!\n", "?\n", "» "]:
+		cut = maxi(cut, main.rfind(m))
+	if cut < 20:
+		return t  # one long sentence: better whole than nothing
+	main = main.left(cut + 1).strip_edges()
+	return main + ("\n" + tags_part if tags_part != "" else "")
 
 
 # ----------------------------------------------------------------- router
@@ -754,7 +872,16 @@ func close_chapter(prose: String, new_summary: String) -> String:
 	st.chronicle_add("storia", "Fine del capitolo %d%s" % [chapter, (": " + chapter_title) if chapter_title != "" else ""])
 	chapter += 1
 	chapter_title = ""
-	transcript = []
+	# the last scene and what the players answered to it open the new chapter,
+	# so it goes on from their choice
+	var carry: Array = []
+	for i in range(transcript.size() - 1, -1, -1):
+		carry.push_front(transcript[i])
+		if transcript[i].role == "assistant":
+			break
+	transcript = carry.slice(maxi(0, carry.size() - 4))
+	carried = not transcript.is_empty()
+	handed = false
 	read_pos = 0
 	read_mark = 0
 	chron_start = st.data.get("chronicle", []).size()

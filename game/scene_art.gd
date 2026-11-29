@@ -26,6 +26,8 @@ var r := RandomNumberGenerator.new()
 var cols := 24
 var rows := 16
 var night := false
+var blocked := {}  # "x,y" -> true: walls and props nobody walks through
+var rough := {}  # "x,y" -> true: difficult terrain (sacks, bushes, puddles)
 
 
 static func detect(text: String) -> String:
@@ -49,6 +51,11 @@ static func title(place: String) -> String:
 
 ## The picture of a place, cols x rows squares of CELL pixels.
 static func make(place: String, c := 24, rw := 16, is_night := false) -> Image:
+	return make_map(place, c, rw, is_night).img
+
+
+## The picture and its squares: {img, blocked: ["x,y"], difficult: ["x,y"]}.
+static func make_map(place: String, c := 24, rw := 16, is_night := false) -> Dictionary:
 	var a := SceneArt.new()
 	a.cols = c
 	a.rows = rw
@@ -63,7 +70,21 @@ static func make(place: String, c := 24, rw := 16, is_night := false) -> Image:
 		"bosco": a._forest()
 		"mare": a._beach()
 		_: a._road()
-	return a.img
+	for k in a.blocked:
+		a.rough.erase(k)
+	return {"img": a.img, "blocked": a.blocked.keys(), "difficult": a.rough.keys()}
+
+
+func _block(cell: Vector2i, size := Vector2i(1, 1)) -> void:
+	for dy in size.y:
+		for dx in size.x:
+			var q := cell + Vector2i(dx, dy)
+			if q.x >= 0 and q.y >= 0 and q.x < cols and q.y < rows:
+				blocked["%d,%d" % [q.x, q.y]] = true
+
+
+func _hard(cell: Vector2i) -> void:
+	rough["%d,%d" % [cell.x, cell.y]] = true
 
 
 # ------------------------------------------------------------------ places
@@ -232,6 +253,10 @@ func _sand(cell: Vector2i, base: Color) -> void:
 
 
 func _water(cell: Vector2i, deep: bool) -> void:
+	if deep:
+		_block(cell)
+	else:
+		_hard(cell)
 	var o := _px(cell)
 	var base := Color(0.14, 0.32, 0.45) if deep else Color(0.22, 0.45, 0.55)
 	_rect(o.x, o.y, CELL, CELL, _jit(base, 0.03))
@@ -260,6 +285,7 @@ func _walls(c: Color) -> void:
 
 
 func _bricks(cell: Vector2i, c: Color) -> void:
+	_block(cell)
 	var o := _px(cell)
 	_rect(o.x, o.y, CELL, CELL, c.darkened(0.5))
 	for i in 4:
@@ -271,6 +297,7 @@ func _bricks(cell: Vector2i, c: Color) -> void:
 
 
 func _rock_wall(cell: Vector2i) -> void:
+	_block(cell)
 	var o := _px(cell)
 	var c := Color(0.2, 0.19, 0.19)
 	_rect(o.x, o.y, CELL, CELL, _jit(c, 0.03))
@@ -332,6 +359,7 @@ func _floor_at(cell: Vector2i) -> Color:
 
 
 func _barrel(cell: Vector2i) -> void:
+	_block(cell)
 	var m := _mid(cell)
 	var wood := _jit(Color(0.45, 0.28, 0.13), 0.04)
 	_shadow(cell, 20)
@@ -341,6 +369,7 @@ func _barrel(cell: Vector2i) -> void:
 
 
 func _crate(cell: Vector2i) -> void:
+	_block(cell)
 	var o := _px(cell)
 	var wood := _jit(Color(0.55, 0.4, 0.22), 0.04)
 	_rect(o.x + 7, o.y + 8, 37, 37, Color(0, 0, 0).lerp(_floor_at(cell), 0.5))
@@ -352,6 +381,7 @@ func _crate(cell: Vector2i) -> void:
 
 
 func _sacks(cell: Vector2i) -> void:
+	_hard(cell)
 	var m := _mid(cell)
 	var c := _jit(Color(0.66, 0.58, 0.42), 0.04)
 	for d in [Vector2i(-8, -6), Vector2i(8, -4), Vector2i(0, 9)]:
@@ -361,6 +391,7 @@ func _sacks(cell: Vector2i) -> void:
 
 
 func _box(cell: Vector2i, size: Vector2i, c: Color, edge: int) -> void:
+	_block(cell, size)
 	var o := _px(cell)
 	var w := size.x * CELL
 	var h := size.y * CELL
@@ -369,6 +400,7 @@ func _box(cell: Vector2i, size: Vector2i, c: Color, edge: int) -> void:
 
 
 func _table(cell: Vector2i) -> void:
+	_block(cell, Vector2i(2, 1))
 	var o := _px(cell)
 	var wood := Color(0.5, 0.33, 0.17)
 	_rect(o.x + 9, o.y + 12, CELL * 2 - 14, CELL - 18, Color(0, 0, 0).lerp(_floor_at(cell), 0.5))
@@ -381,6 +413,7 @@ func _table(cell: Vector2i) -> void:
 
 
 func _hearth(cell: Vector2i) -> void:
+	_block(cell, Vector2i(2, 1))
 	var o := _px(cell)
 	_rect(o.x, o.y, CELL * 2, CELL, Color(0.22, 0.2, 0.19))
 	_rect(o.x + 8, o.y + 10, CELL * 2 - 16, CELL - 16, Color(0.1, 0.07, 0.05))
@@ -389,6 +422,7 @@ func _hearth(cell: Vector2i) -> void:
 
 
 func _boulder(cell: Vector2i) -> void:
+	_block(cell)
 	var m := _mid(cell)
 	var c := _jit(Color(0.47, 0.46, 0.44), 0.05)
 	_shadow(cell, 19)
@@ -398,6 +432,7 @@ func _boulder(cell: Vector2i) -> void:
 
 
 func _stalagmite(cell: Vector2i) -> void:
+	_block(cell)
 	var m := _mid(cell)
 	var c := Color(0.5, 0.47, 0.43)
 	_shadow(cell, 12)
@@ -406,12 +441,14 @@ func _stalagmite(cell: Vector2i) -> void:
 
 
 func _puddle(cell: Vector2i) -> void:
+	_hard(cell)
 	var m := _mid(cell)
 	_disc(m, 17, Color(0.16, 0.2, 0.24))
 	_disc(m + Vector2i(-4, -3), 6, Color(0.3, 0.37, 0.42))
 
 
 func _pillar(cell: Vector2i) -> void:
+	_block(cell)
 	var o := _px(cell)
 	var m := _mid(cell)
 	_rect(o.x + 3, o.y + 3, CELL - 6, CELL - 6, Color(0.28, 0.28, 0.3))
@@ -421,6 +458,7 @@ func _pillar(cell: Vector2i) -> void:
 
 
 func _sarcophagus(cell: Vector2i) -> void:
+	_block(cell, Vector2i(2, 1))
 	var o := _px(cell)
 	var c := Color(0.5, 0.48, 0.45)
 	_rect(o.x + 8, o.y + 10, CELL * 2 - 10, CELL - 12, Color(0, 0, 0).lerp(_floor_at(cell), 0.5))
@@ -431,6 +469,7 @@ func _sarcophagus(cell: Vector2i) -> void:
 
 
 func _tree(cell: Vector2i) -> void:
+	_block(cell)
 	var m := _mid(cell)
 	var g := _jit(Color(0.16, 0.3, 0.12), 0.04)
 	_disc(m + Vector2i(4, 5), 22, Color(0, 0, 0).lerp(_floor_at(cell), 0.45))
@@ -441,6 +480,7 @@ func _tree(cell: Vector2i) -> void:
 
 
 func _bush(cell: Vector2i) -> void:
+	_hard(cell)
 	var m := _mid(cell)
 	var g := _jit(Color(0.22, 0.36, 0.15), 0.04)
 	_disc(m + Vector2i(3, 3), 14, Color(0, 0, 0).lerp(_floor_at(cell), 0.45))
@@ -449,6 +489,7 @@ func _bush(cell: Vector2i) -> void:
 
 
 func _driftwood(cell: Vector2i) -> void:
+	_hard(cell)
 	var o := _px(cell)
 	var c := Color(0.55, 0.47, 0.37)
 	for i in 34:
