@@ -240,6 +240,31 @@ func pending_check() -> Dictionary:
 	return {"skill": skill, "who": "tutti" if str(last.who) == "Il gruppo" else str(last.who)}
 
 
+## What the next reply of the master answers: "Risponde a German: «...»"
+## from the player lines written since the last reply (the last three),
+## "Prosegue il racconto" when nobody wrote anything (the story goes on).
+## more: the line the table adds to make the story go on.
+func reply_label(more := "") -> String:
+	var got: Array = []
+	for i in range(transcript.size() - 1, -1, -1):
+		var t: Dictionary = transcript[i]
+		if str(t.role) == "assistant":
+			break
+		var text := str(t.text).strip_edges()
+		if text == "" or text == more or text.begins_with("["):
+			continue
+		got.push_front(t)
+	if got.is_empty():
+		return "Prosegue il racconto" if not transcript.is_empty() else ""
+	var parts := PackedStringArray()
+	for t in got.slice(maxi(0, got.size() - 3)):
+		var text := str(t.text).strip_edges().replace("\n", " ")
+		if text.length() > 90:
+			text = text.left(87).strip_edges() + "…"
+		parts.append("%s: «%s»" % [str(t.who), text])
+	return "Risponde a " + "; ".join(parts)
+
+
 func add(role: String, who: String, text: String) -> void:
 	if role == "assistant" and handed and read_pos < read_aloud().size():
 		# the narrator told this paragraph (enough of its words came back): the

@@ -587,6 +587,18 @@ func _scroll_down() -> void:
 	feed_scroll.scroll_vertical = int(feed_scroll.get_v_scroll_bar().max_value)
 
 
+## A small line above a reply of the master: which player lines it answers.
+func _set_feed_reply(e: Dictionary, re: String) -> void:
+	e["re"] = re
+	if re == "" or not is_instance_valid(e.get("node")):
+		return
+	var l := UI.wrap_lbl("↳ " + re, 16, UI.DIM)
+	var box: Node = e.node.get_parent()
+	box.add_child(l)
+	box.move_child(l, 1)
+	_feed_dirty = true
+
+
 func _set_feed_text(e: Dictionary, text: String) -> void:
 	e.text = text
 	if is_instance_valid(e.node):
@@ -601,7 +613,7 @@ func _sync_phones(light := false) -> void:
 	for e in feed.slice(maxi(0, feed.size() - 8)):
 		var live := is_same(e, _live)
 		if str(e.text) != "" or live:
-			out.append({"who": e.who, "text": e.text, "live": live})
+			out.append({"who": e.who, "text": e.text, "live": live, "re": str(e.get("re", ""))})
 	state.ai_feed = out
 	state.ai_secrets = story.secrets_by_char()
 	state.ai_busy = narrator.busy and not narrator.current_tag() in ["prep", "secret"]
@@ -783,6 +795,7 @@ func narrate() -> void:
 	if test_mode and not llm_in_tests:
 		return
 	_live = add_feed("Master", "", "master")
+	_set_feed_reply(_live, story.reply_label(MORE_TEXT))
 	voice.begin()
 	var filler := filler_line()
 	if filler != "":

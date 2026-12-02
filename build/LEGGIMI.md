@@ -371,6 +371,9 @@ prepari con il master (personaggi, mostri, storia) lo ritrovi qui, e viceversa.
   risponde il narratore. Quando la lettura riprende dopo le scelte dei giocatori, il narratore
   legge il paragrafo successivo così com'è, lo adatta a ciò che è successo o lo salta.
   Finito un paragrafo parte subito il successivo, senza domande.
+- Sopra ogni risposta del master, sul PC e sui telefoni, una riga piccola dice a cosa sta
+  rispondendo: "↳ Risponde a German: «Scassino la serratura»" (le ultime azioni scritte dopo
+  la risposta precedente) oppure "↳ Prosegue il racconto" quando nessuno ha scritto.
 - Il narratore racconta in uno o due paragrafi (da 4 a 8 frasi) e chiede "Cosa fate?" solo
   quando i giocatori devono decidere qualcosa: se la scena va avanti da sola, prosegue da sé
   (al massimo due volte di fila, poi aspetta i giocatori).

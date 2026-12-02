@@ -362,6 +362,7 @@ body.screen.withmap .center { position: relative; }
 .aifeed p{margin:0;line-height:1.45}
 .aifeed .aim{font-size:17px}
 .aifeed .aim b{color:var(--gold);margin-right:4px}
+.aifeed .aire{display:block;margin:1px 0 3px;font-size:13px;font-style:italic;color:var(--dim)}
 .aifeed .aip{font-size:15px;opacity:.85}
 .aifeed .aip b{margin-right:4px}
 .aiask{display:flex;gap:8px;margin-top:10px;align-items:stretch}

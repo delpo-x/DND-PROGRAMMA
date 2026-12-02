@@ -462,6 +462,27 @@ Altro.".repeat(300)}
 	var rv: Array = g.story.revise_messages("Bozza di prova.")
 	check("revision request has the draft", str(rv[rv.size() - 2].content) == "Bozza di prova." and str(rv.back().content).contains("versione finale"))
 
+	# each reply of the master says which player lines it answers
+	var kept_tr: Array = g.story.transcript.duplicate()
+	var rs: GameStory = g.story
+	rs.transcript = [{"role": "assistant", "who": "Master", "text": "La porta è chiusa."},
+		{"role": "user", "who": "German", "text": "Scassino la serratura."},
+		{"role": "user", "who": "Tavolo", "text": "[Il tavolo chiede una prova]"},
+		{"role": "user", "who": "Aria", "text": "Io resto di guardia."}]
+	check("reply names the prompts", rs.reply_label() == "Risponde a German: «Scassino la serratura.»; Aria: «Io resto di guardia.»", rs.reply_label())
+	rs.transcript.append({"role": "assistant", "who": "Master", "text": "La serratura scatta."})
+	rs.transcript.append({"role": "user", "who": "Tavolo", "text": g.MORE_TEXT})
+	check("reply goes on by itself", rs.reply_label(g.MORE_TEXT) == "Prosegue il racconto")
+	rs.transcript.append({"role": "user", "who": "Bruno", "text": "parola ".repeat(30)})
+	check("long prompt cut", rs.reply_label(g.MORE_TEXT).ends_with("…»") and rs.reply_label(g.MORE_TEXT).length() < 120)
+	rs.transcript = kept_tr
+	var fe: Dictionary = g.add_feed("Master", "", "master")
+	g._set_feed_reply(fe, "Risponde a German: «Scassino la serratura.»")
+	check("reply line on the PC", fe.node.get_parent().get_child(1).text.contains("German"))
+	fe.text = "La serratura scatta."
+	g._sync_phones()
+	check("reply line on the phones", st.ai_feed.any(func(x): return str(x.get("re", "")).contains("German")))
+
 	# Gemini for the revision: request shape, stream lines, daily cap, fallback
 	var gb := Narrator.gemini_body([{"role": "system", "content": "Regole"}, {"role": "user", "content": "A"},
 		{"role": "user", "content": "B"}, {"role": "assistant", "content": "Bozza"}, {"role": "user", "content": "Rileggi"}],
