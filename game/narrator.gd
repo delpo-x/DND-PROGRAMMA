@@ -27,6 +27,7 @@ const GEMINI_MODEL := "gemini-4-hydrogen"  # with thinking LOW: quick and carefu
 const GEMINI_CAP := 300  # calls per day: well under the free daily limit
 const GEMINI_TIMEOUT := 25.0  # seconds without the first words: give up
 const USAGE := "user://the_game/gemini_uso.json"
+var usage_path := USAGE  # one file per key (the players' keys have their own)
 var gemini_key := ""
 var gemini_model := GEMINI_MODEL
 var gemini_cap := GEMINI_CAP
@@ -313,9 +314,9 @@ func cloud_text() -> String:
 
 ## Loads today's count (the cap holds across restarts of the app).
 func load_usage() -> void:
-	if not persist_usage or not FileAccess.file_exists(USAGE):
+	if not persist_usage or not FileAccess.file_exists(usage_path):
 		return
-	var j = JSON.parse_string(FileAccess.get_file_as_string(USAGE))
+	var j = JSON.parse_string(FileAccess.get_file_as_string(usage_path))
 	if j is Dictionary:
 		gemini_day = str(j.get("day", ""))
 		gemini_used = int(j.get("used", 0))
@@ -341,7 +342,7 @@ func _save_usage() -> void:
 	if not persist_usage:
 		return
 	DirAccess.make_dir_recursive_absolute("user://the_game")
-	var f := FileAccess.open(USAGE, FileAccess.WRITE)
+	var f := FileAccess.open(usage_path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"day": gemini_day, "used": gemini_used, "blocked": gemini_blocked}))
 

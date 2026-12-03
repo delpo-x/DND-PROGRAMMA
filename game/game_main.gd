@@ -30,7 +30,8 @@ var story := GameStory.new()
 var rng := RandomNumberGenerator.new()
 var settings := {"model": Narrator.DEFAULT_MODEL, "voice": "", "voice_on": true, "ambience_on": true, "refine": true,
 	"gemini_on": false, "gemini_key": "", "gemini_model": Narrator.GEMINI_MODEL, "gemini_cap": Narrator.GEMINI_CAP,
-	"claude_on": true, "claude_model": Narrator.CLAUDE_MODEL, "claude_path": ""}
+	"claude_on": true, "claude_model": Narrator.CLAUDE_MODEL, "claude_path": "",
+	"player_keys": {}}  # character name -> that player's Gemini key (secret messages)
 
 var test_mode := false  # no files, no network outside this PC, no window tweaks
 var llm_in_tests := false  # tests: ask the real local model too
@@ -76,6 +77,9 @@ var _read_quiet := 0.0  # time the voice has been silent
 var _read_min := 0.0    # time to leave a paragraph on screen without voice
 var _secret_queue: Array = []  # char ids waiting for a private answer
 var _secret_cid := ""
+## Gemini key of a player -> its own narrator for that player's secret
+## messages: they run at once, beside the story, on that player's quota.
+var _side := {}
 var _want_fight := ""  # monsters the router saw attacked (see _ensure_fight)
 var _want_check := {}  # check the last player's action needs (see GameStory.pending_check)
 var _adapting := false  # the narrator is checking the next paragraph
@@ -516,7 +520,24 @@ func _show_settings() -> void:
 	box.add_child(c_on)
 	box.add_child(UI.hbox([UI.lbl("Modello", 17, UI.DIM), UI.expand(c_model)], 8))
 	box.add_child(UI.wrap_lbl("Gemini scrive la bozza e Claude la rilegge, con Claude Code e l'accesso del tuo abbonamento (nessuna chiave). Se Claude non risponde il master racconta la bozza. " + narrator.claude_text(), 17, UI.DIM))
-	var gem := [g_on, g_key, g_model, g_cap, c_on, c_model]
+	# a Gemini key for each player: their secret messages are answered at
+	# once with their own quota, beside the story
+	var pkeys: Array = []
+	box.add_child(UI.lbl("Chiavi Gemini dei giocatori (messaggi segreti)", 20, UI.DIM))
+	for ch in state.characters():
+		var nm := str(ch.get("name", ""))
+		if nm == "":
+			continue
+		var pk := UI.edit(str(settings.player_keys.get(nm, "")), "chiave API di Google AI Studio del giocatore", Callable(), 300)
+		pk.secret = true
+		var used := ""
+		var kk := str(settings.player_keys.get(nm, ""))
+		if _side.has(kk):
+			used = " (%s)" % _side[kk].cloud_text()
+		box.add_child(UI.hbox([UI.lbl(nm + used, 17, UI.DIM), UI.expand(pk)], 8))
+		pkeys.append([nm, pk])
+	box.add_child(UI.wrap_lbl("Facoltative. Con la sua chiave, ai messaggi segreti di un giocatore risponde subito Gemini, con la quota di quel giocatore, senza aspettare il narratore del tavolo. La storia comune resta al narratore del tavolo (e a Claude). Senza chiave, oltre il tetto o se Gemini non risponde, risponde il narratore del tavolo come prima. Le chiavi restano solo su questo PC.", 17, UI.DIM))
+	var gem := [g_on, g_key, g_model, g_cap, c_on, c_model, pkeys]
 	var opt: OptionButton = null
 	var vlist := voice.voices()
 	if not vlist.is_empty():
@@ -538,6 +559,17 @@ func _apply_settings(model: LineEdit, opt: OptionButton, vlist: Array, tone: Lin
 		if gem.size() >= 6:
 			settings.claude_on = gem[4].button_pressed
 			settings.claude_model = gem[5].text.strip_edges()
+		if gem.size() >= 7:
+			var keys := {}
+			for pair in gem[6]:
+				if pair[1].text.strip_edges() != "":
+					keys[pair[0]] = pair[1].text.strip_edges()
+			settings.player_keys = keys
+			# narrators of keys that changed are dropped (a busy one finishes first)
+			for k in _side.keys():
+				if not keys.values().has(k) and not _side[k].busy:
+					_side[k].queue_free()
+					_side.erase(k)
 		settings.gemini_on = gem[0].button_pressed
 		settings.gemini_key = gem[1].text.strip_edges()
 		settings.gemini_model = gem[2].text.strip_edges()
@@ -753,10 +785,67 @@ func _on_player_secret(cid: String, text: String) -> void:
 	_sync_phones()
 
 
+## The narrator for the secret messages of this character: its player's
+## Gemini key, free, under today's cap and not failed in the last minute.
+func _side_for(cid: String) -> Narrator:
+	var key := str(settings.get("player_keys", {}).get(str(state.find_entity(cid).get("name", "")), "")).strip_edges()
+	if key == "":
+		return null
+	if not _side.has(key):
+		var n := Narrator.new()
+		n.gemini_key = key
+		n.gemini_model = narrator.gemini_model
+		n.gemini_cap = narrator.gemini_cap
+		n.persist_usage = not test_mode
+		n.usage_path = "user://the_game/gemini_uso_%s.json" % key.md5_text().left(8)
+		n.load_usage()
+		add_child(n)
+		n.finished.connect(_on_side_finished.bind(n))
+		_side[key] = n
+	var n: Narrator = _side[key]
+	if n.busy or not n.cloud_ready() or Time.get_ticks_msec() - int(n.get_meta("failed_at", -100000)) < 60000:
+		return null
+	return n
+
+
+## Unanswered secret message of this character ({} when none).
+func _open_secret(cid: String) -> Dictionary:
+	for s in story.secrets:
+		if str(s.cid) == cid and str(s.reply) == "":
+			return s
+	return {}
+
+
+## A player's own Gemini answered a secret message. When it failed, the
+## message goes back in the queue for the narrator of the table.
+func _on_side_finished(full: String, ok: bool, _tag: String, n: Narrator) -> void:
+	var cid := str(n.get_meta("cid", ""))
+	var reply := GameStory.clean_secret(full) if ok else ""
+	if reply == "":
+		n.set_meta("failed_at", Time.get_ticks_msec())
+		if cid != "" and not _secret_queue.has(cid):
+			_secret_queue.append(cid)
+	else:
+		story.set_secret_reply(cid, reply)
+	_run_secret()
+	_sync_phones()
+
+
 func _run_secret() -> void:
-	if _secret_queue.is_empty() or narrator.busy or _closing:
+	if _closing or (test_mode and not llm_in_tests):
 		return
-	if test_mode and not llm_in_tests:
+	# first the players with their own key: their answers come at once
+	for cid in _secret_queue.duplicate():
+		var n := _side_for(str(cid))
+		if n == null:
+			continue
+		_secret_queue.erase(cid)
+		var s := _open_secret(str(cid))
+		if s.is_empty():
+			continue
+		n.set_meta("cid", str(cid))
+		n.ask(story.secret_messages(str(s.who), str(s.text)), {"max": 160, "tag": "secret", "cloud": true})
+	if _secret_queue.is_empty() or narrator.busy:
 		return
 	_secret_cid = str(_secret_queue.pop_front())
 	for s in story.secrets:

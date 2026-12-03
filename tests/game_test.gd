@@ -580,7 +580,7 @@ Altro.".repeat(300)}
 	check("settings have Gemini", gem_box.size() == 1)
 	var gl: LineEdit = null
 	for e in g.find_children("*", "LineEdit", true, false):
-		if e.secret:
+		if e.secret and e.placeholder_text.contains("GEMINI_API_KEY"):
 			gl = e
 	gem_box[0].button_pressed = true
 	gl.text = "chiave-finta"
@@ -592,6 +592,27 @@ Altro.".repeat(300)}
 	g.settings.gemini_on = false
 	g._apply_gemini()
 	check("Gemini off again", not g.narrator.cloud_ready())
+
+	# a Gemini key for each player: their secret messages get their own narrator
+	var kch: Dictionary = st.characters()[0]
+	var kch2: Dictionary = st.characters()[1]
+	g._show_settings()
+	check("settings have a key for each player", g.find_children("*", "LineEdit", true, false).filter(func(e): return e.secret and e.placeholder_text.contains("del giocatore")).size() == st.characters().size())
+	g.settings.player_keys = {str(kch.name): "chiave-giocatore"}
+	var sn: Narrator = g._side_for(str(kch.id))
+	check("player key gives its own narrator", sn != null and sn.gemini_key == "chiave-giocatore" and sn.cloud_ready() and sn != g.narrator)
+	check("same narrator next time", g._side_for(str(kch.id)) == sn)
+	check("no key, no own narrator", g._side_for(str(kch2.id)) == null)
+	g.story.add_secret(str(kch.id), str(kch.name), "Rubo la chiave al mercante.")
+	sn.set_meta("cid", str(kch.id))
+	g._on_side_finished("Il mercante non se ne accorge.", true, "secret", sn)
+	check("own Gemini answers the secret", g._open_secret(str(kch.id)).is_empty())
+	g.story.add_secret(str(kch.id), str(kch.name), "Nascondo la chiave nello stivale.")
+	g._secret_queue.clear()
+	g._on_side_finished("", false, "secret", sn)
+	check("failed: back to the table", g._secret_queue.has(str(kch.id)) and g._side_for(str(kch.id)) == null)
+	g._secret_queue.clear()
+	g.settings.player_keys = {}
 
 	# battle map: a picture of the place, aligned to the 48 px squares
 	check("place of the fight", SceneArt.detect("La locanda è piena. Scendete in cantina tra le botti.") == "cantina")
