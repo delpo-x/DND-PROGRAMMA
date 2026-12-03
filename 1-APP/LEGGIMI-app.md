@@ -409,6 +409,16 @@ prepari con il master (personaggi, mostri, storia) lo ritrovi qui, e viceversa.
   non va su GitHub. Nota: con il livello gratuito Google può usare i testi inviati per
   migliorare i suoi modelli. Il Gemini CLI con l'account Google (senza chiave) non funziona
   più per gli utenti privati.
+- **Chiavi Gemini dei giocatori** (facoltative). In "Impostazioni", sotto "Chiavi Gemini dei
+  giocatori", c'è una casella per ogni personaggio della campagna. Ogni giocatore crea la sua
+  chiave gratuita su [Google AI Studio](https://aistudio.google.com/apikey) e la si incolla
+  sul PC accanto al suo personaggio (non dal telefono, e non in chat). Da quel momento ai suoi
+  messaggi segreti al master risponde subito Gemini con la sua quota, senza aspettare il
+  narratore del tavolo, che intanto continua la storia. La storia comune resta al narratore
+  del tavolo e alla revisione di Claude, che conoscono anche i segreti. Ogni chiave ha il suo
+  tetto giornaliero (lo stesso della chiave del master) e il suo conto, visibile accanto al
+  nome; senza chiave, oltre il tetto o se Gemini non risponde, risponde il narratore del
+  tavolo come prima.
 - Quando parte un combattimento, la mappa dei telefoni e dello schermo mostra il luogo della
   scena disegnato casella per casella (cantina, locanda, grotta, cripta, bosco, spiaggia o
   strada, scelto dalle parole del capitolo e del racconto). Se il master ha caricato e
