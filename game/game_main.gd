@@ -31,7 +31,8 @@ var rng := RandomNumberGenerator.new()
 var settings := {"model": Narrator.DEFAULT_MODEL, "voice": "", "voice_on": true, "ambience_on": true, "refine": true,
 	"gemini_on": false, "gemini_key": "", "gemini_model": Narrator.GEMINI_MODEL, "gemini_cap": Narrator.GEMINI_CAP,
 	"claude_on": true, "claude_model": Narrator.CLAUDE_MODEL, "claude_path": "",
-	"player_keys": {}}  # character name -> that player's Gemini key (secret messages)
+	"player_keys": {},  # character name -> that player's Gemini key (secret messages)
+	"providers": []}  # OpenAI-compatible narrators: [{name, url, key, model, roles, cap, on}]
 
 var test_mode := false  # no files, no network outside this PC, no window tweaks
 var llm_in_tests := false  # tests: ask the real local model too
@@ -147,6 +148,7 @@ func _ready() -> void:
 	narrator.persist_usage = not test_mode
 	_apply_gemini()
 	narrator.load_usage()
+	narrator.load_prov_usage()
 	add_child(narrator)
 	narrator.chunk.connect(_on_chunk)
 	narrator.finished.connect(_on_finished)
@@ -209,6 +211,41 @@ func _apply_gemini() -> void:
 	narrator.claude_model = str(settings.claude_model).strip_edges() if str(settings.claude_model).strip_edges() != "" else Narrator.CLAUDE_MODEL
 	narrator.claude_path = str(settings.claude_path).strip_edges()
 	narrator.claude_blocked = ""
+	var provs: Array = []
+	for p in provider_rows(settings.get("providers", [])):
+		var pkey := str(p.key).strip_edges()
+		if pkey == "" and not test_mode:
+			pkey = OS.get_environment(provider_env(str(p.name))).strip_edges()
+		if bool(p.on) and pkey != "":
+			var q: Dictionary = p.duplicate(true)
+			q.key = pkey
+			provs.append(q)
+	narrator.providers = provs
+
+
+## The providers of the settings: the ready-made ones (Groq, NVIDIA NIM...)
+## and one of your choice, with what was saved for each.
+static func provider_rows(saved: Array) -> Array:
+	var out: Array = []
+	var presets: Array = Narrator.PROVIDER_PRESETS.duplicate(true)
+	presets.append({"name": "Altro", "url": "", "model": "", "roles": ["draft", "secret"], "cap": 500})
+	for pre in presets:
+		var row: Dictionary = pre.duplicate(true)
+		row["key"] = ""
+		row["on"] = false
+		for s in saved:
+			if s is Dictionary and str(s.get("name", "")) == str(pre.name):
+				for k in ["url", "key", "model", "roles", "cap", "on"]:
+					if s.has(k):
+						row[k] = s[k]
+		out.append(row)
+	return out
+
+
+## Environment variable with the key of a provider: GROQ_API_KEY,
+## NVIDIA_NIM_API_KEY...
+static func provider_env(name: String) -> String:
+	return name.to_upper().replace(" ", "_") + "_API_KEY"
 
 
 func _save_settings() -> void:
@@ -537,7 +574,33 @@ func _show_settings() -> void:
 		box.add_child(UI.hbox([UI.lbl(nm + used, 17, UI.DIM), UI.expand(pk)], 8))
 		pkeys.append([nm, pk])
 	box.add_child(UI.wrap_lbl("Facoltative. Con la sua chiave, ai messaggi segreti di un giocatore risponde subito Gemini, con la quota di quel giocatore, senza aspettare il narratore del tavolo. La storia comune resta al narratore del tavolo (e a Claude). Senza chiave, oltre il tetto o se Gemini non risponde, risponde il narratore del tavolo come prima. Le chiavi restano solo su questo PC.", 17, UI.DIM))
-	var gem := [g_on, g_key, g_model, g_cap, c_on, c_model, pkeys]
+	# other narrators on the internet (OpenAI-compatible): router, draft and
+	# secret messages, tried in this order when Gemini is not there
+	var prows: Array = []
+	box.add_child(UI.lbl("Altri narratori su internet (Groq, NVIDIA NIM...)", 20, UI.DIM))
+	for p in provider_rows(settings.get("providers", [])):
+		var on := CheckBox.new()
+		on.text = "%s (%s)" % [p.name, narrator.prov_text(str(p.name))]
+		on.button_pressed = bool(p.on)
+		var pk := UI.edit(str(p.key), "chiave API (o variabile %s)" % provider_env(str(p.name)), Callable(), 300)
+		pk.secret = true
+		var pm := UI.edit(str(p.model), "modello", Callable(), 220)
+		var pu := UI.edit(str(p.url), "indirizzo, es. https://api.esempio.com/v1", Callable(), 300)
+		var pc := UI.edit(str(int(p.cap)), "500", Callable(), 90)
+		var roles := {}
+		for r in [["route", "Arbitro"], ["draft", "Bozza"], ["secret", "Segreti"]]:
+			var cb := CheckBox.new()
+			cb.text = r[1]
+			cb.button_pressed = r[0] in p.roles
+			roles[r[0]] = cb
+		box.add_child(on)
+		box.add_child(UI.hbox([UI.lbl("Chiave", 17, UI.DIM), UI.expand(pk)], 8))
+		box.add_child(UI.hbox([UI.lbl("Modello", 17, UI.DIM), UI.expand(pm), UI.lbl("Al giorno", 17, UI.DIM), pc], 8))
+		box.add_child(UI.hbox([UI.lbl("Indirizzo", 17, UI.DIM), UI.expand(pu)], 8))
+		box.add_child(UI.hbox([UI.lbl("Usalo per", 17, UI.DIM), roles.route, roles.draft, roles.secret], 8))
+		prows.append({"name": str(p.name), "on": on, "key": pk, "model": pm, "url": pu, "cap": pc, "roles": roles})
+	box.add_child(UI.wrap_lbl("Facoltativi, gratuiti con limiti. Arbitro: legge l'azione e decide prova e combattimento (Groq è il più rapido). Bozza: scrive la risposta quando Gemini manca o ha finito la quota; poi Claude la rilegge. Segreti: risponde ai messaggi segreti di chi non ha una chiave Gemini. Se uno non risponde si passa al successivo, poi al modello di questo PC. Groq: chiave su console.groq.com (circa 1000 chiamate al giorno). NVIDIA NIM: chiave su build.nvidia.com (circa 40 al minuto, solo per prova). Le chiavi restano solo su questo PC.", 17, UI.DIM))
+	var gem := [g_on, g_key, g_model, g_cap, c_on, c_model, pkeys, prows]
 	var opt: OptionButton = null
 	var vlist := voice.voices()
 	if not vlist.is_empty():
@@ -570,6 +633,17 @@ func _apply_settings(model: LineEdit, opt: OptionButton, vlist: Array, tone: Lin
 				if not keys.values().has(k) and not _side[k].busy:
 					_side[k].queue_free()
 					_side.erase(k)
+		if gem.size() >= 8:
+			var list: Array = []
+			for w in gem[7]:
+				var roles: Array = []
+				for r in Narrator.ROLES:
+					if w.roles[r].button_pressed:
+						roles.append(r)
+				list.append({"name": w.name, "on": w.on.button_pressed, "key": w.key.text.strip_edges(),
+					"model": w.model.text.strip_edges(), "url": w.url.text.strip_edges(), "roles": roles,
+					"cap": int(w.cap.text) if w.cap.text.is_valid_int() and int(w.cap.text) > 0 else 500})
+			settings.providers = list
 		settings.gemini_on = gem[0].button_pressed
 		settings.gemini_key = gem[1].text.strip_edges()
 		settings.gemini_model = gem[2].text.strip_edges()
@@ -798,6 +872,7 @@ func _side_for(cid: String) -> Narrator:
 		n.gemini_cap = narrator.gemini_cap
 		n.persist_usage = not test_mode
 		n.usage_path = "user://the_game/gemini_uso_%s.json" % key.md5_text().left(8)
+		n.local_fallback = false  # this PC's model is the table's narrator
 		n.load_usage()
 		add_child(n)
 		n.finished.connect(_on_side_finished.bind(n))
@@ -850,7 +925,7 @@ func _run_secret() -> void:
 	_secret_cid = str(_secret_queue.pop_front())
 	for s in story.secrets:
 		if str(s.cid) == _secret_cid and str(s.reply) == "":
-			narrator.ask(story.secret_messages(str(s.who), str(s.text)), {"max": 160, "tag": "secret"})
+			narrator.ask(story.secret_messages(str(s.who), str(s.text)), {"max": 160, "tag": "secret", "role": "secret"})
 			return
 
 
@@ -895,7 +970,7 @@ func narrate() -> void:
 	var skip := _skip_route
 	_skip_route = false
 	if not skip and bool(settings.refine) and not state.ini().active and str(last.get("role", "")) == "user" and not str(last.get("who", "")) in ["Tavolo", "Master"]:
-		if narrator.ask(story.route_messages(), {"max": 80, "temp": 0.1, "tag": "route", "format": GameStory.route_schema()}):
+		if narrator.ask(story.route_messages(), {"max": 80, "temp": 0.1, "tag": "route", "role": "route", "format": GameStory.route_schema()}):
 			_sync_phones()
 			return
 	_ask_story()
@@ -907,7 +982,7 @@ func _ask_story() -> void:
 	# two passes: a hidden draft, then the draft checked against the rules
 	# and the story
 	if bool(settings.refine):
-		narrator.ask(story.messages(), {"max": NARRATION_TOKENS, "tag": "draft", "cloud": true})
+		narrator.ask(story.messages(), {"max": NARRATION_TOKENS, "tag": "draft", "role": "draft", "cloud": true})
 	else:
 		narrator.ask(story.messages(), {"max": NARRATION_TOKENS})
 

@@ -419,6 +419,28 @@ prepari con il master (personaggi, mostri, storia) lo ritrovi qui, e viceversa.
   tetto giornaliero (lo stesso della chiave del master) e il suo conto, visibile accanto al
   nome; senza chiave, oltre il tetto o se Gemini non risponde, risponde il narratore del
   tavolo come prima.
+- **Altri narratori su internet** (facoltativi: Groq, NVIDIA NIM, OpenRouter, Cerebras,
+  Mistral o un altro servizio compatibile con le API di OpenAI). In "Impostazioni", sotto
+  "Altri narratori su internet", per ognuno si spunta la casella, si incolla la chiave (o la
+  si mette nella variabile di Windows `GROQ_API_KEY`, `NVIDIA_NIM_API_KEY`, ...), si può
+  cambiare il modello e si sceglie a cosa serve:
+  - *Arbitro*: legge l'azione del giocatore e decide prova e combattimento. Groq è il più
+    rapido. Se nessuno risponde decide Gemini, poi gemma su questo PC.
+  - *Bozza*: scrive la risposta quando Gemini manca, ha finito la quota o non risponde.
+    Ordine: Gemini, poi questi narratori nell'ordine della lista, poi gemma. Claude rilegge
+    la bozza come prima.
+  - *Segreti*: risponde ai messaggi segreti di chi non ha una chiave Gemini sua, prima di
+    gemma.
+
+  Quando un narratore non risponde prima della prima parola si passa al successivo; dopo un
+  errore resta fermo un minuto, con chiave sbagliata, modello inesistente o limite del giorno
+  resta fermo fino a domani. Il conto delle chiamate di oggi è accanto al nome, e ognuno ha
+  il suo tetto ("Al giorno"). Se arbitro e bozza vanno su internet, gemma non viene caricato
+  all'avvio: lo si carica solo quando serve. Limiti gratuiti a dicembre 2026, da
+  ricontrollare sui siti: Groq circa 1000 chiamate al giorno per modello (chiave su
+  console.groq.com); NVIDIA NIM circa 40 chiamate al minuto, con termini "solo per prova"
+  (chiave su build.nvidia.com). Le chiavi restano solo su questo PC, nel file delle
+  impostazioni.
 - Quando parte un combattimento, la mappa dei telefoni e dello schermo mostra il luogo della
   scena disegnato casella per casella (cantina, locanda, grotta, cripta, bosco, spiaggia o
   strada, scelto dalle parole del capitolo e del racconto). Se il master ha caricato e

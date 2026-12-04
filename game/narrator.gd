@@ -6,6 +6,10 @@ extends Node
 ## A request with opts.cloud goes to Google Gemini instead (only when a key is
 ## set and today's calls are under the cap): used for the revision pass. The
 ## caller falls back to the local model when it fails.
+## A request with opts.role (route, draft, secret) can also go to the
+## OpenAI-compatible providers set for that role (Groq, NVIDIA NIM...). Each
+## request walks a chain of backends: when one fails before writing a word,
+## the next one is asked (see _chain_for).
 
 signal chunk(text: String)
 signal finished(full: String, ok: bool, tag: String)
@@ -56,6 +60,31 @@ var _claude := false
 var _pid := -1
 var _cdir := ""
 
+# --- OpenAI-compatible providers (optional, see ask with opts.role)
+const PROV_USAGE := "user://the_game/fornitori_uso.json"
+const PROV_TIMEOUT := 25.0  # seconds without the first words: next backend
+const PROV_COOL := 60000  # ms a provider rests after a failure
+const ROLES := ["route", "draft", "secret"]
+## Ready-made providers for the settings (the model can be changed there).
+const PROVIDER_PRESETS := [
+	{"name": "Groq", "url": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b", "roles": ["route", "draft", "secret"], "cap": 900},
+	{"name": "NVIDIA NIM", "url": "https://integrate.api.nvidia.com/v1", "model": "meta/llama-3.3-70b-instruct", "roles": ["route", "draft", "secret"], "cap": 1000},
+	{"name": "OpenRouter", "url": "https://openrouter.ai/api/v1", "model": "openai/gpt-oss-120b:free", "roles": ["draft", "secret"], "cap": 45},
+	{"name": "Cerebras", "url": "https://api.cerebras.ai/v1", "model": "gpt-oss-120b", "roles": ["route", "draft", "secret"], "cap": 900},
+	{"name": "Mistral", "url": "https://api.mistral.ai/v1", "model": "mistral-small-latest", "roles": ["draft", "secret"], "cap": 500},
+]
+## [{name, url, key, model, roles: Array, cap, on}], in the order they are tried.
+var providers: Array = []
+var prov_usage := {}  # name -> {day, used, blocked}
+var local_fallback := true  # false: never this PC's model (the players' narrators)
+var last_provider := ""  # name of the provider of the last request ("" = none)
+var _prov := {}  # the provider being asked ({} = none)
+var _prov_plain := false  # asked again without the optional fields
+var _prov_cool := {}  # name -> ticks of its last failure
+var _chain: Array = []  # backends still to try: "gemini", "local" or a provider
+var _msgs: Array = []
+var _opts := {}
+
 var _http: HTTPClient
 var _phase := 0  # 0 idle, 1 connecting, 2 waiting for the reply, 3 reading, 4 waiting before a retry
 var _body := ""
@@ -83,8 +112,10 @@ func ask(messages: Array, opts := {}) -> bool:
 	last_stats = {}
 	_claude = bool(opts.get("claude", false)) and claude_ready()
 	last_claude = _claude
-	_cloud = not _claude and bool(opts.get("cloud", false)) and cloud_ready()
-	last_cloud = _cloud
+	last_cloud = false
+	last_provider = ""
+	_cloud = false
+	_prov = {}
 	if _claude:
 		if _claude_start(messages):
 			return true
@@ -92,14 +123,93 @@ func ask(messages: Array, opts := {}) -> bool:
 		last_claude = false
 		busy = false
 		return false
-	if _cloud:
-		_cloud_msgs = messages
-		_cloud_opts = opts
-		_cloud_retry = 0
-		_body = JSON.stringify(gemini_body(messages, opts, gemini_model, 0))
-		_count_call()
-		_connect()
-		return true
+	_msgs = messages
+	_opts = opts
+	_chain = _chain_for(opts)
+	if _chain.is_empty():
+		busy = false
+		return false
+	_next("")
+	return true
+
+
+## The backends of a request, in order. route: the providers, Gemini, this
+## PC. draft and revision (opts.cloud): Gemini, the providers, this PC.
+## secret: the providers, this PC. The rest: this PC only.
+func _chain_for(opts: Dictionary) -> Array:
+	var role := str(opts.get("role", ""))
+	var provs: Array = providers.filter(func(p): return prov_ready(p, role)) if role != "" else []
+	var out: Array = []
+	if role == "route":
+		out = provs + ["gemini"]
+	elif bool(opts.get("cloud", false)):
+		out = ["gemini"] + provs
+	else:
+		out = provs
+	if local_fallback:
+		out.append("local")
+	return out
+
+
+## Starts the next backend of the chain that can answer now; none left: the
+## request fails with why.
+func _next(why: String) -> void:
+	if _http:
+		_http.close()
+	_buf = PackedByteArray()
+	_err_body = ""
+	_full = ""
+	while not _chain.is_empty():
+		var step = _chain.pop_front()
+		if step is Dictionary:
+			if not prov_ready(step, ""):
+				continue
+			_cloud = false
+			_prov = step
+			_prov_plain = false
+			last_cloud = true  # a draft of a provider is good as Gemini's
+			last_provider = str(step.name)
+			_body = JSON.stringify(openai_body(_msgs, _opts, str(step.model), false))
+			_prov_count(step)
+			_connect()
+			return
+		if step == "gemini":
+			if not cloud_ready():
+				continue
+			_prov = {}
+			_cloud = true
+			last_cloud = true
+			last_provider = ""
+			_cloud_msgs = with_schema(_msgs, _opts)
+			_cloud_opts = _opts
+			_cloud_retry = 0
+			_body = JSON.stringify(gemini_body(_cloud_msgs, _opts, gemini_model, 0))
+			_count_call()
+			_connect()
+			return
+		_prov = {}
+		_cloud = false
+		last_cloud = false
+		last_provider = ""
+		_ask_local(_msgs, _opts)
+		return
+	_done(false, why if why != "" else "Nessun narratore disponibile")
+
+
+## A backend failed: before any word, the next one of the chain is asked;
+## after some words (already read to the table) the request fails.
+func _fail(why: String) -> void:
+	if not _prov.is_empty():
+		_prov_cool[str(_prov.name)] = Time.get_ticks_msec()
+	if _full == "" and not _chain.is_empty():
+		if _tag != "secret" and _tag != "prep":
+			_set_status(why + ": provo il prossimo narratore...")
+		_next(why)
+		return
+	_done(false, why)
+
+
+func _ask_local(messages: Array, opts: Dictionary) -> void:
 	var options := {"temperature": float(opts.get("temp", 0.8)), "num_ctx": 4096,
 		"num_predict": int(opts.get("max", 170)), "repeat_penalty": 1.1}
 	# think false: models that reason before answering (qwen3.5, gemma4...)
@@ -111,7 +221,6 @@ func ask(messages: Array, opts := {}) -> bool:
 		body["format"] = opts.format
 	_body = JSON.stringify(body)
 	_connect()
-	return true
 
 
 ## Tag of the request being written ("" when idle).
@@ -133,7 +242,11 @@ func cancel() -> void:
 
 
 ## Loads the model in memory, so the first real reply is not slow.
+## Not needed when the story and the router run on remote narrators (the
+## load would keep the narrator busy for minutes).
 func warm_up() -> void:
+	if remote_ready("route") and remote_ready("draft"):
+		return
 	ask([{"role": "user", "content": "Rispondi solo: pronto"}], {"max": 2, "tag": "warm"})
 
 
@@ -142,7 +255,14 @@ func _connect() -> void:
 	_clock = 0.0
 	if _cloud:
 		if _http.connect_to_host(GEMINI_HOST, 443, TLSOptions.client()) != OK:
-			_done(false, "Gemini non raggiungibile")
+			_fail("Gemini non raggiungibile")
+			return
+		_phase = 1
+		return
+	if not _prov.is_empty():
+		var u := split_url(str(_prov.url))
+		if u.host == "" or _http.connect_to_host(u.host, u.port, TLSOptions.client() if u.tls else null) != OK:
+			_fail("%s non raggiungibile" % _prov.name)
 			return
 		_phase = 1
 		return
@@ -159,7 +279,10 @@ func _set_status(t: String) -> void:
 
 func _connect_failed() -> void:
 	if _cloud:
-		_done(false, "Gemini non raggiungibile (internet?)")
+		_fail("Gemini non raggiungibile (internet?)")
+		return
+	if not _prov.is_empty():
+		_fail("%s non raggiungibile (internet?)" % _prov.name)
 		return
 	if not _tried_start:
 		_tried_start = true
@@ -189,7 +312,14 @@ func _process(delta: float) -> void:
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR]
 	match _phase:
 		1:
-			if s == HTTPClient.STATUS_CONNECTED and _cloud:
+			if s == HTTPClient.STATUS_CONNECTED and not _prov.is_empty():
+				_http.request(HTTPClient.METHOD_POST, split_url(str(_prov.url)).path + "/chat/completions",
+					["Content-Type: application/json", "Authorization: Bearer " + str(_prov.key)], _body)
+				_phase = 2
+				_clock = 0.0
+				if _tag != "secret" and _tag != "prep":
+					_set_status("Il narratore pensa (%s)..." % _prov.name)
+			elif s == HTTPClient.STATUS_CONNECTED and _cloud:
 				_http.request(HTTPClient.METHOD_POST, "/v1beta/models/%s:streamGenerateContent?alt=sse" % gemini_model.uri_encode(),
 					["Content-Type: application/json", "x-goog-api-key: " + gemini_key], _body)
 				_phase = 2
@@ -205,7 +335,7 @@ func _process(delta: float) -> void:
 					_set_status("Il narratore pensa...")
 				else:
 					_set_status("Carico il modello %s (la prima volta serve un minuto)..." % model)
-			elif broken or s == HTTPClient.STATUS_DISCONNECTED or _clock > (10.0 if _cloud else 6.0):
+			elif broken or s == HTTPClient.STATUS_DISCONNECTED or _clock > (10.0 if _remote() else 6.0):
 				_connect_failed()
 		2:
 			if s == HTTPClient.STATUS_BODY:
@@ -213,9 +343,11 @@ func _process(delta: float) -> void:
 			elif s == HTTPClient.STATUS_CONNECTED and _http.has_response():
 				_phase = 3
 			elif broken or s == HTTPClient.STATUS_DISCONNECTED:
-				_done(false, "Collegamento con Gemini interrotto" if _cloud else "Collegamento con Ollama interrotto")
+				_fail("Collegamento con %s interrotto" % _backend_name())
 			elif _cloud and _clock > GEMINI_TIMEOUT:
-				_done(false, "Gemini non risponde da troppo tempo")
+				_fail("Gemini non risponde da troppo tempo")
+			elif not _prov.is_empty() and _clock > PROV_TIMEOUT:
+				_fail("%s non risponde da troppo tempo" % _prov.name)
 			elif _clock > LOAD_TIMEOUT:
 				_done(false, "Il modello non risponde da troppo tempo")
 		3:
@@ -230,12 +362,28 @@ func _process(delta: float) -> void:
 					if _http.get_response_code() != 200:
 						if _cloud:
 							_cloud_failed()
+						elif not _prov.is_empty():
+							_prov_failed()
 						else:
 							_done(false, _error_text())
 					else:
 						_done(true, "")
 			if _cloud and _phase == 3 and _full == "" and _clock > GEMINI_TIMEOUT:
-				_done(false, "Gemini non risponde da troppo tempo")
+				_fail("Gemini non risponde da troppo tempo")
+			elif not _prov.is_empty() and _phase == 3 and _full == "" and _clock > PROV_TIMEOUT:
+				_fail("%s non risponde da troppo tempo" % _prov.name)
+
+
+func _remote() -> bool:
+	return _cloud or not _prov.is_empty()
+
+
+func _backend_name() -> String:
+	if _cloud:
+		return "Gemini"
+	if not _prov.is_empty():
+		return str(_prov.name)
+	return "Ollama"
 
 
 func _error_text() -> String:
@@ -249,6 +397,9 @@ func _error_text() -> String:
 func _drain() -> void:
 	if _cloud:
 		_drain_cloud()
+		return
+	if not _prov.is_empty():
+		_drain_prov()
 		return
 	while _phase == 3:
 		var nl := _buf.find(10)
@@ -284,6 +435,9 @@ func _done(ok: bool, why: String) -> void:
 			_set_status("Narratore pronto (bozza Gemini, revisione Claude)")
 		elif _cloud:
 			_set_status("Narratore pronto (%s; revisione Gemini %d di %d oggi)" % [model, gemini_used, gemini_cap])
+		elif not _prov.is_empty():
+			if _tag != "secret":
+				_set_status("Narratore pronto (%s, %s)" % [_prov.name, _prov.model])
 		elif _tag != "secret":
 			_set_status("Narratore pronto (%s, su questo PC)" % model)
 	else:
@@ -377,6 +531,8 @@ static func gemini_body(messages: Array, opts: Dictionary, model_name: String, s
 			config["thinkingConfig"] = {"thinkingLevel": "LOW"}
 		else:
 			config["thinkingConfig"] = {"thinkingLevel": "minimal"}
+	if opts.has("format"):
+		config["responseMimeType"] = "application/json"
 	var body := {"contents": contents, "generationConfig": config}
 	if not sys.is_empty():
 		body["systemInstruction"] = {"parts": [{"text": "\n\n".join(sys)}]}
@@ -443,7 +599,194 @@ func _cloud_failed() -> void:
 	var j = JSON.parse_string(txt.strip_edges())
 	if j is Dictionary and j.has("error"):
 		msg = str(j.error.get("message", ""))
-	_done(false, "Gemini (%d): %s" % [code, (gemini_blocked if gemini_blocked != "" else msg).left(140)])
+	_fail("Gemini (%d): %s" % [code, (gemini_blocked if gemini_blocked != "" else msg).left(140)])
+
+
+# ----------------------------------------------------------------- providers
+## A provider can answer now: switched on, with key, address and model, under
+## today's cap, not blocked today, not resting after a failure, and set for
+## this role ("" = any role).
+func prov_ready(p: Dictionary, role: String) -> bool:
+	if not bool(p.get("on", true)) or str(p.get("key", "")).strip_edges() == "" \
+			or str(p.get("url", "")).strip_edges() == "" or str(p.get("model", "")).strip_edges() == "":
+		return false
+	if role != "" and not role in p.get("roles", []):
+		return false
+	var u := _prov_day(str(p.name))
+	if str(u.blocked) != "" or int(u.used) >= int(p.get("cap", 1000)):
+		return false
+	return Time.get_ticks_msec() - int(_prov_cool.get(str(p.name), -PROV_COOL - 1)) > PROV_COOL
+
+
+## Some remote narrator (Gemini or a provider) can take this role now.
+func remote_ready(role: String) -> bool:
+	if role == "route" or role == "draft":
+		if cloud_ready():
+			return true
+	return providers.any(func(p): return prov_ready(p, role))
+
+
+## Short text for the settings: today's calls of a provider.
+func prov_text(name: String) -> String:
+	var u := _prov_day(name)
+	if str(u.blocked) != "":
+		return "fermo fino a domani: " + str(u.blocked)
+	return "%d chiamate oggi" % int(u.used)
+
+
+## Today's line of a provider in prov_usage (a new day starts from zero).
+func _prov_day(name: String) -> Dictionary:
+	var today := Time.get_date_string_from_system()
+	var u: Dictionary = prov_usage.get(name, {})
+	if str(u.get("day", "")) != today:
+		u = {"day": today, "used": 0, "blocked": ""}
+		prov_usage[name] = u
+	return u
+
+
+func _prov_count(p: Dictionary) -> void:
+	var u := _prov_day(str(p.name))
+	u.used = int(u.used) + 1
+	_save_prov_usage()
+
+
+func load_prov_usage() -> void:
+	if not persist_usage or not FileAccess.file_exists(PROV_USAGE):
+		return
+	var parser := JSON.new()
+	if parser.parse(FileAccess.get_file_as_string(PROV_USAGE)) == OK and parser.data is Dictionary:
+		prov_usage = parser.data
+
+
+func _save_prov_usage() -> void:
+	if not persist_usage:
+		return
+	DirAccess.make_dir_recursive_absolute("user://the_game")
+	var f := FileAccess.open(PROV_USAGE, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(prov_usage))
+
+
+## host, port, tls and path of a base address like https://api.groq.com/openai/v1
+static func split_url(url: String) -> Dictionary:
+	var u := url.strip_edges()
+	var tls := true
+	if u.begins_with("https://"):
+		u = u.substr(8)
+	elif u.begins_with("http://"):
+		u = u.substr(7)
+		tls = false
+	var slash := u.find("/")
+	var host := u if slash < 0 else u.left(slash)
+	var path := "" if slash < 0 else u.substr(slash).rstrip("/")
+	var port := 443 if tls else 80
+	if host.contains(":"):
+		port = int(host.get_slice(":", 1))
+		host = host.get_slice(":", 0)
+	return {"host": host, "port": port, "tls": tls, "path": path}
+
+
+## Models that reason before answering: they get a short reasoning and room
+## for it in the output.
+static func reasoning_model(model_name: String) -> bool:
+	var m := model_name.to_lower()
+	return m.contains("gpt-oss") or m.contains("qwen3") or m.contains("-r1") or m.contains("reason") or m.contains("think")
+
+
+## The messages with the JSON shape the answer must have (remote narrators
+## only get "a JSON object", not the schema Ollama enforces).
+static func with_schema(messages: Array, opts: Dictionary) -> Array:
+	if not opts.has("format") or not opts.format is Dictionary:
+		return messages
+	var out := messages.duplicate(true)
+	out.insert(0, {"role": "system", "content": "Rispondi solo con un oggetto JSON con questa forma (JSON Schema): " + JSON.stringify(opts.format)})
+	return out
+
+
+## The request for an OpenAI-compatible provider. plain: without the
+## optional fields (JSON mode, reasoning effort) a provider may refuse.
+static func openai_body(messages: Array, opts: Dictionary, model_name: String, plain: bool) -> Dictionary:
+	var think := reasoning_model(model_name)
+	var body := {"model": model_name, "messages": with_schema(messages, opts), "stream": true,
+		"temperature": float(opts.get("temp", 0.8)),
+		"max_tokens": int(opts.get("max", 170)) + (600 if think else 0)}
+	if not plain:
+		if opts.has("format"):
+			body["response_format"] = {"type": "json_object"}
+		if think:
+			body["reasoning_effort"] = "none" if model_name.to_lower().contains("qwen3") else "low"
+	return body
+
+
+## Text of one line of an OpenAI-style stream ("data: {...}"); the
+## reasoning is skipped. "[DONE]" gives "".
+static func openai_piece(line: String) -> String:
+	var l := line.strip_edges()
+	if not l.begins_with("data:"):
+		return ""
+	var parser := JSON.new()
+	if parser.parse(l.substr(5).strip_edges()) != OK or not parser.data is Dictionary:
+		return ""
+	var j: Dictionary = parser.data
+	for c in j.get("choices", []):
+		var d = c.get("delta", c.get("message", {}))
+		if d is Dictionary and d.get("content") != null:
+			return str(d.get("content", ""))
+		break
+	return ""
+
+
+func _drain_prov() -> void:
+	while _phase == 3:
+		var nl := _buf.find(10)
+		if nl < 0:
+			return
+		var line := _buf.slice(0, nl).get_string_from_utf8()
+		_buf = _buf.slice(nl + 1)
+		if _http.get_response_code() != 200:
+			_err_body += line + "\n"
+			continue
+		if line.strip_edges() == "data: [DONE]":
+			_done(true, "")
+			return
+		var piece := openai_piece(line)
+		if piece != "":
+			_full += piece
+			if _tag != "warm":
+				chunk.emit(piece)
+
+
+## A provider answered with an error: optional fields it refused are dropped
+## once; a used-up day or a wrong key stops it for today, a busy minute only
+## rests it; then the next backend of the chain is asked.
+func _prov_failed() -> void:
+	var code := _http.get_response_code()
+	var txt := _err_body + _buf.get_string_from_utf8()
+	var name := str(_prov.name)
+	if code == 400 and not _prov_plain:
+		_prov_plain = true
+		_buf = PackedByteArray()
+		_err_body = ""
+		_body = JSON.stringify(openai_body(_msgs, _opts, str(_prov.model), true))
+		_http.close()
+		_connect()
+		return
+	var u := _prov_day(name)
+	var low := txt.to_lower()
+	if code == 429 and (low.contains("per day") or low.contains("daily") or low.contains("rpd") or low.contains("tpd")):
+		u.blocked = "limite del giorno raggiunto"
+	elif code in [401, 403]:
+		u.blocked = "chiave non valida"
+	elif code == 404:
+		u.blocked = "modello %s non trovato" % _prov.model
+	if str(u.blocked) != "":
+		_save_prov_usage()
+	var msg := ""
+	var parser := JSON.new()
+	if parser.parse(txt.strip_edges()) == OK and parser.data is Dictionary and parser.data.has("error"):
+		var e = parser.data.error
+		msg = str(e.get("message", "")) if e is Dictionary else str(e)
+	_fail("%s (%d): %s" % [name, code, (str(u.blocked) if str(u.blocked) != "" else msg).left(140)])
 
 
 # -------------------------------------------------------------------- Claude

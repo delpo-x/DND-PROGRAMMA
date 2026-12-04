@@ -614,6 +614,61 @@ Altro.".repeat(300)}
 	g._secret_queue.clear()
 	g.settings.player_keys = {}
 
+	# OpenAI-compatible providers (Groq, NVIDIA NIM...): request, stream, chain
+	var su := Narrator.split_url("https://api.groq.com/openai/v1/")
+	check("provider address", su.host == "api.groq.com" and su.port == 443 and su.tls and su.path == "/openai/v1", su)
+	var su2 := Narrator.split_url("http://127.0.0.1:8080/v1")
+	check("provider local address", su2.host == "127.0.0.1" and su2.port == 8080 and not su2.tls and su2.path == "/v1", su2)
+	var ob := Narrator.openai_body([{"role": "user", "content": "A"}], {"max": 80, "temp": 0.1, "format": {"type": "object"}}, "openai/gpt-oss-120b", false)
+	check("provider JSON mode", str(ob.response_format.type) == "json_object" and str(ob.reasoning_effort) == "low" and int(ob.max_tokens) == 680 and bool(ob.stream))
+	check("provider gets the JSON shape", ob.messages.size() == 2 and str(ob.messages[0].content).contains("JSON Schema"))
+	var ob2 := Narrator.openai_body([], {"max": 80}, "meta/llama-3.3-70b-instruct", false)
+	check("provider plain model", not ob2.has("reasoning_effort") and not ob2.has("response_format") and int(ob2.max_tokens) == 80)
+	check("provider retry without extras", not Narrator.openai_body([], {"format": {}}, "openai/gpt-oss-20b", true).has("response_format"))
+	check("provider qwen3 without reasoning", str(Narrator.openai_body([], {}, "qwen/qwen3-32b", false).reasoning_effort) == "none")
+	check("provider stream text", Narrator.openai_piece('data: {"choices":[{"delta":{"content":"La nebbia"}}]}') == "La nebbia")
+	check("provider reasoning skipped", Narrator.openai_piece('data: {"choices":[{"delta":{"reasoning":"penso","content":null}}]}') == "")
+	check("provider other lines", Narrator.openai_piece("data: [DONE]") == "" and Narrator.openai_piece(": ping") == "")
+	var pn := Narrator.new()
+	pn.persist_usage = false
+	var groq := {"name": "Groq", "url": "https://api.groq.com/openai/v1", "key": "k", "model": "openai/gpt-oss-120b", "roles": ["route", "secret"], "cap": 2, "on": true}
+	var nim := {"name": "NVIDIA NIM", "url": "https://integrate.api.nvidia.com/v1", "key": "k", "model": "m", "roles": ["draft", "secret"], "cap": 5, "on": true}
+	pn.providers = [groq, nim]
+	check("provider for its roles", pn.prov_ready(groq, "route") and not pn.prov_ready(groq, "draft") and pn.prov_ready(nim, "draft"))
+	check("route chain: providers, then this PC", pn._chain_for({"role": "route"}) == [groq, "gemini", "local"])
+	check("draft chain: Gemini first", pn._chain_for({"role": "draft", "cloud": true}) == ["gemini", nim, "local"])
+	check("secret chain", pn._chain_for({"role": "secret"}) == [groq, nim, "local"])
+	check("other requests stay on this PC", pn._chain_for({}) == ["local"])
+	pn._prov_count(groq)
+	pn._prov_count(groq)
+	check("provider over its cap", not pn.prov_ready(groq, "route") and pn.prov_text("Groq") == "2 chiamate oggi")
+	pn.prov_usage["NVIDIA NIM"] = {"day": Time.get_date_string_from_system(), "used": 0, "blocked": "chiave non valida"}
+	check("provider blocked for the day", not pn.prov_ready(nim, "draft") and pn.prov_text("NVIDIA NIM").contains("chiave non valida"))
+	pn.prov_usage["NVIDIA NIM"] = {"day": "2000-01-01", "used": 9, "blocked": "chiave non valida"}
+	check("provider new day", pn.prov_ready(nim, "draft"))
+	pn._prov_cool["NVIDIA NIM"] = Time.get_ticks_msec()
+	check("provider rests after a failure", not pn.prov_ready(nim, "draft"))
+	pn.local_fallback = false
+	check("players' narrators never use this PC", pn._chain_for({"role": "secret"}).is_empty() and not pn.ask([], {"role": "secret"}) and not pn.busy)
+	pn.free()
+	# the settings list the providers and save them
+	g._show_settings()
+	var gq: Array = g.find_children("*", "CheckBox", true, false).filter(func(c): return c.text.begins_with("Groq"))
+	check("settings have the providers", gq.size() == 1 and g.find_children("*", "LineEdit", true, false).filter(func(e): return e.secret and e.placeholder_text.contains("NVIDIA_NIM_API_KEY")).size() == 1)
+	gq[0].button_pressed = true
+	for e in g.find_children("*", "LineEdit", true, false):
+		if e.secret and e.placeholder_text.contains("GROQ_API_KEY"):
+			e.text = "chiave-groq"
+	for b in g.find_children("*", "Button", true, false):
+		if b.text == "Salva":
+			b.pressed.emit()
+			break
+	check("provider settings saved", g.narrator.providers.size() == 1 and str(g.narrator.providers[0].name) == "Groq" and str(g.narrator.providers[0].key) == "chiave-groq", g.narrator.providers)
+	check("router and draft on the internet", g.narrator.remote_ready("route") and g.narrator.remote_ready("draft") and not g.narrator.remote_ready("rev"))
+	g.settings.providers = []
+	g._apply_gemini()
+	check("providers off again", g.narrator.providers.is_empty())
+
 	# battle map: a picture of the place, aligned to the 48 px squares
 	check("place of the fight", SceneArt.detect("La locanda è piena. Scendete in cantina tra le botti.") == "cantina")
 	check("default place", SceneArt.detect("Nulla di speciale.") == "strada")
