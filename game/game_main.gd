@@ -241,6 +241,8 @@ static func provider_rows(saved: Array) -> Array:
 				for k in ["url", "key", "model", "roles", "cap", "on"]:
 					if s.has(k):
 						row[k] = s[k]
+				if Narrator.RETIRED_MODELS.has(str(row.model)):
+					row.model = pre.model
 		out.append(row)
 	return out
 

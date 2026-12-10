@@ -639,6 +639,9 @@ Altro.".repeat(300)}
 	g.narrator.providers = []
 
 	# OpenAI-compatible providers (Groq, NVIDIA NIM...): request, stream, chain
+	var rr: Array = g.provider_rows([{"name": "NVIDIA NIM", "model": "meta/llama-3.3-70b-instruct", "key": "k"}])
+	check("retired default model replaced", rr[1].model == "nvidia/nemotron-3.5-lightning-30b-a3b" and rr[1].key == "k")
+	check("nemotron is a reasoning model", Narrator.reasoning_model("nvidia/nemotron-3.5-lightning-30b-a3b"))
 	var su := Narrator.split_url("https://api.groq.com/openai/v1/")
 	check("provider address", su.host == "api.groq.com" and su.port == 443 and su.tls and su.path == "/openai/v1", su)
 	var su2 := Narrator.split_url("http://127.0.0.1:8080/v1")

@@ -68,11 +68,14 @@ const ROLES := ["route", "draft", "secret"]
 ## Ready-made providers for the settings (the model can be changed there).
 const PROVIDER_PRESETS := [
 	{"name": "Groq", "url": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b", "roles": ["route", "draft", "secret"], "cap": 900},
-	{"name": "NVIDIA NIM", "url": "https://integrate.api.nvidia.com/v1", "model": "meta/llama-3.3-70b-instruct", "roles": ["route", "draft", "secret"], "cap": 1000},
-	{"name": "OpenRouter", "url": "https://openrouter.ai/api/v1", "model": "openai/gpt-oss-120b:free", "roles": ["draft", "secret"], "cap": 45},
+	{"name": "NVIDIA NIM", "url": "https://integrate.api.nvidia.com/v1", "model": "nvidia/nemotron-3.5-lightning-30b-a3b", "roles": ["route", "draft", "secret"], "cap": 1000},
+	{"name": "OpenRouter", "url": "https://openrouter.ai/api/v1", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "roles": ["draft", "secret"], "cap": 45},
 	{"name": "Cerebras", "url": "https://api.cerebras.ai/v1", "model": "gpt-oss-120b", "roles": ["route", "draft", "secret"], "cap": 900},
 	{"name": "Mistral", "url": "https://api.mistral.ai/v1", "model": "mistral-small-latest", "roles": ["draft", "secret"], "cap": 500},
 ]
+## Default models the providers have retired: saved settings that still
+## name one get the current default instead.
+const RETIRED_MODELS := ["meta/llama-3.3-70b-instruct", "openai/gpt-oss-120b:free"]
 ## [{name, url, key, model, roles: Array, cap, on}], in the order they are tried.
 var providers: Array = []
 var prov_usage := {}  # name -> {day, used, blocked}
@@ -690,7 +693,7 @@ static func split_url(url: String) -> Dictionary:
 ## for it in the output.
 static func reasoning_model(model_name: String) -> bool:
 	var m := model_name.to_lower()
-	return m.contains("gpt-oss") or m.contains("qwen3") or m.contains("-r1") or m.contains("reason") or m.contains("think")
+	return m.contains("gpt-oss") or m.contains("nemotron") or m.contains("qwen3") or m.contains("-r1") or m.contains("reason") or m.contains("think")
 
 
 ## The messages with the JSON shape the answer must have (remote narrators
