@@ -13,4 +13,6 @@ Avventura autoconclusiva per 4-5 personaggi di livello 5, in tre capitoli. Conti
 2. Nella scheda Campagne premi "Crea i PG pronti": ci sono quattro personaggi di livello 5 già compilati (guerriera, ladro, chierica, mago). Se i giocatori hanno già i loro personaggi di livello 5, usa quelli.
 3. Avvia la storia dal capitolo 1. Il narratore legge i paragrafi "Da leggere" e usa le schede dei capitoli per guidare la scena.
 
-Durata indicativa: 35 minuti per il primo capitolo, 40 per il secondo, 45 per il terzo. Con cinque giocatori aggiungi uno Zombi al primo combattimento e un Ghoul agli altri due.
+Durata indicativa: 35 minuti per il primo capitolo, 40 per il secondo, 45 per il terzo.
+
+Difficoltà: bilanciata per 4 personaggi di livello 5 a difficoltà media secondo la Guida del Dungeon Master (circa 2000 PE aggiustati per i primi due combattimenti, 2500 per lo scontro finale). Con cinque giocatori aggiungi due Zombi al molo, un Ghoul al faro e uno alla grotta.
