@@ -31,7 +31,7 @@ var rng := RandomNumberGenerator.new()
 var settings := {"model": Narrator.DEFAULT_MODEL, "voice": "", "voice_on": true, "ambience_on": true, "refine": true,
 	"gemini_on": false, "gemini_key": "", "gemini_model": Narrator.GEMINI_MODEL, "gemini_cap": Narrator.GEMINI_CAP,
 	"claude_on": true, "claude_model": Narrator.CLAUDE_MODEL, "claude_path": "",
-	"player_keys": {},  # no longer used: secret messages use the master's own providers
+	"player_keys": [],  # Gemini keys "Giocatore 1".."Giocatore 5": the Nth character's secret messages
 	"providers": []}  # OpenAI-compatible narrators: [{name, url, key, model, roles, cap, on}]
 
 var test_mode := false  # no files, no network outside this PC, no window tweaks
@@ -425,7 +425,7 @@ func toast(text: String) -> void:
 	tw.tween_callback(c.queue_free)
 
 
-func _modal(title_text: String, content: Control, width := 760) -> void:
+func _modal(title_text: String, content: Control, width := 760, on_close := Callable()) -> void:
 	_close_modal()
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
@@ -443,7 +443,7 @@ func _modal(title_text: String, content: Control, width := 760) -> void:
 	sc.custom_minimum_size = Vector2(0, mini(int(vp.y) - 230, maxi(120, int(content.get_combined_minimum_size().y) + 10)))
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(content)
-	var box := UI.vbox([UI.title(title_text), sc, UI.btn("Chiudi", _close_modal, 48)], 14)
+	var box := UI.vbox([UI.title(title_text), sc, UI.btn("Chiudi", on_close if on_close.is_valid() else _close_modal, 48)], 14)
 	box.custom_minimum_size = Vector2(mini(width, int(vp.x) - 60), 0)
 	center.add_child(UI.card(box, UI.PANEL, 22))
 
@@ -560,7 +560,23 @@ func _show_settings() -> void:
 	box.add_child(c_on)
 	box.add_child(UI.hbox([UI.lbl("Modello", 17, UI.DIM), UI.expand(c_model)], 8))
 	box.add_child(UI.wrap_lbl("Gemini scrive la bozza e Claude la rilegge, con Claude Code e l'accesso del tuo abbonamento (nessuna chiave). Se Claude non risponde il master racconta la bozza. " + narrator.claude_text(), 17, UI.DIM))
+	# up to five extra Gemini keys of the master, one per player slot: the
+	# secret messages of the Nth character are answered with the Nth key
 	var pkeys: Array = []
+	box.add_child(UI.lbl("Chiavi Gemini extra per i messaggi segreti", 20, UI.DIM))
+	var chars := state.characters()
+	for i in PLAYER_SLOTS:
+		var cur := str(player_key(i))
+		var pk := UI.edit(cur, "chiave API di Google AI Studio (facoltativa)", Callable(), 300)
+		pk.secret = true
+		var who := "Giocatore %d" % (i + 1)
+		if i < chars.size():
+			who += " · " + str(chars[i].get("name", ""))
+		if _side.has(cur):
+			who += " (%s)" % _side[cur].cloud_text()
+		box.add_child(UI.hbox([UI.lbl(who, 17, UI.DIM), UI.expand(pk)], 8))
+		pkeys.append(pk)
+	box.add_child(UI.wrap_lbl("Facoltative, sono chiavi tue (anche di account Google diversi). Il Giocatore 1 è il primo personaggio del gruppo, il 2 il secondo e così via. Con la chiave, ai suoi messaggi segreti risponde subito Gemini con quella quota; senza, rispondono i provider con il ruolo Segreti, poi il narratore del tavolo. I giocatori non inseriscono nulla.", 17, UI.DIM))
 	# other narrators on the internet (OpenAI-compatible): router, draft and
 	# secret messages, tried in this order when Gemini is not there
 	var prows: Array = []
@@ -598,10 +614,17 @@ func _show_settings() -> void:
 			if str(vlist[i].get("id", "")) == voice.voice_id:
 				sel = i
 		opt = UI.option(names, sel)
+		var o := opt
+		var listen := UI.btn("Ascolta", func():
+			voice.stop()
+			voice.setup(str(vlist[o.selected].get("id", "")))
+			voice.begin()
+			voice.say("Benvenuti, avventurieri. La nebbia sale dal mare e il faro è spento: cosa fate?"), 44)
 		box.add_child(UI.lbl("Voce del master", 20, UI.DIM))
-		box.add_child(opt)
-	box.add_child(UI.color_btn("Salva", Color(0.18, 0.42, 0.25), func(): _apply_settings(model, opt, vlist, tone, pinned, factions, npcs, gem), 50))
-	_modal("Impostazioni", box, 640)
+		box.add_child(UI.hbox([UI.expand(opt), listen], 8))
+	var save := func(): _apply_settings(model, opt, vlist, tone, pinned, factions, npcs, gem)
+	box.add_child(UI.color_btn("Salva", Color(0.18, 0.42, 0.25), save, 50))
+	_modal("Impostazioni", box, 640, save)  # Chiudi saves too: keys are never lost
 
 
 func _apply_settings(model: LineEdit, opt: OptionButton, vlist: Array, tone: LineEdit, pinned: TextEdit, factions: TextEdit, npcs: TextEdit, gem := []) -> void:
@@ -610,7 +633,10 @@ func _apply_settings(model: LineEdit, opt: OptionButton, vlist: Array, tone: Lin
 			settings.claude_on = gem[4].button_pressed
 			settings.claude_model = gem[5].text.strip_edges()
 		if gem.size() >= 7:
-			settings.player_keys = {}
+			var keys: Array = []
+			for pk in gem[6]:
+				keys.append(pk.text.strip_edges())
+			settings.player_keys = keys
 			# the secret narrator picks up the new keys (a busy one finishes first)
 			for k in _side.keys():
 				if not _side[k].busy:
@@ -842,25 +868,59 @@ func _on_player_secret(cid: String, text: String) -> void:
 	_sync_phones()
 
 
-## The narrator for the secret messages, beside the story: it uses the
-## master's own internet providers (Groq, NVIDIA NIM...) with the "secret"
-## role, so the players never need a key. Gemini stays with the story.
-## null when no provider is set up, or the side narrator is busy or failed
-## in the last minute: then the narrator of the table answers.
-func _side_for(_cid: String) -> Narrator:
+const PLAYER_SLOTS := 5
+
+
+## Gemini key of player slot i ("" when none). Old settings kept one key
+## per character name: their order is kept.
+func player_key(i: int) -> String:
+	var pk = settings.get("player_keys", [])
+	var list: Array = pk.values() if pk is Dictionary else pk
+	return str(list[i]).strip_edges() if i < list.size() else ""
+
+
+## The narrator for the secret messages of this character, beside the story:
+## the Gemini key of its player slot when set, otherwise the master's
+## providers with the "secret" role. Players never enter a key.
+## null when there is none, or it is busy or failed in the last minute:
+## then the narrator of the table answers.
+func _side_for(cid: String) -> Narrator:
+	var idx := -1
+	var chars := state.characters()
+	for i in chars.size():
+		if str(chars[i].get("id", "")) == cid:
+			idx = i
+	var key := player_key(idx) if idx >= 0 else ""
+	var n: Narrator = null
+	if key != "":
+		if not _side.has(key):
+			n = Narrator.new()
+			n.gemini_key = key
+			n.gemini_model = narrator.gemini_model
+			n.gemini_cap = narrator.gemini_cap
+			n.persist_usage = not test_mode
+			n.usage_path = "user://the_game/gemini_uso_%s.json" % key.md5_text().left(8)
+			n.local_fallback = false  # this PC's model is the table's narrator
+			n.load_usage()
+			add_child(n)
+			n.finished.connect(_on_side_finished.bind(n))
+			_side[key] = n
+		n = _side[key]
+		if not n.busy and n.cloud_ready() and Time.get_ticks_msec() - int(n.get_meta("failed_at", -100000)) >= 60000:
+			return n
 	var provs: Array = narrator.providers.filter(func(p): return Array(p.get("roles", [])).has("secret"))
 	if provs.is_empty():
 		return null
 	if not _side.has("tavolo"):
-		var n := Narrator.new()
+		n = Narrator.new()
 		n.gemini_key = ""
 		n.persist_usage = false
-		n.local_fallback = false  # this PC's model is the table's narrator
+		n.local_fallback = false
 		n.prov_usage = narrator.prov_usage  # same daily counts as the table
 		add_child(n)
 		n.finished.connect(_on_side_finished.bind(n))
 		_side["tavolo"] = n
-	var n: Narrator = _side["tavolo"]
+	n = _side["tavolo"]
 	n.providers = narrator.providers
 	if n.busy or not n.remote_ready("secret") or Time.get_ticks_msec() - int(n.get_meta("failed_at", -100000)) < 60000:
 		return null

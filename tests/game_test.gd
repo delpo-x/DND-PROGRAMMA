@@ -607,8 +607,15 @@ Altro.".repeat(300)}
 	var kch: Dictionary = st.characters()[0]
 	var kch2: Dictionary = st.characters()[1]
 	g._show_settings()
-	check("no key fields for the players", g.find_children("*", "LineEdit", true, false).filter(func(e): return e.placeholder_text.contains("del giocatore")).is_empty())
+	check("five generic player key slots", g.find_children("*", "LineEdit", true, false).filter(func(e): return e.secret and e.placeholder_text.contains("facoltativa")).size() == 5)
 	g.narrator.providers = []
+	g.settings.player_keys = ["chiave-giocatore-1"]
+	var own: Narrator = g._side_for(str(kch.id))
+	check("slot 1 key answers the first character", own != null and own.gemini_key == "chiave-giocatore-1" and own != g.narrator)
+	check("empty slot, no provider: the table answers", g._side_for(str(kch2.id)) == null)
+	g.settings.player_keys = {"Vecchio nome": "chiave-vecchia"}
+	check("old per-name keys keep their order", g.player_key(0) == "chiave-vecchia")
+	g.settings.player_keys = []
 	check("no provider, no side narrator", g._side_for(str(kch.id)) == null)
 	g.narrator.providers = [{"name": "Groq", "url": "https://api.groq.com/openai/v1", "model": "m", "key": "chiave-master", "cap": 900, "roles": ["route", "secret"]}]
 	var sn: Narrator = g._side_for(str(kch.id))
