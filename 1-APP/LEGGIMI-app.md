@@ -242,7 +242,11 @@ Limiti: servono PDF con testo vero (esportati da Word, Docs, Chrome, D&D Beyond.
 
 ## Chiavi API: solo quelle del master
 
-I giocatori non devono inserire nessuna chiave: tutte le chiavi API (Gemini, Groq, NVIDIA NIM...) sono quelle del master, in Impostazioni sul PC. I messaggi segreti dei giocatori li gestisce un narratore a parte che usa i provider del master con il ruolo "Segreti"; la storia comune resta al narratore del tavolo.
+I giocatori non inseriscono nessuna chiave: tutte le chiavi (Gemini, Groq, NVIDIA NIM...) le mette il master in Impostazioni sul PC. Chiudi salva come Salva.
+
+Per i messaggi segreti puoi aggiungere fino a cinque chiavi Gemini tue (anche di account diversi), "Giocatore 1" ... "Giocatore 5": il Giocatore 1 è il primo personaggio del gruppo, e così via. Senza chiave nello slot rispondono i provider con il ruolo Segreti, poi il narratore del tavolo.
+
+In "Voce del master" il pulsante Ascolta fa sentire la voce scelta prima di salvarla.
 
 ## Voce del narratore (Piper)
 
