@@ -1,6 +1,14 @@
 /* Codice comune alle pagine Giocatore e Schermo condiviso. */
 (function (global) {
   'use strict';
+  // Optional browser features (audio unlock, vibration, crypto...) may be missing:
+  // keep the last failures for diagnosis instead of stopping the page.
+  function softFail(where, err) {
+    if (!global.__softErrors) global.__softErrors = [];
+    var log = global.__softErrors;
+    log.push(where + ': ' + err);
+    if (log.length > 20) log.shift();
+  }
   var ABILITIES = [['FOR', 'Forza'], ['DES', 'Destrezza'], ['COS', 'Costituzione'], ['INT', 'Intelligenza'], ['SAG', 'Saggezza'], ['CAR', 'Carisma']];
   var SKILLS = [
     ['acrobazia', 'Acrobazia', 'DES'], ['addestrare', 'Addestrare Animali', 'SAG'], ['arcano', 'Arcano', 'INT'],
@@ -36,7 +44,7 @@
 
   function store(key, val) {
     try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (e) {
-      global.__mem = global.__mem || {}; if (val === undefined) return global.__mem[key] || null; global.__mem[key] = val;
+      softFail('Tavolo storage', e); global.__mem = global.__mem || {}; if (val === undefined) return global.__mem[key] || null; global.__mem[key] = val;
     }
     return null;
   }
@@ -85,7 +93,11 @@
     var d = document.createElement('div');
     d.id = 'certHelp';
     d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#2a2418;color:#f3e6c4;border:1px solid #c9a44c;border-radius:10px;padding:12px;font-size:16px';
-    d.innerHTML = 'Non riesco a collegarmi al tavolo in modo sicuro. <a style="color:#e8c45c" href="https://' + location.hostname + ':' + port + '/">Tocca qui</a>, accetta l\'avviso del browser (Avanzate, Procedi), poi torna indietro e ricarica la pagina.';
+    var a = document.createElement('a');
+    a.style.color = '#e8c45c';
+    a.href = 'https://' + location.hostname + ':' + port + '/';
+    a.textContent = 'Tocca qui';
+    d.append('Non riesco a collegarmi al tavolo in modo sicuro. ', a, ', accetta l\'avviso del browser (Avanzate, Procedi), poi torna indietro e ricarica la pagina.');
     document.body.appendChild(d);
   };
   Link.prototype.ensure = function () {
@@ -94,10 +106,10 @@
   Link.prototype.connect = function () {
     var self = this;
     clearTimeout(this.timer);
-    try { if (this.ws) { this.ws.onclose = null; this.ws.close(); } } catch (e) { }
+    try { if (this.ws) { this.ws.onclose = null; this.ws.close(); } } catch (e) { softFail('Tavolo', e); }
     this.onStatus('connecting');
     var ws;
-    try { ws = new WebSocket(this.url()); } catch (e) { this.timer = setTimeout(function () { self.connect(); }, 2000); return; }
+    try { ws = new WebSocket(this.url()); } catch (e) { softFail('Tavolo socket', e); this.timer = setTimeout(function () { self.connect(); }, 2000); return; }
     this.ws = ws;
     ws.onopen = function () {
       self.opened = true;
@@ -108,7 +120,7 @@
     };
     ws.onmessage = function (ev) {
       self.lastRx = Date.now();
-      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      var m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.t === 'welcome' && m.token) store(self.tokenKey, m.token);
       self.onMessage(m);
     };
@@ -118,7 +130,7 @@
       self.onStatus('closed');
       self.timer = setTimeout(function () { self.connect(); }, 1500);
     };
-    ws.onerror = function () { try { ws.close(); } catch (e) { } };
+    ws.onerror = function () { try { ws.close(); } catch (e) { softFail('Tavolo', e); } };
   };
   Link.prototype.send = function (obj) {
     if (this.ws && this.ws.readyState === 1) { this.ws.send(JSON.stringify(obj)); return true; }
@@ -128,14 +140,14 @@
   // Suono e vibrazione per le notifiche (il suono parte dopo il primo tocco).
   var audio = null;
   function unlockAudio() {
-    if (!audio) { try { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audio = new AC(); } catch (e) { audio = null; } }
+    if (!audio) { try { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audio = new AC(); } catch { audio = null; } }
     if (!audio) return;
-    try { if (audio.state !== 'running') audio.resume(); } catch (e) { }
+    try { if (audio.state !== 'running') audio.resume(); } catch (e) { softFail('Tavolo', e); }
     // iOS: a silent sample started inside the tap unlocks the context.
-    try { var b = audio.createBuffer(1, 1, 22050), s = audio.createBufferSource(); s.buffer = b; s.connect(audio.destination); s.start(0); } catch (e) { }
+    try { var b = audio.createBuffer(1, 1, 22050), s = audio.createBufferSource(); s.buffer = b; s.connect(audio.destination); s.start(0); } catch (e) { softFail('Tavolo', e); }
   }
   // iPhone: let sound play even with the ring/silent switch on (Safari 17+).
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { softFail('Tavolo', e); }
   document.addEventListener('touchstart', unlockAudio, { passive: true });
   document.addEventListener('touchend', unlockAudio, { passive: true });
   document.addEventListener('click', unlockAudio);
@@ -149,9 +161,9 @@
       g.gain.exponentialRampToValueAtTime(0.25, audio.currentTime + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + (dur || 0.35));
       o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + (dur || 0.35) + 0.05);
-    } catch (e) { }
+    } catch (e) { softFail('Tavolo', e); }
   }
-  function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { } }
+  function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { softFail('Tavolo', e); } }
 
   // Testo di una voce del registro pubblico.
   function rollLine(e) {
@@ -192,7 +204,17 @@
   }
   function turnBanner(title, sub, img) {
     var el = fxEl('turnFx');
-    el.innerHTML = (img ? '<img src="/img/' + esc(img) + '.jpg" alt="">' : '') + '<div><small>' + esc(sub || '') + '</small>' + esc(title) + '</div>';
+    el.replaceChildren();
+    if (img) {
+      var pic = document.createElement('img');
+      pic.src = '/img/' + encodeURIComponent(img) + '.jpg';
+      pic.alt = '';
+      el.appendChild(pic);
+    }
+    var box = document.createElement('div'), small = document.createElement('small');
+    small.textContent = sub || '';
+    box.append(small, title);
+    el.appendChild(box);
     restart(el, 'show');
   }
   // Ritratto piccolo per le liste (vuoto se non c'e' un'immagine).

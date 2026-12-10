@@ -330,7 +330,6 @@ body.screen.withmap .center { position: relative; }
 .tact.sel b { color: #fff; }
 .tact.spell { background: #23324d; border-color: #3f5d8c; }
 .tact small { color: var(--dim); }
-.tdet { color: #b9c6ee; font-size: 14px; margin: 10px 0 4px; }
 .tlabel { color: var(--dim); font-size: 14px; margin: 12px 0 6px; }
 .tslots { margin-top: 0; flex-wrap: wrap; }
 .tslots small { color: var(--dim); font-size: 12px; }

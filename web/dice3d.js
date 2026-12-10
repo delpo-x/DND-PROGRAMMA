@@ -9,6 +9,14 @@
  */
 (function (global) {
   'use strict';
+  // Optional browser features (audio unlock, vibration, crypto...) may be missing:
+  // keep the last failures for diagnosis instead of stopping the page.
+  function softFail(where, err) {
+    if (!global.__softErrors) global.__softErrors = [];
+    var log = global.__softErrors;
+    log.push(where + ': ' + err);
+    if (log.length > 20) log.shift();
+  }
   var PHI = (1 + Math.sqrt(5)) / 2;
   // ---- vettori [x,y,z] (Z verso l'alto) e quaternioni [w,x,y,z]
   function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
@@ -44,7 +52,7 @@
         do { c.getRandomValues(buf); } while (buf[0] >= lim);
         return buf[0] % n;
       }
-    } catch (e) { }
+    } catch (e) { softFail('Dadi', e); }
     return Math.floor(Math.random() * n);
   }
 
@@ -342,16 +350,16 @@
   var Sfx = (function () {
     var ac = null, bufs = {}, loading = false;
     function ctx() {
-      if (!ac) { try { var AC = window.AudioContext || window.webkitAudioContext; if (AC) ac = new AC(); } catch (e) { ac = null; } }
+      if (!ac) { try { var AC = window.AudioContext || window.webkitAudioContext; if (AC) ac = new AC(); } catch { ac = null; } }
       // iOS leaves the context 'suspended' or 'interrupted' (screen lock, calls).
-      if (ac && ac.state !== 'running') { try { ac.resume(); } catch (e) { } }
+      if (ac && ac.state !== 'running') { try { ac.resume(); } catch (e) { softFail('Dadi', e); } }
       return ac;
     }
     // iOS only unlocks audio when a sound starts inside a tap: play one silent sample.
     function unlock() {
       var c = ctx();
       if (!c) return;
-      try { var b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) { }
+      try { var b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) { softFail('Dadi', e); }
     }
     function load() {
       unlock();
@@ -359,8 +367,8 @@
       loading = true;
       ['tok1', 'tok2', 'tok3', 'crit', 'fumble', 'turn'].forEach(function (n) {
         fetch('/sfx/' + n + '.wav').then(function (r) { return r.arrayBuffer(); })
-          .then(function (b) { ac.decodeAudioData(b, function (d) { bufs[n] = d; }, function () { }); })
-          .catch(function () { });
+          .then(function (b) { ac.decodeAudioData(b, function (d) { bufs[n] = d; }, function (e) { softFail('Dadi', e); }); })
+          .catch(function (e) { softFail('Dadi', e); });
       });
     }
     function play(n, gain, rate) {
@@ -370,13 +378,13 @@
         var src = c.createBufferSource(), g = c.createGain();
         src.buffer = bufs[n]; src.playbackRate.value = rate || 1;
         g.gain.value = gain; src.connect(g); g.connect(c.destination); src.start();
-      } catch (e) { return false; }
+      } catch { return false; }
       return true;
     }
     ['touchstart', 'touchend', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, load, { passive: true }); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden && ac) ctx(); });
     // iPhone: let sound play even with the ring/silent switch on (Safari 17+).
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { softFail('Dadi', e); }
 
     return {
       load: load,
