@@ -240,6 +240,16 @@ Anche un giocatore può farlo dal telefono: nella pagina di scelta del personagg
 
 Limiti: servono PDF con testo vero (esportati da Word, Docs, Chrome, D&D Beyond...). Le scansioni o le foto non hanno testo leggibile. I PDF protetti da password non si aprono.
 
+## Chiavi API: solo quelle del master
+
+I giocatori non devono inserire nessuna chiave: tutte le chiavi API (Gemini, Groq, NVIDIA NIM...) sono quelle del master, in Impostazioni sul PC. I messaggi segreti dei giocatori li gestisce un narratore a parte che usa i provider del master con il ruolo "Segreti"; la storia comune resta al narratore del tavolo.
+
+## Voce del narratore (Piper)
+
+Dnd The Game parla con una voce neurale italiana, gratuita e senza internet: Piper. Serve la cartella `piper` accanto all'exe, con `piper.exe` e le voci (`it_IT-paola-medium.onnx` e `it_IT-serena-medium.onnx`, ognuna con il suo file `.json`). La voce si sceglie in Impostazioni, "Voce del master": Paola o Serena (Piper), oppure le voci di Windows. Senza la cartella `piper` l'app usa la voce di Windows come prima.
+
+Licenze: Piper è MIT (rhasspy/piper). La voce Paola nasce da dati CC0; la voce Serena da dati CC-BY-4.0 (committa/serena-synthetic-it-27h su Hugging Face).
+
 ## Suoni
 
 I dadi fanno rumore (nell'app master, sul telefono e sullo schermo condiviso) quando urtano il tavolo e tra loro, più forte se l'urto è violento. Un 20 naturale, un 1 naturale e l'inizio del proprio turno hanno ciascuno un suono dedicato. I browser attivano l'audio solo dopo il primo tocco sulla pagina: se non senti nulla, tocca lo schermo una volta. Sul telefono in modalità silenziosa i suoni non si sentono, ma la vibrazione resta.

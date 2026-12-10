@@ -31,7 +31,7 @@ var rng := RandomNumberGenerator.new()
 var settings := {"model": Narrator.DEFAULT_MODEL, "voice": "", "voice_on": true, "ambience_on": true, "refine": true,
 	"gemini_on": false, "gemini_key": "", "gemini_model": Narrator.GEMINI_MODEL, "gemini_cap": Narrator.GEMINI_CAP,
 	"claude_on": true, "claude_model": Narrator.CLAUDE_MODEL, "claude_path": "",
-	"player_keys": {},  # character name -> that player's Gemini key (secret messages)
+	"player_keys": {},  # no longer used: secret messages use the master's own providers
 	"providers": []}  # OpenAI-compatible narrators: [{name, url, key, model, roles, cap, on}]
 
 var test_mode := false  # no files, no network outside this PC, no window tweaks
@@ -560,23 +560,7 @@ func _show_settings() -> void:
 	box.add_child(c_on)
 	box.add_child(UI.hbox([UI.lbl("Modello", 17, UI.DIM), UI.expand(c_model)], 8))
 	box.add_child(UI.wrap_lbl("Gemini scrive la bozza e Claude la rilegge, con Claude Code e l'accesso del tuo abbonamento (nessuna chiave). Se Claude non risponde il master racconta la bozza. " + narrator.claude_text(), 17, UI.DIM))
-	# a Gemini key for each player: their secret messages are answered at
-	# once with their own quota, beside the story
 	var pkeys: Array = []
-	box.add_child(UI.lbl("Chiavi Gemini dei giocatori (messaggi segreti)", 20, UI.DIM))
-	for ch in state.characters():
-		var nm := str(ch.get("name", ""))
-		if nm == "":
-			continue
-		var pk := UI.edit(str(settings.player_keys.get(nm, "")), "chiave API di Google AI Studio del giocatore", Callable(), 300)
-		pk.secret = true
-		var used := ""
-		var kk := str(settings.player_keys.get(nm, ""))
-		if _side.has(kk):
-			used = " (%s)" % _side[kk].cloud_text()
-		box.add_child(UI.hbox([UI.lbl(nm + used, 17, UI.DIM), UI.expand(pk)], 8))
-		pkeys.append([nm, pk])
-	box.add_child(UI.wrap_lbl("Facoltative. Con la sua chiave, ai messaggi segreti di un giocatore risponde subito Gemini, con la quota di quel giocatore, senza aspettare il narratore del tavolo. La storia comune resta al narratore del tavolo (e a Claude). Senza chiave, oltre il tetto o se Gemini non risponde, risponde il narratore del tavolo come prima. Le chiavi restano solo su questo PC.", 17, UI.DIM))
 	# other narrators on the internet (OpenAI-compatible): router, draft and
 	# secret messages, tried in this order when Gemini is not there
 	var prows: Array = []
@@ -626,14 +610,10 @@ func _apply_settings(model: LineEdit, opt: OptionButton, vlist: Array, tone: Lin
 			settings.claude_on = gem[4].button_pressed
 			settings.claude_model = gem[5].text.strip_edges()
 		if gem.size() >= 7:
-			var keys := {}
-			for pair in gem[6]:
-				if pair[1].text.strip_edges() != "":
-					keys[pair[0]] = pair[1].text.strip_edges()
-			settings.player_keys = keys
-			# narrators of keys that changed are dropped (a busy one finishes first)
+			settings.player_keys = {}
+			# the secret narrator picks up the new keys (a busy one finishes first)
 			for k in _side.keys():
-				if not keys.values().has(k) and not _side[k].busy:
+				if not _side[k].busy:
 					_side[k].queue_free()
 					_side.erase(k)
 		if gem.size() >= 8:
@@ -862,26 +842,27 @@ func _on_player_secret(cid: String, text: String) -> void:
 	_sync_phones()
 
 
-## The narrator for the secret messages of this character: its player's
-## Gemini key, free, under today's cap and not failed in the last minute.
-func _side_for(cid: String) -> Narrator:
-	var key := str(settings.get("player_keys", {}).get(str(state.find_entity(cid).get("name", "")), "")).strip_edges()
-	if key == "":
+## The narrator for the secret messages, beside the story: it uses the
+## master's own internet providers (Groq, NVIDIA NIM...) with the "secret"
+## role, so the players never need a key. Gemini stays with the story.
+## null when no provider is set up, or the side narrator is busy or failed
+## in the last minute: then the narrator of the table answers.
+func _side_for(_cid: String) -> Narrator:
+	var provs: Array = narrator.providers.filter(func(p): return Array(p.get("roles", [])).has("secret"))
+	if provs.is_empty():
 		return null
-	if not _side.has(key):
+	if not _side.has("tavolo"):
 		var n := Narrator.new()
-		n.gemini_key = key
-		n.gemini_model = narrator.gemini_model
-		n.gemini_cap = narrator.gemini_cap
-		n.persist_usage = not test_mode
-		n.usage_path = "user://the_game/gemini_uso_%s.json" % key.md5_text().left(8)
+		n.gemini_key = ""
+		n.persist_usage = false
 		n.local_fallback = false  # this PC's model is the table's narrator
-		n.load_usage()
+		n.prov_usage = narrator.prov_usage  # same daily counts as the table
 		add_child(n)
 		n.finished.connect(_on_side_finished.bind(n))
-		_side[key] = n
-	var n: Narrator = _side[key]
-	if n.busy or not n.cloud_ready() or Time.get_ticks_msec() - int(n.get_meta("failed_at", -100000)) < 60000:
+		_side["tavolo"] = n
+	var n: Narrator = _side["tavolo"]
+	n.providers = narrator.providers
+	if n.busy or not n.remote_ready("secret") or Time.get_ticks_msec() - int(n.get_meta("failed_at", -100000)) < 60000:
 		return null
 	return n
 

@@ -603,26 +603,28 @@ Altro.".repeat(300)}
 	g._apply_gemini()
 	check("Gemini off again", not g.narrator.cloud_ready())
 
-	# a Gemini key for each player: their secret messages get their own narrator
+	# secret messages use the master's own providers: no key for the players
 	var kch: Dictionary = st.characters()[0]
 	var kch2: Dictionary = st.characters()[1]
 	g._show_settings()
-	check("settings have a key for each player", g.find_children("*", "LineEdit", true, false).filter(func(e): return e.secret and e.placeholder_text.contains("del giocatore")).size() == st.characters().size())
-	g.settings.player_keys = {str(kch.name): "chiave-giocatore"}
+	check("no key fields for the players", g.find_children("*", "LineEdit", true, false).filter(func(e): return e.placeholder_text.contains("del giocatore")).is_empty())
+	g.narrator.providers = []
+	check("no provider, no side narrator", g._side_for(str(kch.id)) == null)
+	g.narrator.providers = [{"name": "Groq", "url": "https://api.groq.com/openai/v1", "model": "m", "key": "chiave-master", "cap": 900, "roles": ["route", "secret"]}]
 	var sn: Narrator = g._side_for(str(kch.id))
-	check("player key gives its own narrator", sn != null and sn.gemini_key == "chiave-giocatore" and sn.cloud_ready() and sn != g.narrator)
-	check("same narrator next time", g._side_for(str(kch.id)) == sn)
-	check("no key, no own narrator", g._side_for(str(kch2.id)) == null)
+	check("master provider answers the secrets", sn != null and sn != g.narrator and sn.gemini_key == "" and sn.remote_ready("secret"))
+	check("same side narrator for every player", g._side_for(str(kch2.id)) == sn)
+	check("side shares the daily counts", sn.prov_usage == g.narrator.prov_usage)
 	g.story.add_secret(str(kch.id), str(kch.name), "Rubo la chiave al mercante.")
 	sn.set_meta("cid", str(kch.id))
 	g._on_side_finished("Il mercante non se ne accorge.", true, "secret", sn)
-	check("own Gemini answers the secret", g._open_secret(str(kch.id)).is_empty())
+	check("side narrator answers the secret", g._open_secret(str(kch.id)).is_empty())
 	g.story.add_secret(str(kch.id), str(kch.name), "Nascondo la chiave nello stivale.")
 	g._secret_queue.clear()
 	g._on_side_finished("", false, "secret", sn)
 	check("failed: back to the table", g._secret_queue.has(str(kch.id)) and g._side_for(str(kch.id)) == null)
 	g._secret_queue.clear()
-	g.settings.player_keys = {}
+	g.narrator.providers = []
 
 	# OpenAI-compatible providers (Groq, NVIDIA NIM...): request, stream, chain
 	var su := Narrator.split_url("https://api.groq.com/openai/v1/")
