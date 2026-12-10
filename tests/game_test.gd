@@ -611,7 +611,12 @@ Altro.".repeat(300)}
 	g.narrator.providers = []
 	g.settings.player_keys = ["chiave-giocatore-1"]
 	var own: Narrator = g._side_for(str(kch.id))
-	check("slot 1 key answers the first character", own != null and own.gemini_key == "chiave-giocatore-1" and own != g.narrator)
+	check("old Gemini slot key answers the first character", own != null and own.gemini_key == "chiave-giocatore-1" and own != g.narrator)
+	g.settings.player_keys = [{"provider": "NVIDIA NIM", "key": "chiave-nim"}, {"provider": "Groq", "key": "chiave-groq"}]
+	var s1: Narrator = g._side_for(str(kch.id))
+	var s2: Narrator = g._side_for(str(kch2.id))
+	check("each slot its own provider and key", s1 != null and s2 != null and s1 != s2 and s1.providers[0].name == "NVIDIA NIM" and s1.providers[0].key == "chiave-nim" and s2.providers[0].name == "Groq" and s1.remote_ready("secret"))
+	g.settings.player_keys = ["chiave-giocatore-1"]
 	check("empty slot, no provider: the table answers", g._side_for(str(kch2.id)) == null)
 	g.settings.player_keys = {"Vecchio nome": "chiave-vecchia"}
 	check("old per-name keys keep their order", g.player_key(0) == "chiave-vecchia")

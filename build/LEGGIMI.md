@@ -244,7 +244,7 @@ Limiti: servono PDF con testo vero (esportati da Word, Docs, Chrome, D&D Beyond.
 
 I giocatori non inseriscono nessuna chiave: tutte le chiavi (Gemini, Groq, NVIDIA NIM...) le mette il master in Impostazioni sul PC. Chiudi salva come Salva.
 
-Per i messaggi segreti puoi aggiungere fino a cinque chiavi Gemini tue (anche di account diversi), "Giocatore 1" ... "Giocatore 5": il Giocatore 1 è il primo personaggio del gruppo, e così via. Senza chiave nello slot rispondono i provider con il ruolo Segreti, poi il narratore del tavolo.
+Per i messaggi segreti puoi aggiungere fino a cinque chiavi tue, "Giocatore 1" ... "Giocatore 5": per ognuna scegli il provider (Groq, NVIDIA NIM, OpenRouter, Cerebras, Mistral o Gemini), anche con account diversi: il Giocatore 1 è il primo personaggio del gruppo, e così via. Senza chiave nello slot rispondono i provider con il ruolo Segreti, poi il narratore del tavolo.
 
 In "Voce del master" il pulsante Ascolta fa sentire la voce scelta prima di salvarla.
 

@@ -31,7 +31,7 @@ var rng := RandomNumberGenerator.new()
 var settings := {"model": Narrator.DEFAULT_MODEL, "voice": "", "voice_on": true, "ambience_on": true, "refine": true,
 	"gemini_on": false, "gemini_key": "", "gemini_model": Narrator.GEMINI_MODEL, "gemini_cap": Narrator.GEMINI_CAP,
 	"claude_on": true, "claude_model": Narrator.CLAUDE_MODEL, "claude_path": "",
-	"player_keys": [],  # Gemini keys "Giocatore 1".."Giocatore 5": the Nth character's secret messages
+	"player_keys": [],  # [{provider, key}] "Giocatore 1".."Giocatore 5": the Nth character's secret messages
 	"providers": []}  # OpenAI-compatible narrators: [{name, url, key, model, roles, cap, on}]
 
 var test_mode := false  # no files, no network outside this PC, no window tweaks
@@ -563,20 +563,20 @@ func _show_settings() -> void:
 	# up to five extra Gemini keys of the master, one per player slot: the
 	# secret messages of the Nth character are answered with the Nth key
 	var pkeys: Array = []
-	box.add_child(UI.lbl("Chiavi Gemini extra per i messaggi segreti", 20, UI.DIM))
+	box.add_child(UI.lbl("Chiavi extra per i messaggi segreti", 20, UI.DIM))
 	var chars := state.characters()
+	var pnames := slot_providers()
 	for i in PLAYER_SLOTS:
-		var cur := str(player_key(i))
-		var pk := UI.edit(cur, "chiave API di Google AI Studio (facoltativa)", Callable(), 300)
+		var slot := player_slot(i)
+		var pk := UI.edit(str(slot.key), "chiave API (facoltativa)", Callable(), 260)
 		pk.secret = true
+		var po := UI.option(pnames, maxi(0, pnames.find(str(slot.provider))), Callable(), 170)
 		var who := "Giocatore %d" % (i + 1)
 		if i < chars.size():
 			who += " · " + str(chars[i].get("name", ""))
-		if _side.has(cur):
-			who += " (%s)" % _side[cur].cloud_text()
-		box.add_child(UI.hbox([UI.lbl(who, 17, UI.DIM), UI.expand(pk)], 8))
-		pkeys.append(pk)
-	box.add_child(UI.wrap_lbl("Facoltative, sono chiavi tue (anche di account Google diversi). Il Giocatore 1 è il primo personaggio del gruppo, il 2 il secondo e così via. Con la chiave, ai suoi messaggi segreti risponde subito Gemini con quella quota; senza, rispondono i provider con il ruolo Segreti, poi il narratore del tavolo. I giocatori non inseriscono nulla.", 17, UI.DIM))
+		box.add_child(UI.hbox([UI.lbl(who, 17, UI.DIM), po, UI.expand(pk)], 8))
+		pkeys.append([po, pk])
+	box.add_child(UI.wrap_lbl("Facoltative, sono chiavi tue: per ogni giocatore scegli il provider (Groq, NVIDIA NIM, Gemini...) e metti la chiave, anche di account diversi, così ognuno ha la sua quota. Il Giocatore 1 è il primo personaggio del gruppo, il 2 il secondo e così via. Senza chiave rispondono i provider con il ruolo Segreti, poi il narratore del tavolo. I giocatori non inseriscono nulla.", 17, UI.DIM))
 	# other narrators on the internet (OpenAI-compatible): router, draft and
 	# secret messages, tried in this order when Gemini is not there
 	var prows: Array = []
@@ -634,8 +634,9 @@ func _apply_settings(model: LineEdit, opt: OptionButton, vlist: Array, tone: Lin
 			settings.claude_model = gem[5].text.strip_edges()
 		if gem.size() >= 7:
 			var keys: Array = []
-			for pk in gem[6]:
-				keys.append(pk.text.strip_edges())
+			var pnames := slot_providers()
+			for pair in gem[6]:
+				keys.append({"provider": pnames[pair[0].selected], "key": pair[1].text.strip_edges()})
 			settings.player_keys = keys
 			# the secret narrator picks up the new keys (a busy one finishes first)
 			for k in _side.keys():
@@ -871,12 +872,30 @@ func _on_player_secret(cid: String, text: String) -> void:
 const PLAYER_SLOTS := 5
 
 
-## Gemini key of player slot i ("" when none). Old settings kept one key
-## per character name: their order is kept.
-func player_key(i: int) -> String:
+## Providers a player slot can use: Gemini and the ready-made ones.
+static func slot_providers() -> Array:
+	var out: Array = []
+	for p in Narrator.PROVIDER_PRESETS:
+		out.append(str(p.name))
+	out.append("Gemini")
+	return out
+
+
+## Player slot i: {provider, key} (key "" when none). Older settings kept a
+## Gemini key per character name or per slot: they are read as Gemini.
+func player_slot(i: int) -> Dictionary:
 	var pk = settings.get("player_keys", [])
 	var list: Array = pk.values() if pk is Dictionary else pk
-	return str(list[i]).strip_edges() if i < list.size() else ""
+	if i < 0 or i >= list.size():
+		return {"provider": "Groq", "key": ""}
+	var it = list[i]
+	if it is Dictionary:
+		return {"provider": str(it.get("provider", "Groq")), "key": str(it.get("key", "")).strip_edges()}
+	return {"provider": "Gemini", "key": str(it).strip_edges()}
+
+
+func player_key(i: int) -> String:
+	return str(player_slot(i).key)
 
 
 ## The narrator for the secret messages of this character, beside the story:
@@ -890,9 +909,33 @@ func _side_for(cid: String) -> Narrator:
 	for i in chars.size():
 		if str(chars[i].get("id", "")) == cid:
 			idx = i
-	var key := player_key(idx) if idx >= 0 else ""
+	var slot := player_slot(idx)
+	var key := str(slot.key)
 	var n: Narrator = null
-	if key != "":
+	if key != "" and str(slot.provider) != "Gemini":
+		var id := str(slot.provider) + ":" + key
+		if not _side.has(id):
+			var pre: Dictionary = {}
+			for p in Narrator.PROVIDER_PRESETS:
+				if str(p.name) == str(slot.provider):
+					pre = p.duplicate(true)
+			if not pre.is_empty():
+				pre.key = key
+				pre.on = true
+				pre.roles = ["secret"]
+				n = Narrator.new()
+				n.gemini_key = ""
+				n.persist_usage = false  # its own quota, counted while the app runs
+				n.local_fallback = false
+				n.providers = [pre]
+				add_child(n)
+				n.finished.connect(_on_side_finished.bind(n))
+				_side[id] = n
+		if _side.has(id):
+			n = _side[id]
+			if not n.busy and n.remote_ready("secret") and Time.get_ticks_msec() - int(n.get_meta("failed_at", -100000)) >= 60000:
+				return n
+	elif key != "":
 		if not _side.has(key):
 			n = Narrator.new()
 			n.gemini_key = key
