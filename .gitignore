@@ -12,3 +12,6 @@ audio_src/
 
 # local helper, not part of the repository
 tools/fetch_ambience.py
+
+# Piper voices (shipped next to the exe, see game/voice.gd)
+piper/

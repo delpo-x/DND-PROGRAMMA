@@ -153,6 +153,7 @@ func _ready() -> void:
 	narrator.chunk.connect(_on_chunk)
 	narrator.finished.connect(_on_finished)
 	narrator.status_changed.connect(func(t): lbl_status.text = t)
+	voice.attach(self)
 	voice.setup(str(settings.voice))
 	voice.enabled = bool(settings.voice_on)
 	ambience.voice = voice
@@ -187,6 +188,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		state.save_now()
 		story.save()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		voice.shutdown()
 
 
 # ---------------------------------------------------------------- settings
@@ -2199,6 +2202,7 @@ func _stop_combat() -> void:
 
 func _process(delta: float) -> void:
 	frame += 1
+	voice.poll()
 	state.undo_tick()
 	if btn_undo:
 		btn_undo.disabled = not state.can_undo()

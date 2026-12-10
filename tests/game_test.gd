@@ -29,6 +29,16 @@ func _init() -> void:
 	check("half tag hidden", GameStory.strip_tags("Ciao. [[COMBATT") == "Ciao.")
 	check("voice skips tags", Voice.clean("Attenti! (1d6) [[PROVA: x]]") == "Attenti!", Voice.clean("Attenti! (1d6) [[PROVA: x]]"))
 	check("voice reads the question after a tag", Voice.clean("Un rumore. [[PROVA: Percezione CD 15: Aria]] Cosa fate?") == "Un rumore. Cosa fate?")
+	# Piper: a sentence's WAV is played only once fully written; voices found next to piper.exe
+	var wp := OS.get_user_data_dir().path_join("wav_test.wav")
+	var body := PackedByteArray(); body.resize(36)
+	var wf := FileAccess.open(wp, FileAccess.WRITE)
+	wf.store_buffer("RIFF".to_ascii_buffer()); wf.store_32(36); wf.store_buffer(body); wf.close()
+	check("piper wav complete", Voice.wav_complete(wp))
+	wf = FileAccess.open(wp, FileAccess.WRITE)
+	wf.store_buffer("RIFF".to_ascii_buffer()); wf.store_32(5000); wf.store_buffer(body); wf.close()
+	check("piper wav still being written", not Voice.wav_complete(wp))
+	DirAccess.remove_absolute(wp)
 
 	# combat from a tag: the campaign's goblin plus copies and a wolf from the bestiary
 	check("combat starts", g.start_combat("Goblin x2, Lupo"))
