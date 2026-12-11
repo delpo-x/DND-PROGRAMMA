@@ -1,6 +1,6 @@
 # Il Faro di Capo Grigio: one-shot di circa due ore
 
-Avventura autoconclusiva per 4-5 personaggi di livello 5, in tre capitoli. Contiene i segreti della storia: la apre solo chi fa da master.
+Avventura autoconclusiva per 4 personaggi di livello 10, in tre capitoli. Contiene i segreti della storia: la apre solo chi fa da master.
 
 ## File
 
@@ -10,9 +10,9 @@ Avventura autoconclusiva per 4-5 personaggi di livello 5, in tre capitoli. Conti
 ## Come si gioca
 
 1. Importa il file JSON (o il PDF) nell'app.
-2. Nella scheda Campagne premi "Crea i PG pronti": ci sono quattro personaggi di livello 5 già compilati (guerriera, ladro, chierica, mago). Se i giocatori hanno già i loro personaggi di livello 5, usa quelli.
+2. Nella scheda Campagne premi "Crea i PG pronti": ci sono Kaelen, Pip, Aelyra e German di livello 10, già compilati dalle loro schede. Se i personaggi esistono già nell'app con lo stesso nome, vengono saltati.
 3. Avvia la storia dal capitolo 1. Il narratore legge i paragrafi "Da leggere" e usa le schede dei capitoli per guidare la scena.
 
 Durata indicativa: 35 minuti per il primo capitolo, 40 per il secondo, 45 per il terzo.
 
-Difficoltà: bilanciata per 4 personaggi di livello 5 a difficoltà media secondo la Guida del Dungeon Master (circa 2000 PE aggiustati per i primi due combattimenti, 2500 per lo scontro finale). Con cinque giocatori aggiungi due Zombi al molo, un Ghoul al faro e uno alla grotta.
+Difficoltà: bilanciata per 4 personaggi di livello 10 a difficoltà media secondo la Guida del Dungeon Master: molo 6 ghoul e 2 wight (5200 PE aggiustati), faro 8 ghoul e un wight (4600), grotta 3 wight e 4 ghoul (5800, il più duro). Il gruppo non ha un chierico: concedi un riposo breve nella casa del guardiano prima di scendere nella grotta. I ghoul paralizzano (TS Costituzione CD 10), ma gli elfi sono immuni: Aelyra non può essere paralizzata.
