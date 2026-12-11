@@ -429,6 +429,7 @@ func system_prompt() -> String:
 	p.append("- Quando inizia un combattimento scrivi alla fine: [[COMBATTIMENTO: Goblin x2, Lupo]] usando i nomi dei mostri qui sotto. Poi non narrare i colpi: li risolve il tavolo.")
 	if not adventure_over():
 		p.append("- Quando il capitolo arriva a una conclusione naturale scrivi alla fine [[FINE CAPITOLO]]: solo quando la scena è chiusa e nessuna scelta dei giocatori è in sospeso, e in quella risposta non chiedere Cosa fate?.")
+	p.append("- Quando il gruppo riposa davvero (al sicuro, senza interruzioni) scrivi alla fine [[RIPOSO: breve]] per un'ora di pausa o [[RIPOSO: lungo]] per una notte di sonno: il tavolo ridà punti ferita, slot e risorse. Non scriverlo se il riposo viene interrotto.")
 	p.append("- Quando un PNG con un nome cambia atteggiamento verso il gruppo, o ne incontrate uno nuovo che conta, scrivi alla fine [[PNG: Marta amichevole]] con uno di questi: ostile, diffidente, neutrale, amichevole, alleato.")
 	p.append("- I marcatori tra doppie parentesi quadre vanno solo alla fine e solo quando servono.")
 	p.append("- La traccia del capitolo può essere scritta ad appunti, senza articoli: tu racconta sempre in italiano pieno e scorrevole, senza sigle.")

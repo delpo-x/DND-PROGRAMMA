@@ -110,6 +110,8 @@ var _wait_max := 0.0
 ## Initiative asked to the phones before the first turn: seconds left
 ## (0 = not waiting). Who has not rolled by then rolls automatically.
 var _init_wait := 0.0
+var _offline_wait := 0.0  # seconds the current character has had no phone
+const OFFLINE_SECONDS := 20.0
 const INIT_SECONDS := 40.0
 var checks: Dictionary = {}  # request id -> {label, dc, chars, results: {cid: [total, outcome]}}
 var _closing := false
@@ -1312,11 +1314,46 @@ func _on_tag(name: String, arg: String) -> void:
 			ask_check(arg)
 		"png":
 			_npc_tag(arg)
+		"riposo":
+			rest_tag(arg)
 		"fine capitolo":
 			# after the last chapter the narrator kept ending empty chapters,
 			# one a minute (playtest): there the players close by hand
 			if not story.adventure_over():
 				_ask_close_chapter()
+
+
+## [[RIPOSO: lungo]] / [[RIPOSO: breve]]: the rest really happens on the
+## sheets (it used to be only told: PF stayed as they were, playtest).
+## Long rest: the 2024 rules of GameState.rest. Short rest: every wounded
+## character spends hit dice while a die would not be wasted.
+func rest_tag(arg: String) -> bool:
+	if state.ini().active:
+		return false  # no rest in the middle of a fight
+	var long := arg.to_lower().contains("lung")
+	var before := {}
+	for c in state.characters():
+		before[str(c.id)] = int(c.hp)
+	state.rest(long)
+	var lines: Array = []
+	for c in state.characters():
+		var id := str(c.id)
+		if not long:
+			var die := Rules.hit_die(str(c.get("cls", "")))
+			var avg := die / 2 + 1 + Rules.mod(c.get("ab", {}).get("COS", 10))
+			while int(c.hp) > 0 and int(c.hp_max) - int(c.hp) >= maxi(1, avg):
+				if state.spend_hit_die(id) == "":
+					break
+		var gain := int(c.hp) - int(before.get(id, c.hp))
+		if gain > 0:
+			lines.append("%s +%d PF (%d/%d)" % [c.name, gain, int(c.hp), int(c.hp_max)])
+	var txt := ("Riposo lungo: PF, slot e risorse recuperati." if long else "Riposo breve: dadi vita spesi per chi era ferito, risorse del riposo breve recuperate.")
+	if not lines.is_empty():
+		txt += " " + ", ".join(lines) + "."
+	add_feed("Tavolo", txt, "info")
+	state.touch()
+	_ui_dirty = true
+	return true
 
 
 ## [[PNG: Marta amichevole]]: the attitude goes in the campaign (private
@@ -1841,9 +1878,13 @@ func start_combat(arg: String) -> bool:
 	if mons.is_empty():
 		add_feed("Tavolo", "Nessun mostro riconosciuto in \"%s\": il combattimento non parte." % arg, "info")
 		return false
+	# with phones at the table, only the characters a player is guiding
+	# fight: nobody could roll for the others and the fight would stall.
+	# With no phone at all every character fights (played from the PC).
 	var refs: Array = []
+	var guided := not state.online_chars.is_empty()
 	for e in state.characters():
-		if int(e.hp) > 0:
+		if int(e.hp) > 0 and (not guided or state.online_chars.has(str(e.id))):
 			refs.append(str(e.id))
 	state.combat_start(refs + mons)
 	_battle_map()
@@ -1995,7 +2036,19 @@ func _combat_tick(delta: float) -> void:
 		return
 	var key := "%d:%s" % [int(state.ini().round), str(cur.id)]
 	if key == _turn_key:
+		# a character whose phone has gone (and other phones still play):
+		# after a short wait the turn passes, the fight does not stall
+		if cur.type == "pc" and not state.online_chars.is_empty() and not state.online_chars.has(str(cur.ref)):
+			_offline_wait += delta
+			if _offline_wait >= OFFLINE_SECONDS:
+				_offline_wait = 0.0
+				var e: Dictionary = state.find_entity(str(cur.ref))
+				add_feed("Tavolo", "%s non ha più un telefono collegato: salta il turno." % e.get("name", "?"), "info")
+				state.next_turn()
+		else:
+			_offline_wait = 0.0
 		return
+	_offline_wait = 0.0
 	_turn_key = key
 	_turn_start(cur)
 
@@ -2031,7 +2084,12 @@ func _turn_start(cur: Dictionary) -> void:
 		_after(0.4 if test_mode else 2.5, func(): state.next_turn())
 		return
 	var t2 := "Tocca a %s." % e.name
-	add_feed("Tavolo", t2 + (" Scegli l'azione sul telefono, poi Fine turno." if state.online_chars.has(ref) else " Nessun telefono collegato: premete Fine turno qui quando avete finito."), "info")
+	var how := " Scegli l'azione sul telefono, poi Fine turno."
+	if state.online_chars.is_empty():
+		how = " Nessun telefono collegato: premete Fine turno qui quando avete finito."
+	elif not state.online_chars.has(ref):
+		how = " Nessun giocatore lo guida: se nessuno lo riprende dal telefono, salta il turno fra %d secondi." % int(OFFLINE_SECONDS)
+	add_feed("Tavolo", t2 + how, "info")
 	voice.say(t2)
 
 

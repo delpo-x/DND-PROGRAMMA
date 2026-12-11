@@ -1061,26 +1061,55 @@
       toast('Questo browser non riconosce la voce: usa il microfono della tastiera.');
       return;
     }
-    var r = new SR(), box = $('aiText'), before = box.value.trim(), heard = '';
-    r.lang = 'it-IT'; r.interimResults = true; r.continuous = false;
-    r.onresult = function (e) {
-      var fin = '', tmp = '';
-      for (var i = 0; i < e.results.length; i++) {
-        if (e.results[i].isFinal) fin += e.results[i][0].transcript; else tmp += e.results[i][0].transcript;
-      }
-      heard = fin;
-      box.value = (before ? before + ' ' : '') + (fin + tmp).trim();
-    };
-    r.onerror = function (e) { if (e.error === 'not-allowed') toast('Permesso del microfono negato'); };
-    r.onend = function () {
+    // It keeps listening through short pauses: the message is sent after
+    // MIC_SILENCE ms of silence, or when the button is tapped again. The
+    // browser may end the recognition by itself on a pause: it is restarted
+    // and the words heard so far are kept.
+    var MIC_SILENCE = 3500, MIC_FIRST = 9000, MIC_MAX = 90000;
+    var box = $('aiText'), before = box.value.trim(), said = '', cur = '', live = '';
+    var t0 = Date.now(), quiet = null, done = false, r = null, denied = false;
+    var show = function () { box.value = [before, said, cur, live].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(); };
+    var finish = function (send) {
+      if (done) return;
+      done = true;
+      clearTimeout(quiet);
+      said = [said, cur, live].filter(Boolean).join(' ').trim(); cur = ''; live = '';
+      show();
       mic = null;
       $('aiMic').classList.remove('on'); $('aiMic').textContent = 'Parla';
-      if (heard.trim()) $('aiSend').click();  // spoken: sent at once
+      try { if (r) r.stop(); } catch (x) { }
+      if (send && said) $('aiSend').click();
     };
-    mic = r;
-    $('aiMic').classList.add('on'); $('aiMic').textContent = 'Ascolto...';
+    var waitQuiet = function (ms) { clearTimeout(quiet); quiet = setTimeout(function () { finish(true); }, ms); };
+    var listen = function () {
+      r = new SR();
+      r.lang = 'it-IT'; r.interimResults = true; r.continuous = false;  // short rounds, restarted: Android repeats words in continuous mode
+      r.onresult = function (e) {
+        var fin = '', tmp = '';
+        for (var i = 0; i < e.results.length; i++) {
+          if (e.results[i].isFinal) fin += ' ' + e.results[i][0].transcript; else tmp += ' ' + e.results[i][0].transcript;
+        }
+        cur = fin.trim(); live = tmp.trim();
+        show();
+        waitQuiet(MIC_SILENCE);  // a word heard: the silence count starts again
+      };
+      r.onerror = function (e) {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { denied = true; toast('Permesso del microfono negato'); }
+      };
+      r.onend = function () {
+        if (done) return;
+        // words of this round are kept; the interim ones count as said
+        said = [said, cur, live].filter(Boolean).join(' ').trim(); cur = ''; live = '';
+        if (denied || Date.now() - t0 > MIC_MAX) { finish(true); return; }
+        try { listen(); } catch (x) { finish(true); }
+      };
+      r.start();
+    };
+    mic = { stop: function () { finish(true); } };  // tap again: send now
+    $('aiMic').classList.add('on'); $('aiMic').textContent = 'Ho finito';
     T.buzz([20]);
-    r.start();
+    waitQuiet(MIC_FIRST);  // nothing said at all: it stops by itself
+    listen();
   }
 
   // The master's voice on this phone (off by default: at the table the PC

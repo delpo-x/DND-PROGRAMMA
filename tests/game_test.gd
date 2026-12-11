@@ -735,7 +735,31 @@ Altro.".repeat(300)}
 	g._init_tick(g.INIT_SECONDS + 1.0)
 	check("initiative time out: rolled automatically", str(st.ini().current) != "" and st.ini().combatants.all(func(c): return int(c.score) != Rules.NO_SCORE) and not st.data.requests.any(func(r): return r.type == "init"))
 	st.combat_end()
+	# only the characters with a player fight; a phone gone: the turn passes
+	g.start_combat("Goblin")
+	var pcs_in: Array = st.ini().combatants.filter(func(c): return c.type == "pc")
+	check("only guided characters fight", pcs_in.size() == 1 and str(pcs_in[0].ref) == ip, pcs_in.size())
+	g._init_tick(g.INIT_SECONDS + 1.0)
+	while str(st.current_combatant().get("ref", "")) != ip:
+		st.next_turn()
+	g._combat_tick(0.1)
+	var ip2: String = st.characters()[1].id
+	st.online_chars = {ip2: true}  # the player of ip left, another is here
+	var turn_before := str(st.ini().current)
+	g._combat_tick(g.OFFLINE_SECONDS + 1.0)
+	check("character without phone: turn passes", str(st.ini().current) != turn_before)
+	st.combat_end()
 	st.online_chars = {}
+	# rest told by the narrator: PF really come back
+	var rc: Dictionary = st.characters()[0]
+	rc.hp = maxi(1, int(rc.hp_max) - 30)
+	rc.hd_used = 0
+	check("rest tag parsed", GameStory.tags("Dormite. [[RIPOSO: lungo]]") == [["riposo", "lungo"]])
+	g._on_tag("riposo", "breve")
+	check("short rest spends hit dice", int(rc.hp) > int(rc.hp_max) - 30 and int(rc.hd_used) > 0, [rc.hp, rc.hd_used])
+	rc.hp = 1
+	g._on_tag("riposo", "lungo")
+	check("long rest: full PF", int(rc.hp) == int(rc.hp_max) and int(rc.hd_used) == 0)
 	var atk_log := st.add_roll({"who": "x", "kind": "Attacco", "dice": [{"s": 20, "v": 15}], "res": "hit", "target": "Goblin"})
 	check("attack result reaches the phones", st.public_entry(atk_log).res == "hit" and st.public_entry(atk_log).target == "Goblin")
 
