@@ -238,6 +238,8 @@ Anche un giocatore può farlo dal telefono: nella pagina di scelta del personagg
 
 **PG pronti.** Se l'avventura elenca personaggi pronti (un nome con sotto "razza, classe", come "Kaelen / umano, guerriero"), dopo l'importazione l'app chiede se crearli. C'è anche il pulsante **Crea i PG pronti**. I personaggi che esistono già con lo stesso nome vengono saltati. Se il testo li cita con CA e PF ("Kaelen (CA 20, 84 PF...)") anche questi valori vengono usati; il resto va completato a mano o importando la loro scheda PDF.
 
+**Archivio eroi.** Ogni scheda importata da PDF (dal master o da un telefono) e ogni scheda salvata nella scheda Giocatori finisce nell'archivio eroi (`eroi.json` nella cartella dei dati dell'app), uguale per tutte le campagne. Così una scheda si importa una volta sola. Nella scheda Giocatori il pulsante **Archivio eroi** mostra gli eroi salvati: **Aggiungi** li mette nella campagna aperta, con i PF al massimo; **Dimentica** li toglie dall'archivio senza toccare le campagne. **Crea i PG pronti** usa l'eroe dell'archivio quando il nome corrisponde, invece della scheda corta dell'avventura. Lo stesso succede in Dnd The Game quando un giocatore crea dal telefono un personaggio con il nome di un eroe salvato. Il ritratto e il nome del giocatore restano nella campagna e non vanno nell'archivio.
+
 Limiti: servono PDF con testo vero (esportati da Word, Docs, Chrome, D&D Beyond...). Le scansioni o le foto non hanno testo leggibile. I PDF protetti da password non si aprono.
 
 ## Chiavi API: solo quelle del master

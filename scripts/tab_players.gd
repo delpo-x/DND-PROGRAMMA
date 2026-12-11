@@ -13,6 +13,7 @@ func setup(a) -> void:
 	add_child(UI.flow([
 		UI.color_btn("+ Nuovo personaggio", Color(0.18, 0.42, 0.25), _new_char, 56),
 		UI.color_btn("Importa da PDF", Color(0.45, 0.3, 0.1), _import_pdf, 56),
+		UI.color_btn("Archivio eroi", Color(0.25, 0.3, 0.5), _heroes_dialog, 56),
 		UI.color_btn("Richiedi un tiro ai giocatori", Color(0.2, 0.36, 0.6), func(): request_dialog([]), 56),
 		UI.btn("Collega giocatori (QR)", func(): app.show_qr(), 56),
 	]))
@@ -164,6 +165,7 @@ func _import_bytes(bytes: PackedByteArray, fname: String) -> void:
 		return
 	var res := SheetImport.parse(doc)
 	var ch: Dictionary = app.state.import_character(res.char)
+	GameState.hero_save(ch)
 	var found: Array = res.found
 	app.toast("Importato %s" % ch.name)
 	var hint := "Dati letti da %s: %s.
@@ -191,7 +193,31 @@ func _save_sheet(id: String, ed) -> void:
 	# only the fields changed in the form: PF or conditions changed meanwhile
 	# (by a phone or a damage button) are not overwritten
 	app.state.update_character(id, ed.changed_values())
+	GameState.hero_save(app.state.find_entity(id))
 	app.close_modal()
+
+
+## Heroes saved from earlier imports: add one to this campaign or forget it.
+func _heroes_dialog() -> void:
+	var box := UI.vbox([], 8)
+	var list := GameState.heroes()
+	if list.is_empty():
+		box.add_child(UI.wrap_lbl("L'archivio è vuoto. Ogni scheda importata da PDF o salvata qui finisce nell'archivio e resta disponibile in tutte le campagne.", 18))
+	for h in list:
+		var n := str(h.name)
+		box.add_child(UI.hbox([
+			UI.lbl("%s · %s %s liv. %d" % [n, str(h.get("race", "")), str(h.get("cls", "")), int(h.get("level", 1))], 20),
+			UI.color_btn("Aggiungi", Color(0.18, 0.48, 0.25), func():
+				var ch: Dictionary = app.state.add_hero(n)
+				app.toast("Aggiunto %s" % n if not ch.is_empty() else "%s è già nella campagna" % n)
+				app.net.broadcast_state(), 48),
+			UI.color_btn("Dimentica", Color(0.35, 0.12, 0.1), func():
+				app.confirm("Togliere %s dall'archivio? Le campagne non cambiano." % n, func():
+					GameState.hero_delete(n)
+					app.close_modal()
+					_heroes_dialog()), 48),
+		], 10))
+	app.show_modal("Archivio eroi", box, [["Chiudi", app.close_modal]], 900)
 
 
 ## Ask one or more players for a roll; the DC stays hidden on their phones.

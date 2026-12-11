@@ -18,6 +18,11 @@ const BACKUP_EVERY := 600.0  # seconds between automatic snapshots
 const VIEW_LOG := 40
 const MAP_DIR := "user://mappe"
 const PORTRAIT_DIR := "user://ritratti"
+## Heroes kept across campaigns: every imported or saved character sheet is
+## copied here, so a group's sheets are imported only once.
+const HEROES := "user://eroi.json"
+## Fields that belong to one table, not to the hero.
+const HERO_SKIP := ["id", "portrait", "player"]
 const PORTRAIT_SIDE := 384
 const MAP_MAX_SIDE := 3072  # bigger pictures are scaled down (phones)
 
@@ -589,8 +594,67 @@ func import_character(sheet: Dictionary, player := "") -> Dictionary:
 	return ch
 
 
+# ---------------------------------------------------------------- heroes
+static func first_name(n: String) -> String:
+	return n.strip_edges().split(" ")[0].split(",")[0].to_lower()
+
+
+## The saved heroes, sorted by name.
+static func heroes(path := HEROES) -> Array:
+	var j = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	var out: Array = j if j is Array else []
+	out = out.filter(func(h): return h is Dictionary and str(h.get("name", "")).strip_edges() != "")
+	out.sort_custom(func(a, b): return str(a.name).naturalnocasecmp_to(str(b.name)) < 0)
+	return out
+
+
+static func hero_find(n: String, path := HEROES) -> Dictionary:
+	for h in heroes(path):
+		if first_name(str(h.name)) == first_name(n):
+			return h
+	return {}
+
+
+## Copies a character into the heroes file (same first name = replaced).
+static func hero_save(ch: Dictionary, path := HEROES) -> void:
+	if str(ch.get("name", "")).strip_edges() == "" or ch.get("type", "pc") == "monster":
+		return
+	var h := ch.duplicate(true)
+	for k in HERO_SKIP:
+		h.erase(k)
+	h["saved"] = Time.get_datetime_string_from_system(false, true)
+	var list := heroes(path).filter(func(x): return first_name(str(x.name)) != first_name(str(ch.name)))
+	list.append(h)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(list, "\t"))
+
+
+static func hero_delete(n: String, path := HEROES) -> void:
+	var list := heroes(path).filter(func(x): return first_name(str(x.name)) != first_name(n))
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(list, "\t"))
+
+
+## Adds a saved hero to this campaign; empty if one with that name is here.
+func add_hero(n: String, player := "") -> Dictionary:
+	var h := hero_find(n)
+	if h.is_empty():
+		return {}
+	for c in characters():
+		if first_name(str(c.name)) == first_name(n):
+			return {}
+	var sheet := h.duplicate(true)
+	sheet.erase("saved")
+	var ch := import_character(sheet, player)
+	ch.hp = int(ch.get("hp_max", ch.get("hp", 1)))
+	return ch
+
+
 ## Creates the story's ready-made characters that don't exist yet
-## (same first name = already there). Returns the names created.
+## (same first name = already there). A hero saved with the same first
+## name is used instead of the story's short sheet. Returns the names created.
 func import_story_pcs() -> Array:
 	var made: Array = []
 	for pc in data.get("story", {}).get("pcs", []):
@@ -599,7 +663,11 @@ func import_story_pcs() -> Array:
 		for c in characters():
 			if str(c.name).split(" ")[0].split(",")[0].to_lower() == first:
 				exists = true
-		if not exists:
+		if exists:
+			continue
+		if not add_hero(str(pc.name)).is_empty():
+			made.append(pc.name)
+		else:
 			var sheet: Dictionary = pc.duplicate(true)
 			sheet["notes"] = "PG pronto dell'avventura \"%s\". Completa la scheda." % data.story.get("title", "")
 			import_character(sheet)

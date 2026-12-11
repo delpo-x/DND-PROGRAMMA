@@ -303,6 +303,7 @@ func import_sheet_for(token: String, bytes: PackedByteArray, player: String) -> 
 		return {"ok": false, "error": str(doc.error) if str(doc.error) != "" else "Nel PDF non c'è testo leggibile (forse è una scansione)"}
 	var res := SheetImport.parse(doc)
 	var ch := state.import_character(res.char, player)
+	GameState.hero_save(ch)
 	var c: Dictionary = clients[peer]
 	for tk in state.char_claimed_by(ch.id):
 		state.data.claims.erase(tk)
@@ -561,7 +562,10 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 		"create_char":
 			if c.role != "player":
 				return false
-			var ch := state.add_character(str(msg.get("name", "")), str(msg.get("player", "")))
+			# a saved hero with this name brings its whole sheet
+			var ch := state.add_hero(str(msg.get("name", "")), str(msg.get("player", "")))
+			if ch.is_empty():
+				ch = state.add_character(str(msg.get("name", "")), str(msg.get("player", "")))
 			for tk in state.char_claimed_by(ch.id):
 				state.data.claims.erase(tk)
 			state.data.claims[c.token] = ch.id
