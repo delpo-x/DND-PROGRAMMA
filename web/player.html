@@ -199,8 +199,11 @@
       toast(m.text);
     } else if (m.t === 'error') {
       toast(m.text);
+    } else if (m.t === 'voice') {
+      voice.add(m.f);
     }
   }
+  var voice = new T.NarratorVoice('dnd_voce_tel', true);
   // con la tastiera aperta la barra in basso non copre il campo in cui si scrive
   function isTypingField(el) { return el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit)$/i.test(el.type))); }
   document.addEventListener('focusin', function (ev) { if (isTypingField(ev.target)) document.body.classList.add('typing'); });

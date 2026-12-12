@@ -220,9 +220,54 @@
   // Ritratto piccolo per le liste (vuoto se non c'e' un'immagine).
   function avatar(img) { return img ? '<img class="av" src="/img/' + esc(img) + '.jpg" alt="" loading="lazy">' : ''; }
 
+  // Narrator voice: the master's PC sends each spoken sentence as a WAV
+  // (/voce/<file>); this plays them in order. Browsers only allow sound
+  // after a tap, so the button both switches the voice and unlocks it.
+  function NarratorVoice(key, defaultOn) {
+    var self = this;
+    this.key = key;
+    var saved = store(key);
+    this.on = saved ? saved === '1' : !!defaultOn;
+    this.unlocked = false;
+    this.queue = [];
+    this.audio = new Audio();
+    this.audio.addEventListener('ended', function () { self.next(); });
+    this.audio.addEventListener('error', function () { self.next(); });
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'voicebtn';
+    b.addEventListener('click', function () {
+      if (self.unlocked) { self.on = !self.on; store(self.key, self.on ? '1' : '0'); }
+      else { self.unlocked = true; self.on = true; store(self.key, '1'); self.audio.play().catch(function () {}); }
+      if (!self.on) { self.queue = []; self.audio.pause(); }
+      self.paint();
+    });
+    this.btn = b;
+    document.body.appendChild(b);
+    this.paint();
+  }
+  NarratorVoice.prototype.paint = function () {
+    var live = this.on && this.unlocked;
+    this.btn.textContent = live ? '🔊 Voce' : (this.on ? '🔈 Tocca per la voce' : '🔇 Voce');
+    this.btn.setAttribute('aria-pressed', live ? 'true' : 'false');
+    this.btn.setAttribute('aria-label', live ? 'Voce del narratore attiva: tocca per spegnerla' : 'Accendi la voce del narratore');
+  };
+  NarratorVoice.prototype.add = function (file) {
+    if (!this.on || !this.unlocked || !/^v[0-9]+_[0-9]+\.wav$/.test(String(file))) return;
+    this.queue.push('/voce/' + file);
+    if (this.queue.length > 30) this.queue.shift();
+    if (this.audio.paused || this.audio.ended) this.next();
+  };
+  NarratorVoice.prototype.next = function () {
+    var url = this.queue.shift();
+    if (!url || !this.on) return;
+    this.audio.src = url;
+    this.audio.play().catch(function (e) { softFail('Voce', e); });
+  };
+
   global.T = {
     ABILITIES: ABILITIES, SKILLS: SKILLS, abName: abName, skill: skill, abMod: abMod, fmtMod: fmtMod,
-    skillMod: skillMod, saveMod: saveMod, initMod: initMod, esc: esc, $: $, store: store, Link: Link,
+    skillMod: skillMod, saveMod: saveMod, initMod: initMod, esc: esc, $: $, store: store, Link: Link, NarratorVoice: NarratorVoice,
     beep: beep, buzz: buzz, rollLine: rollLine, statusClass: statusClass, flash: flash, turnBanner: turnBanner, avatar: avatar
   };
 })(window);

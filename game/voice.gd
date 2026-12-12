@@ -31,6 +31,12 @@ var _sent := 0  # sentences given to Piper
 var _done := 0  # WAV files taken from the folder (played or skipped)
 var _skip_to := 0  # files up to this count are dropped unheard (after stop())
 var _queue: Array = []  # WAV paths ready to play, in order
+## Every Piper sentence is also copied here and passed to on_clip, so phones
+## and the shared screen can play the same voice (NetServer serves the folder).
+const WEB_DIR := "user://voce_web"
+const WEB_KEEP := 40  # clips kept for slow phones
+var on_clip := Callable()  # func(file_name: String)
+var _clip_n := 0
 
 
 ## The node that plays Piper's audio (call once, before setup()).
@@ -157,6 +163,8 @@ func _clear_out() -> void:
 func shutdown() -> void:
 	_piper_stop()
 	_clear_out()
+	for f in DirAccess.get_files_at(WEB_DIR):
+		DirAccess.remove_absolute(WEB_DIR.path_join(f))
 
 
 ## A WAV is complete when its RIFF size matches the file size.
@@ -188,11 +196,28 @@ func poll() -> void:
 	if _player and not _player.playing and not _queue.is_empty():
 		var path: String = _queue.pop_front()
 		var st := AudioStreamWAV.load_from_file(path)
+		_share(path)
 		DirAccess.remove_absolute(path)
 		if st:
 			_player.stream = st
 			_player.volume_db = linear_to_db(maxf(volume, 1) / 100.0)
 			_player.play()
+
+
+## Copies a sentence's WAV for the phones and drops the oldest copies.
+func _share(path: String) -> void:
+	if not on_clip.is_valid():
+		return
+	DirAccess.make_dir_recursive_absolute(WEB_DIR)
+	_clip_n += 1
+	var fname := "v%d_%d.wav" % [Time.get_ticks_msec(), _clip_n]
+	if DirAccess.copy_absolute(path, WEB_DIR.path_join(fname)) != OK:
+		return
+	var old: Array = Array(DirAccess.get_files_at(WEB_DIR)).filter(func(f): return f.ends_with(".wav"))
+	old.sort_custom(func(a, b): return a.naturalnocasecmp_to(b) < 0)
+	while old.size() > WEB_KEEP:
+		DirAccess.remove_absolute(WEB_DIR.path_join(old.pop_front()))
+	on_clip.call(fname)
 
 
 ## Text as it should be read aloud: no tags, markdown or stage symbols.

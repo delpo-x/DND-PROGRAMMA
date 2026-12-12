@@ -156,6 +156,7 @@ func _ready() -> void:
 	narrator.finished.connect(_on_finished)
 	narrator.status_changed.connect(func(t): lbl_status.text = t)
 	voice.attach(self)
+	voice.on_clip = net.broadcast_voice
 	voice.setup(str(settings.voice))
 	voice.enabled = bool(settings.voice_on)
 	ambience.voice = voice

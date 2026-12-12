@@ -43,6 +43,7 @@ const ROUTES := {
 var state: GameState
 var _img_path := RegEx.create_from_string("^/img/(m/|p/)?[a-z0-9_]+[.](jpg|png)$")
 var _portrait_path := RegEx.create_from_string("^/img/r/([a-z0-9_]+)[.]jpg$")
+var _voice_path := RegEx.create_from_string("^/voce/(v[0-9]+_[0-9]+[.]wav)$")
 var _map_path := RegEx.create_from_string("^/mappa/(map_[0-9_]+)[.]jpg$")
 var http := TCPServer.new()
 var ws_server := TCPServer.new()
@@ -386,6 +387,13 @@ func _respond(tcp: StreamPeer, head: String) -> void:
 		if body.is_empty():
 			code = "404 Not Found"
 			body = "Mappa non disponibile".to_utf8_buffer()
+	elif _voice_path.search(path):
+		# a sentence of the narrator's Piper voice (Voice.WEB_DIR)
+		body = FileAccess.get_file_as_bytes("user://voce_web/" + _voice_path.search(path).get_string(1))
+		ctype = "audio/wav"
+		if body.is_empty():
+			code = "404 Not Found"
+			body = "Audio non disponibile".to_utf8_buffer()
 	elif path == "/favicon.ico":
 		body = _file("img/icona.png")
 		ctype = "image/png"
@@ -493,6 +501,14 @@ func broadcast_state() -> void:
 				c.char_id = ""
 				send(id, {"t": "welcome", "token": c.token, "char_id": "", "chars": state.char_choices(c.token)})
 			send(id, {"t": "state", "s": view_for(id)})
+
+
+## Tells phones and screens a narrator sentence is ready at /voce/<file>.
+func broadcast_voice(file_name: String) -> void:
+	for id in clients:
+		var c: Dictionary = clients[id]
+		if c.open and c.role != "":
+			send(id, {"t": "voice", "f": file_name})
 
 
 func _on_roll_added(entry: Dictionary) -> void:

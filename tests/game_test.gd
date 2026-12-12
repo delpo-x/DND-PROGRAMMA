@@ -642,6 +642,18 @@ Altro.".repeat(300)}
 	var rr: Array = g.provider_rows([{"name": "NVIDIA NIM", "model": "meta/llama-3.3-70b-instruct", "key": "k"}])
 	check("retired default model replaced", rr[1].model == "nvidia/nemotron-3.5-lightning-30b-a3b" and rr[1].key == "k")
 	check("nemotron is a reasoning model", Narrator.reasoning_model("nvidia/nemotron-3.5-lightning-30b-a3b"))
+	var vo := Voice.new()
+	var got := []
+	vo.on_clip = func(f): got.append(f)
+	var src := "user://test_frase.wav"
+	var fw := FileAccess.open(src, FileAccess.WRITE)
+	fw.store_string("RIFF....WAVE")
+	fw.close()
+	vo._share(src)
+	check("piper sentence shared with phones", got.size() == 1 and FileAccess.file_exists(Voice.WEB_DIR.path_join(got[0])))
+	check("shared clip name matches the served pattern", RegEx.create_from_string("^v[0-9]+_[0-9]+[.]wav$").search(got[0]) != null)
+	DirAccess.remove_absolute(src)
+	DirAccess.remove_absolute(Voice.WEB_DIR.path_join(got[0]))
 	var hp := "user://test_eroi.json"
 	DirAccess.remove_absolute(hp)
 	GameState.hero_save({"id": "c9", "name": "Pip Tumblebottom", "cls": "Ladro", "level": 10, "hp_max": 73, "portrait": "x", "player": "Anna"}, hp)

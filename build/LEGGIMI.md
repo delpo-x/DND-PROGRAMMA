@@ -254,6 +254,8 @@ In "Voce del master" il pulsante Ascolta fa sentire la voce scelta prima di salv
 
 Dnd The Game parla con una voce neurale italiana, gratuita e senza internet: Piper. Serve la cartella `piper` accanto all'exe, con `piper.exe` e le voci (`it_IT-paola-medium.onnx` e `it_IT-serena-medium.onnx`, ognuna con il suo file `.json`). La voce si sceglie in Impostazioni, "Voce del master": Paola o Serena (Piper), oppure le voci di Windows. Senza la cartella `piper` l'app usa la voce di Windows come prima.
 
+**Voce sui telefoni e sullo schermo.** Con Piper ogni frase del narratore arriva anche ai telefoni dei giocatori e allo schermo condiviso, che la riproducono con la stessa voce. In basso a sinistra c'è il pulsante della voce: il browser permette l'audio solo dopo un tocco, quindi la prima volta mostra "Tocca per la voce". Poi lo stesso pulsante accende e spegne la voce su quel dispositivo. Se tutti sono nella stessa stanza del PC, conviene tenerla accesa su un solo dispositivo per non sentire l'eco. Le voci di Windows restano solo sul PC: solo Piper arriva ai telefoni.
+
 Licenze: Piper è MIT (rhasspy/piper). La voce Paola nasce da dati CC0; la voce Serena da dati CC-BY-4.0 (committa/serena-synthetic-it-27h su Hugging Face).
 
 ## Suoni
