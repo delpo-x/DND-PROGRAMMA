@@ -383,6 +383,11 @@ prepari con il master (personaggi, mostri, storia) lo ritrovi qui, e viceversa.
   scontro vinto chi è a terra diventa stabile e si riprende con 1 PF al primo riposo. Sul PC,
   accanto al nome, **Rianima** (o **Riporta in vita**) lo rimette in piedi con 1 PF, per esempio
   dopo una cura o un incantesimo.
+- **Tiri contro la morte.** Al turno di chi è a 0 PF il suo telefono mostra **Tira il d20**, con
+  quanti successi mancano per salvarsi e quanti fallimenti per morire. Tutti vedono il dado e
+  l'esito. Se non tira entro 30 secondi, o se non ha un telefono, tira il tavolo. Sul PC il
+  pulsante è **Tira contro la morte per...**. Spunte verdi (successi) e croci rosse (fallimenti)
+  compaiono accanto al nome nell'iniziativa, sullo schermo condiviso e sul telefono dei compagni.
 - **Nuovo personaggio.** Chi è morto tocca **Nuovo personaggio** sul telefono e sceglie un eroe
   salvato, carica una scheda PDF o ne crea uno, che parte dal livello del gruppo. La scheda di un
   personaggio nuovo o da PDF resta modificabile finché non agisce o comincia uno scontro. Il

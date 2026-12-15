@@ -113,8 +113,8 @@
         lastTurn = key;
       }
       $('initBox').innerHTML = ini.order.map(function (o, i) {
-        return '<div class="init-item' + (o.current ? ' cur' : '') + (o.status === 'A terra' ? ' down' : '') + '"><span class="pos">' + (o.current ? '&#9654;' : (i + 1)) + '</span>' + T.avatar(o.img) + '<span class="nm">' + esc(o.name) + (o.cond ? ' <span class="cond">' + esc(o.cond) + '</span>' : '') + '</span>' +
-          (o.kind === 'monster' ? '<span class="' + T.statusClass(o.status) + '" style="font-size:0.7em">' + esc(o.status) + '</span>' : '') + '</div>';
+        return '<div class="init-item' + (o.current ? ' cur' : '') + (o.status !== 'A terra' ? '' : o.death && o.death.st && o.death.st !== 'morto' ? ' dying' : ' down') + '"><span class="pos">' + (o.current ? '&#9654;' : (i + 1)) + '</span>' + T.avatar(o.img) + '<span class="nm">' + esc(o.name) + (o.cond ? ' <span class="cond">' + esc(o.cond) + '</span>' : '') + '</span>' +
+          (o.kind === 'monster' ? '<span class="' + T.statusClass(o.status) + '" style="font-size:0.7em">' + esc(o.status) + '</span>' : T.deathTag(o.death)) + '</div>';
       }).join('');
     } else {
       $('round').textContent = '';

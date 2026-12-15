@@ -48,6 +48,7 @@ var ai_feed: Array = []  # [{who, text}]
 var ai_secrets: Dictionary = {}  # char id -> [{q, a}]: each player sees only their own
 var ai_busy := false
 var sheet_locked := false  # Dnd The Game, game under way: the phones change only the notes
+var ai_death := ""  # Dnd The Game: character whose death save the table is waiting for
 var fresh_pcs := {}  # Dnd The Game: characters made during the game, sheet open until they act
 var ai_gather := {}  # Dnd The Game, group turn: {by, done: [names], wait: [{id, name}]}
 var ai_lobby: Array = []  # Dnd The Game: before the start, [{id, name, ready}] of the players on a phone
@@ -1038,6 +1039,26 @@ func fallen(e: Dictionary) -> String:
 	return "stabile" if int(e.get("death_ok", 0)) >= 3 else "svenuto"
 
 
+## Death saves of a character at 0 PF, for phones and shared screen:
+## {st, ok, ko}, or {} when it is up.
+func death_info(e: Dictionary) -> Dictionary:
+	var f := fallen(e)
+	if f == "":
+		return {}
+	return {"st": f, "ok": mini(3, int(e.get("death_ok", 0))), "ko": mini(3, int(e.get("death_ko", 0)))}
+
+
+func death_text(e: Dictionary) -> String:
+	match fallen(e):
+		"morto":
+			return "morto"
+		"stabile":
+			return "a terra, stabile"
+		"svenuto":
+			return "a terra: successi %d/3, fallimenti %d/3" % [int(e.get("death_ok", 0)), int(e.get("death_ko", 0))]
+	return ""
+
+
 ## Back on its feet with 1 HP, also from death (the table decided so).
 func revive(id: String) -> void:
 	var e := find_entity(id)
@@ -1945,6 +1966,8 @@ func _public_init(char_id: String) -> Dictionary:
 			continue
 		var item := {"name": e.name, "kind": c.type, "current": c.id == cur, "me": c.ref == char_id,
 			"status": status_of(e), "img": Art.key_for(e, c.type), "cond": str(e.get("conditions", ""))}
+		if c.type == "pc":
+			item.death = death_info(e)
 		if c.ref == char_id and int(c.score) != Rules.NO_SCORE:
 			item.score = c.score
 		order.append(item)
@@ -1972,7 +1995,7 @@ func _party() -> Array:
 	var out: Array = []
 	for c in characters():
 		out.append({"id": c.id, "name": c.name, "cls": c.cls, "race": c.race, "level": c.level,
-			"status": status_of(c), "online": online_chars.has(c.id), "img": Art.key_for(c, "pc")})
+			"status": status_of(c), "death": death_info(c), "online": online_chars.has(c.id), "img": Art.key_for(c, "pc")})
 	return out
 
 
@@ -2000,7 +2023,7 @@ func player_view(char_id: String) -> Dictionary:
 		"me_img": Art.key_for(me, "pc") if not me.is_empty() else "",
 		"turn": Actions.phone_turn(self, char_id) if not me.is_empty() else {},
 		"ai": {"feed": ai_feed.slice(maxi(0, ai_feed.size() - 8)), "busy": ai_busy, "reading": ai_reading, "lobby": ai_lobby, "gather": ai_gather,
-			"secrets": ai_secrets.get(char_id, []), "fallen": fallen(me)} if ai_master else null,
+			"secrets": ai_secrets.get(char_id, []), "fallen": fallen(me), "death_turn": ai_death != "" and ai_death == char_id} if ai_master else null,
 	}
 
 

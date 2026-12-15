@@ -207,6 +207,27 @@ body.screen #turnFx, body.screen #fx { position: fixed; }
 
 /* death saves and campaign chronicle */
 .card.death { border-color: #a0302a; background: linear-gradient(#2a0f0c, #1a0a08); }
+.card.death h3 { margin: 0 0 8px; text-align: center; font-size: 24px; }
+.card.death p { margin: 8px 0 0; }
+.card.death button { width: 100%; margin-top: 12px; }
+.card.death.mine { border: 3px solid var(--gold); box-shadow: 0 0 22px rgba(230, 192, 106, .45); }
+.card.death.mine #deathBtn { min-height: 72px; font-size: 26px; }
+.dsm { display: inline-flex; gap: 5px; vertical-align: middle; }
+.dsm i { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #8a6a40; display: flex; align-items: center; justify-content: center; font: bold 18px/1 sans-serif; color: #fff; }
+.dsm.ok i { border-color: #5aa05e; } .dsm.ok i.on { background: #2f7a3a; }
+.dsm.ko i { border-color: #c0392b; } .dsm.ko i.on { background: #b02a20; }
+.dsrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: bold; }
+.dsneed { font-size: 18px; text-align: center; }
+.dswait { text-align: center; color: var(--gold); font-weight: bold; }
+.dsnote { color: var(--dim); font-size: 15px; }
+.dsrules { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 15px; }
+.dsrules b { color: var(--gold); }
+.dsally { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.dsally b { flex: 1; }
+.init-item.dying { border-color: #c0392b; }
+.dstag { white-space: nowrap; color: #ff9a8a; }
+.dstag .dsm, .dsally .dsm { gap: 3px; margin-left: 6px; }
+.dstag .dsm i, .dsally .dsm i { width: 20px; height: 20px; font-size: 13px; }
 .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #8a6a40; margin-left: 4px; vertical-align: middle; }
 .dot.ok { background: #5aa05e; border-color: #5aa05e; }
 .dot.ko { background: #c0392b; border-color: #c0392b; }

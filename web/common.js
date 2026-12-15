@@ -202,6 +202,20 @@
     el.className = ''; void el.offsetWidth; el.className = kind;
     if (shakeEl) restart(shakeEl, 'shake');
   }
+  // Death saves of a character at 0 PF as marks: green check = success, red cross = failure.
+  function deathMarks(d) {
+    var row = function (n, cls, mark, name) {
+      var h = '<span class="dsm ' + cls + '" role="img" aria-label="' + name + ': ' + n + ' su 3">';
+      for (var i = 0; i < 3; i++) h += '<i class="' + (i < n ? 'on' : '') + '">' + (i < n ? mark : '') + '</i>';
+      return h + '</span>';
+    };
+    return row(d.ok, 'ok', '✓', 'Successi') + row(d.ko, 'ko', '✕', 'Fallimenti');
+  }
+  // Small version for the initiative lists.
+  function deathTag(d) {
+    if (!d || !d.st) return '';
+    return '<span class="dstag">' + (d.st === 'morto' ? 'Morto' : d.st === 'stabile' ? 'Stabile' : deathMarks(d)) + '</span>';
+  }
   function turnBanner(title, sub, img) {
     var el = fxEl('turnFx');
     el.replaceChildren();
@@ -268,7 +282,7 @@
   global.T = {
     ABILITIES: ABILITIES, SKILLS: SKILLS, abName: abName, skill: skill, abMod: abMod, fmtMod: fmtMod,
     skillMod: skillMod, saveMod: saveMod, initMod: initMod, esc: esc, $: $, store: store, Link: Link, NarratorVoice: NarratorVoice,
-    beep: beep, buzz: buzz, rollLine: rollLine, statusClass: statusClass, flash: flash, turnBanner: turnBanner, avatar: avatar
+    beep: beep, buzz: buzz, rollLine: rollLine, statusClass: statusClass, flash: flash, turnBanner: turnBanner, deathMarks: deathMarks, deathTag: deathTag, avatar: avatar
   };
 })(window);
 

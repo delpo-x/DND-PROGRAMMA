@@ -472,6 +472,8 @@
   }
   function verdictHtml(e) {
     var sub = function (t) { return t ? '<div class="vsub">' + esc(t) + '</div>' : ''; };
+    if (e.kind === 'Morte') return '<div class="verdict ' + (e.nat === 20 ? 'v-crit' : e.outcome === 'success' ? 'v-hit' : 'v-miss') + '">' +
+      (e.nat === 20 ? 'IN PIEDI!' : e.outcome === 'success' ? 'SUCCESSO' : e.nat === 1 ? 'DUE FALLIMENTI' : 'FALLIMENTO') + '</div>' + sub(e.target);
     if (e.res === 'crit') return '<div class="verdict v-crit">CRITICO!</div>' + sub(e.target && 'contro ' + e.target);
     if (e.res === 'hit') return '<div class="verdict v-hit">COLPITO</div>' + sub(e.target && 'contro ' + e.target);
     if (e.res === 'miss') return '<div class="verdict v-miss">MANCATO</div>' + sub(e.target && 'contro ' + e.target);
@@ -997,14 +999,14 @@
     var h = '<h2>Round ' + ini.round + '</h2>';
     if (ini.hidden_turn) h += '<p class="dim">Tocca a qualcuno che non vedete ancora...</p>';
     ini.order.forEach(function (o, i) {
-      if (o.current && o.me) myTurn = true;
-      h += '<div class="init-item' + (o.current ? ' cur' : '') + (o.me ? ' me' : '') + (o.status === 'A terra' ? ' down' : '') + '"><span class="pos">' + (o.current ? '&#9654;' : (i + 1)) + '</span>' + T.avatar(o.img) + '<span class="nm">' + esc(o.name) + (o.cond ? ' <span class="cond">' + esc(o.cond) + '</span>' : '') +
+      if (o.current && o.me && (!o.death || !o.death.st || (S.view.ai && S.view.ai.death_turn))) myTurn = true;
+      h += '<div class="init-item' + (o.current ? ' cur' : '') + (o.me ? ' me' : '') + (o.status !== 'A terra' ? '' : o.death && o.death.st && o.death.st !== 'morto' ? ' dying' : ' down') + '"><span class="pos">' + (o.current ? '&#9654;' : (i + 1)) + '</span>' + T.avatar(o.img) + '<span class="nm">' + esc(o.name) + (o.cond ? ' <span class="cond">' + esc(o.cond) + '</span>' : '') +
         (o.me ? ' (tu)' : '') + '</span>' + (o.me && o.score !== undefined ? '<span class="dim">' + o.score + '</span>' : '') +
-        '<span class="' + T.statusClass(o.status) + '" style="font-size:14px">' + esc(o.kind === 'monster' ? o.status : '') + '</span></div>';
+        '<span class="' + T.statusClass(o.status) + '" style="font-size:14px">' + (o.kind === 'monster' ? esc(o.status) : T.deathTag(o.death)) + '</span></div>';
     });
     if (myTurn) h = '<div class="card turnflash" style="text-align:center;font-size:24px;border-color:var(--gold)"><b>&Egrave; IL TUO TURNO!</b></div>' + h;
     box.innerHTML = h;
-    if (myTurn && !S.wasMyTurn) { T.buzz([300, 120, 300]); if (!DiceSfx.play('turn', 0.8)) T.beep(620, 0.4); T.turnBanner('Tocca a te!', S.me ? S.me.name : '', null); }
+    if (myTurn && !S.wasMyTurn) { T.buzz([300, 120, 300]); if (!DiceSfx.play('turn', 0.8)) T.beep(620, 0.4); var dy = S.me && S.me.hp <= 0; T.turnBanner(dy ? 'Tira per vivere!' : 'Tocca a te!', S.me ? S.me.name : '', null); if (dy && S.tab !== 'dice') showTab('dice'); }
     S.wasMyTurn = myTurn;
   }
 
@@ -1445,26 +1447,48 @@
   // ---------- tiri salvezza contro la morte (il d20 lo tira il tavolo)
   function renderDeath() {
     var me = S.me, box = $('deathCard');
-    if (!me || me.hp > 0) { box.classList.add('hidden'); return; }
-    var ok = me.death_ok || 0, ko = Math.min(3, me.death_ko || 0);
-    var dots = function (n, cls) { var h = ''; for (var i = 0; i < 3; i++) h += '<span class="dot ' + (i < n ? cls : '') + '"></span>'; return h; };
-    // Dnd The Game: no voice at the table; in a fight the table rolls the saves
-    var ai = !!(S.view && S.view.ai), auto = ai && !!(S.view.init && S.view.init.active);
-    var title = ok >= 3 ? 'Sei stabile' : ko >= 3 ? 'Sei morto' : 'Sei a terra';
-    box.innerHTML = '<h3 style="margin:0 0 6px">' + title + '</h3>' +
-      '<div class="row"><span class="grow">Successi ' + dots(ok, 'ok') + '</span><span>Fallimenti ' + dots(ko, 'ko') + '</span></div>' +
-      (ai ? '<p class="dim" style="margin:6px 0 0">' + (ko >= 3 ? 'Gli altri non ti sentono più. Puoi scrivere al master come spirito: la risposta la leggi solo tu.'
-        : 'Non puoi parlare né agire. Puoi scrivere al master un sogno o un ricordo: lo legge solo lui.' +
-          (ok >= 3 ? ' Ti riprendi con una cura o con un riposo.' : auto ? ' I tiri contro la morte li fa il tavolo al tuo turno: 10 o più è un successo.' : '')) + '</p>' : '') +
-      (ai && ko >= 3 ? '<button id="newPcBtn" class="green" style="margin-top:10px;width:100%">Nuovo personaggio</button>' : '') +
-      (ok < 3 && ko < 3 && !auto ? '<button id="deathBtn" class="big" style="margin-top:10px;width:100%">Tiro salvezza contro la morte</button><p class="dim" style="margin:6px 0 0">10 o più: successo. 1 vale due fallimenti, 20 ti rimette in piedi con 1 PF.</p>' : '');
+    var ai = S.view && S.view.ai, fight = !!(S.view.init && S.view.init.active);
+    if (!me || me.hp > 0) {
+      S.wasDown = false;
+      // a companion between life and death: what the others can do
+      var down = me && ai && fight ? (S.view.party || []).filter(function (p) { return p.id !== me.id && p.death && p.death.st === 'svenuto'; }) : [];
+      box.classList.toggle('hidden', !down.length);
+      box.classList.remove('mine');
+      box.innerHTML = down.length ? '<h3>' + (down.length > 1 ? 'Compagni a terra' : 'Compagno a terra') + '</h3>' + down.map(function (p) {
+        return '<div class="dsally"><b>' + esc(p.name) + '</b>' + T.deathMarks(p.death) + '</div>'; }).join('') +
+        '<p class="dsnote">Con 3 croci muore. Una cura qualsiasi lo rialza subito.</p>' : '';
+      return;
+    }
+    var ok = Math.min(3, me.death_ok || 0), ko = Math.min(3, me.death_ko || 0), dead = ko >= 3, safe = !dead && ok >= 3;
+    // Dnd The Game: the save is rolled on the character's turn, when the table asks
+    var mine = ai ? !!ai.death_turn : !dead && !safe, h;
+    if (!S.wasDown) { S.wasDown = true; if (ai && fight && !dead) { T.turnBanner('Sei a terra!', me.name, null); T.buzz([200, 100, 200, 100, 400]); } }
+    if (dead) h = '<h3>Sei morto</h3>';
+    else if (safe) h = '<h3>Sei stabile</h3>';
+    else h = '<h3>' + (mine && ai ? 'Tira per restare in vita!' : 'Sei a terra, in bilico') + '</h3>';
+    if (!safe) h += '<div class="dsrow"><span>Vita</span>' + T.deathMarks({ ok: ok, ko: ko }) + '<span>Morte</span></div>';
+    if (dead) h += ai ? '<p>Gli altri non ti sentono più. Puoi scrivere al master come spirito: la risposta la leggi solo tu.</p>' : '';
+    else if (safe) h += '<p>Non rischi più di morire, ma sei privo di sensi.' + (ai ? ' Ti svegli con una cura o con un riposo.' : '') + '</p>';
+    else {
+      var a = 3 - ok, b3 = 3 - ko;
+      h += '<p class="dsneed">' + (a === 1 ? 'Ti manca <b>1 successo</b>' : 'Ti mancano <b>' + a + ' successi</b>') + ' per salvarti. ' +
+        (b3 === 1 ? '<b class="ko">Un altro fallimento e muori.</b>' : 'Altri ' + b3 + ' fallimenti e muori.') + '</p>';
+      if (mine) h += '<button id="deathBtn" class="big primary">Tira il d20</button>' + (ai ? '<p class="dsnote">Se non tiri entro 30 secondi lo fa il tavolo.</p>' : '');
+      else if (ai && fight) h += '<p class="dswait">Aspetta: tiri il d20 quando arriva il tuo turno.</p>';
+      h += '<ul class="dsrules"><li><b>10 o più</b> un successo</li><li><b>9 o meno</b> un fallimento</li><li><b>20</b> ti rialzi con 1 PF</li><li><b>1</b> due fallimenti</li></ul>' +
+        '<p class="dsnote">Se ti colpiscono è un fallimento. Se ti curano ti rialzi subito.' + (ai ? ' Intanto puoi scrivere solo al master, in privato.' : '') + '</p>';
+    }
+    if (ai && dead) h += '<button id="newPcBtn" class="green">Nuovo personaggio</button>';
+    if (S.deathHtml !== h || box.classList.contains('hidden')) { S.deathHtml = h; box.innerHTML = h; }
     box.classList.remove('hidden');
+    box.classList.toggle('mine', mine && !!ai);
     var np = $('newPcBtn'); if (np) np.onclick = function () {
       askYes('Nuovo personaggio?', 'Lasci ' + me.name + '. Scegli un eroe salvato, carica una scheda PDF o creane uno: entra nella prossima scena.', 'Continua', leaveChar);
     };
     var b = $('deathBtn'); if (b) b.onclick = function () {
       if (S.manual) { askValues([{ s: 20 }], 'none', 'Tiro salvezza contro la morte', function (v) { link.send({ t: 'death_save', v: v[0] }); }, function () {}); return; }
-      b.disabled = true; link.send({ t: 'death_save' }); setTimeout(function () { b.disabled = false; }, 1500);
+      if (!link.send({ t: 'death_save' })) { toast('Non collegato al tavolo'); return; }
+      b.disabled = true; setTimeout(function () { b.disabled = false; }, 1500);
     };
   }
 

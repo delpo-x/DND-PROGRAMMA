@@ -873,6 +873,33 @@ Altro.".repeat(300)}
 	check("no movement on the ground", st.player_move(d0.id, 1, 1) != "")
 	g._on_player_said(d1.id, "Cerco aiuto.")
 	check("the other is answered at once", g._gather.is_empty() and str(g.story.transcript.back().text) == "Cerco aiuto.", g._gather)
+	# its turn in a fight: the phone rolls the death save, the fight waits
+	d0.hp = int(d0.hp_max)
+	check("fight for the death save", g.start_combat("Goblin"))
+	g._wait_call = Callable()
+	d0.hp = 0
+	st.set_death(d0.id, 1, 1)
+	for c in st.ini().combatants:
+		if str(c.ref) == str(d0.id):
+			st.ini().current = c.id
+	g._turn_start(st.current_combatant())
+	check("table waits for the phone", st.ai_death == str(d0.id) and st.player_view(d0.id).ai.death_turn and not st.player_view(d1.id).ai.death_turn)
+	g._on_player_death_save(d1.id, 15)
+	check("nobody else can roll it", st.ai_death == str(d0.id) and int(d0.death_ok) == 1)
+	g._on_player_death_save(d0.id, 15)
+	check("save rolled from the phone", st.ai_death == "" and int(d0.death_ok) == 2 and int(d0.death_ko) == 1, [d0.death_ok, d0.death_ko])
+	var dl: Dictionary = st.public_entry(st.data.log.back())
+	check("everyone sees the die", dl.kind == "Morte" and dl.outcome == "success" and str(dl.target).contains("Successi 2 su 3"), dl)
+	g._on_player_death_save(d0.id, 15)
+	check("one save per turn", int(d0.death_ok) == 2)
+	check("companions see the marks", st.player_view(d1.id).party.any(func(p): return p.id == d0.id and int(p.death.ok) == 2 and int(p.death.ko) == 1))
+	g._turn_start(st.current_combatant())
+	g._end_pc_turn(d0.id)
+	check("ending the turn rolls the save", st.ai_death == "" and int(d0.death_ok) + int(d0.death_ko) != 3 or int(d0.hp) == 1)
+	st.combat_end()
+	d0.hp = 0
+	st.set_death(d0.id, 0, 0)
+	g._wait_call = Callable()
 	# won fight: stable, then awake after a rest
 	check("fight for the stable test", g.start_combat("Goblin"))
 	g._wait_call = Callable()

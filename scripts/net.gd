@@ -17,6 +17,7 @@ signal player_action(char_id: String, title: String, lines: Array)
 signal player_said(char_id: String, text: String)
 signal player_secret(char_id: String, text: String)  # Dnd The Game: only the master hears it
 signal player_end_turn(char_id: String)
+signal player_death_save(char_id: String, v: int)  # Dnd The Game: v = real d20, 0 = the app rolls
 signal player_joined(char_id: String)  # a character made or imported from a phone
 signal player_pass(char_id: String)  # Dnd The Game: a phone has nothing to add to the group turn
 signal player_read(char_id: String, on: bool)  # Dnd The Game: Pausa / Riprendi lettura
@@ -641,8 +642,9 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 					player_message.emit(res)
 		"death_save":
 			if c.role == "player" and c.char_id != "":
-				if state.ai_master and bool(state.ini().active):
-					return false  # in a fight the table rolls it on the character's turn
+				if state.ai_master:  # the game rolls it, on the character's turn
+					player_death_save.emit(c.char_id, int(msg.get("v", 0)))
+					return false
 				# "v" = value of a real d20 typed in on the phone; otherwise the app rolls
 				var typed := int(msg.get("v", 0))
 				var real := typed >= 1 and typed <= 20

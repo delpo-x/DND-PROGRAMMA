@@ -112,6 +112,7 @@ var _wait_max := 0.0
 var _init_wait := 0.0
 var _offline_wait := 0.0  # seconds the current character has had no phone
 const OFFLINE_SECONDS := 20.0
+const DEATH_SECONDS := 30.0  # then the table rolls the death save by itself
 const INIT_SECONDS := 40.0
 var checks: Dictionary = {}  # request id -> {label, dc, chars, results: {cid: [total, outcome]}}
 var _closing := false
@@ -182,6 +183,7 @@ func _ready() -> void:
 	net.player_read.connect(_on_player_read)
 	net.player_pass.connect(_on_player_pass)
 	net.player_joined.connect(_on_player_joined)
+	net.player_death_save.connect(_on_player_death_save)
 	net.player_action.connect(_on_player_action)
 	_open_story()
 	if screenshot_path != "":
@@ -1861,7 +1863,7 @@ func _on_roll(entry: Dictionary) -> void:
 		add_feed("Tavolo", "20 naturale! %s guadagna ispirazione: potrà usarla per avere vantaggio su un tiro." % entry.who, "info")
 	for rid in checks:
 		var ck: Dictionary = checks[rid]
-		if ck.chars.has(cid) and not ck.results.has(cid) and int(entry.get("dc", -1)) == int(ck.dc) and str(entry.get("kind", "")) != "Iniziativa":
+		if str(entry.get("kind", "")) != "Morte" and ck.chars.has(cid) and not ck.results.has(cid) and int(entry.get("dc", -1)) == int(ck.dc) and str(entry.get("kind", "")) != "Iniziativa":
 			ck.results[cid] = [int(entry.total), str(entry.get("outcome", ""))]
 			break
 	_check_done.call_deferred()
@@ -2044,6 +2046,8 @@ func spawn(arg: String) -> Array:
 
 
 func _combat_tick(delta: float) -> void:
+	if state.ai_death != "" and not state.ini().active:
+		state.ai_death = ""
 	if _wait_call.is_valid():
 		_wait -= delta
 		_wait_max -= delta
@@ -2099,12 +2103,15 @@ func _turn_start(cur: Dictionary) -> void:
 		if state.is_dead(e) or int(e.get("death_ok", 0)) >= 3:
 			state.next_turn()
 			return
-		var d := rng.randi_range(1, 20)
-		var res := state.death_save(ref, d)
-		var txt := "%s è a terra: tiro salvezza contro la morte %d. %s" % [e.name, d, res]
-		add_feed("Tavolo", txt, "combat")
-		voice.say(txt)
-		_after(0.4 if test_mode else 2.5, func(): state.next_turn())
+		if not state.online_chars.has(ref):
+			_death_roll(ref)
+			return
+		state.ai_death = ref
+		var ask := "%s è a terra. Tira per restare in vita!" % e.name
+		add_feed("Tavolo", "%s Premi il pulsante sul telefono: con 10 o più è un successo. Finora successi %d su 3, fallimenti %d su 3." % [ask, int(e.get("death_ok", 0)), int(e.get("death_ko", 0))], "combat")
+		voice.say(ask)
+		_after(DEATH_SECONDS, func(): _death_roll(ref))
+		state.changed.emit()
 		return
 	var t2 := "Tocca a %s." % e.name
 	var how := " Scegli l'azione sul telefono, poi Fine turno."
@@ -2114,6 +2121,50 @@ func _turn_start(cur: Dictionary) -> void:
 		how = " Nessun giocatore lo guida: se nessuno lo riprende dal telefono, salta il turno fra %d secondi." % int(OFFLINE_SECONDS)
 	add_feed("Tavolo", t2 + how, "info")
 	voice.say(t2)
+
+
+func _on_player_death_save(cid: String, v: int) -> void:
+	if state.ai_death == cid:
+		_death_roll(cid, v)
+
+
+## The death save of the character whose turn it is: everyone sees the die.
+## v = value of a real d20, 0 = the app rolls.
+func _death_roll(ref: String, v := 0) -> void:
+	state.ai_death = ""
+	_wait_call = Callable()
+	var e: Dictionary = state.find_entity(ref)
+	var cur: Dictionary = state.current_combatant()
+	if cur.is_empty() or str(cur.ref) != ref or state.fallen(e) != "svenuto":
+		return
+	var real := v >= 1 and v <= 20
+	var d := v if real else rng.randi_range(1, 20)
+	state.death_save(ref, d)
+	var what := "successo" if d >= 10 else ("due fallimenti" if d == 1 else "fallimento")
+	var now := ""
+	match state.fallen(e):
+		"":
+			what = "20 naturale"
+			now = "%s si rialza con 1 PF!" % e.name
+		"stabile":
+			now = "Terzo successo: %s è stabile e non rischia più di morire." % e.name
+		"morto":
+			now = "Terzo fallimento: %s muore." % e.name
+		_:
+			now = "Successi %d su 3, fallimenti %d su 3." % [int(e.get("death_ok", 0)), int(e.get("death_ko", 0))]
+	# kind "Morte": the phones show the outcome in words, no inspiration twice
+	state.add_roll({"who": e.name, "who_id": ref, "who_type": "pc", "kind": "Morte", "dice": [{"s": 20, "v": d, "drop": false}],
+		"mod": 0, "reason": "Tiro salvezza contro la morte", "formula": "1d20", "dc": 10, "manual": real, "target": now})
+	add_feed("Tavolo", "%s tira contro la morte: %d, %s. %s" % [e.name, d, what, now], "combat")
+	voice.say("%s: %d, %s. %s" % [e.name, d, what, now])
+	_ui_dirty = true
+	_after(0.4 if test_mode else 5.0, func(): _next_if(ref))
+
+
+## Ends the turn of this character, unless it has already ended.
+func _next_if(ref: String) -> void:
+	if state.ini().active and str(state.current_combatant().get("ref", "")) == ref:
+		state.next_turn()
 
 
 ## The monster acts once the narrator has finished speaking (or after 25 s).
@@ -2272,6 +2323,9 @@ func _end_pc_turn(cid: String) -> void:
 	var cur: Dictionary = state.current_combatant()
 	if not state.ini().active or cur.is_empty() or str(cur.ref) != cid:
 		return
+	if state.ai_death == cid:  # the save cannot be skipped
+		_death_roll(cid)
+		return
 	state.next_turn()
 
 
@@ -2335,7 +2389,7 @@ func _refresh_side() -> void:
 	lbl_clients.text = "%d telefoni" % n
 	UI.clear(party_box)
 	for e in state.characters():
-		var st_txt := "%s  ·  PF %d/%d  ·  CA %d" % [state.status_of(e), int(e.hp), int(e.hp_max), int(e.ac)]
+		var st_txt := "%s  ·  PF %d/%d  ·  CA %d" % [state.status_of(e) if state.fallen(e) == "" else state.death_text(e).left(1).to_upper() + state.death_text(e).substr(1), int(e.hp), int(e.hp_max), int(e.ac)]
 		var row := UI.vbox([UI.lbl(str(e.name) + ("  (telefono)" if state.online_chars.has(str(e.id)) else ""), 21, UI.TEXT),
 			UI.lbl(st_txt, 16, UI.RED if int(e.hp) <= 0 else UI.DIM)], 0)
 		var fl := state.fallen(e)
@@ -2364,11 +2418,11 @@ func _refresh_side() -> void:
 			continue
 		var is_cur: bool = not cur.is_empty() and c.id == cur.id
 		var down := int(e.hp) <= 0
-		var txt := "%s %s  %s" % ["▶" if is_cur else "  ", c.name, ("a terra" if down else state.status_of(e))]
+		var txt := "%s %s  %s" % ["▶" if is_cur else "  ", c.name, (state.status_of(e) if not down else (state.death_text(e) if c.type == "pc" else "a terra"))]
 		combat_box.add_child(UI.lbl(txt, 19, UI.GOLD if is_cur else (UI.DIM if down else UI.TEXT)))
 	if not cur.is_empty() and cur.type == "pc":
 		var cid := str(cur.ref)
-		combat_box.add_child(UI.color_btn("Fine turno di %s" % cur.name, Color(0.18, 0.42, 0.25), func(): _end_pc_turn(cid), 48))
+		combat_box.add_child(UI.color_btn(("Tira contro la morte per %s" if state.ai_death == cid else "Fine turno di %s") % cur.name, Color(0.18, 0.42, 0.25), func(): _end_pc_turn(cid), 48))
 	combat_box.add_child(UI.btn("Ferma il combattimento", _stop_combat, 40))
 
 
@@ -2379,6 +2433,10 @@ func _revive(cid: String) -> void:
 	if was == "":
 		return
 	state.revive(cid)
+	if state.ai_death == cid:  # healed while the table waited for its save: a normal turn
+		state.ai_death = ""
+		_wait_call = Callable()
+		_turn_start.call_deferred(state.current_combatant())
 	var txt := "%s %s con 1 PF." % [e.name, "torna in vita" if was == "morto" else "riprende i sensi"]
 	add_feed("Tavolo", txt, "info")
 	story.add("user", "Tavolo", txt)

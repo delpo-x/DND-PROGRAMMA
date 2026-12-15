@@ -774,6 +774,9 @@ static func _apply_damage(st, tid: String, amount: int, dtype: String, lines: Ar
 	if int(t.hp) <= 0 and before > 0:
 		txt += "  A TERRA!" if st.is_pc(tid) else "  SCONFITTO!"
 	lines.append(txt)
+	if st.is_pc(tid) and before <= 0 and dealt > 0:
+		lines.append("   %s era già a terra: %s" % [t.name, "muore" if st.is_dead(t)
+			else "%s al tiro contro la morte, ora %d su 3" % ["due fallimenti" if crit else "un fallimento", int(t.death_ko)]])
 	if dealt > 0:
 		_concentration_check(st, tid, dealt, lines)
 	return dealt
