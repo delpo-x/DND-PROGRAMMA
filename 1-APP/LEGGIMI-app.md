@@ -377,6 +377,16 @@ prepari con il master (personaggi, mostri, storia) lo ritrovi qui, e viceversa.
   turno) e a volte scappano quando sono quasi morti. Non morti, costrutti, draghi e capi non
   scappano mai.
 - Iniziativa, tiri salvezza contro morte e fine del combattimento sono automatici.
+- **Personaggi a terra o morti.** Chi è a 0 PF non parla e non agisce, e il gruppo non aspetta
+  la sua risposta. Dal telefono può scrivere solo al master, in privato: un sogno o un ricordo se
+  è privo di sensi, quello che vede da spirito se è morto. Gli altri non leggono nulla. A fine
+  scontro vinto chi è a terra diventa stabile e si riprende con 1 PF al primo riposo. Sul PC,
+  accanto al nome, **Rianima** (o **Riporta in vita**) lo rimette in piedi con 1 PF, per esempio
+  dopo una cura o un incantesimo.
+- **Nuovo personaggio.** Chi è morto tocca **Nuovo personaggio** sul telefono e sceglie un eroe
+  salvato, carica una scheda PDF o ne crea uno, che parte dal livello del gruppo. La scheda di un
+  personaggio nuovo o da PDF resta modificabile finché non agisce o comincia uno scontro. Il
+  master lo fa entrare nella risposta successiva.
 - La voce legge il racconto con la sintesi vocale di Windows (casella "Voce" in alto, voce
   scelta in "Impostazioni"). Voce e sottofondo escono dalle casse del PC, per tutto il tavolo.
   Chi vuole sentire il master anche nel proprio telefono (per esempio con le cuffie) tocca
