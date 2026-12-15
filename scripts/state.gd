@@ -2396,9 +2396,76 @@ func maneuver(ref: String, kind: String) -> Dictionary:
 	return {"ok": false, "error": "Azione sconosciuta"}
 
 
-## Moves a monster toward a target, one square at a time, until it is within
-## `want` squares or its movement runs out. Difficult squares cost double;
-## other pieces are walked around when a free square still gets it closer.
+## Cheapest walk from a creature to every square of the map in play:
+## Vector2i -> [cost, previous square]. Walls and enemies stop it; it may
+## squeeze past its own side (one extra square) but not stop there.
+func walk_map(ref: String) -> Dictionary:
+	var mp := find_map(str(data.get("map_active", "")))
+	var from := map_pos(ref)
+	if mp.is_empty() or from.x < 0:
+		return {}
+	var n := map_size(mp)
+	var pc := is_pc(ref)
+	var friends := {}
+	var walls := {}
+	for t in mp.tokens:
+		if t.ref != ref:
+			(friends if is_pc(str(t.ref)) == pc else walls)[Vector2i(int(t.x), int(t.y))] = true
+	var best := {from: [0, from]}
+	var rings := {0: [from]}  # squares waiting, by cost
+	var cost := 0
+	var last := 0
+	while cost <= last:
+		for p in rings.get(cost, []):
+			if int(best[p][0]) != cost:
+				continue
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					var q: Vector2i = p + Vector2i(dx, dy)
+					if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or walls.has(q) or is_blocked(mp, q.x, q.y):
+						continue
+					var c := cost + (2 if is_difficult(mp, q.x, q.y) or friends.has(q) else 1)
+					if not best.has(q) or c < int(best[q][0]):
+						best[q] = [c, p]
+						if not rings.has(c):
+							rings[c] = []
+						rings[c].append(q)
+						last = maxi(last, c)
+		cost += 1
+	for f in friends:
+		if best.has(f):
+			best[f].append(true)  # can be crossed, not a place to stop
+	return best
+
+
+## The free square within `want` squares of the target that costs least to
+## walk to; (-1, -1) when there is none.
+func _walk_goal(tid: String, want: int, walk: Dictionary) -> Vector2i:
+	var t := map_pos(tid)
+	var goal := Vector2i(-1, -1)
+	var goal_s := INF
+	for q in walk:
+		if walk[q].size() > 2 or maxi(absi(q.x - t.x), absi(q.y - t.y)) > want:
+			continue
+		var s := int(walk[q][0]) * 10.0 + Vector2(q - t).length()
+		if s < goal_s:
+			goal_s = s
+			goal = q
+	return goal
+
+
+## Squares of movement a creature needs to get within `want` of a target, or
+## -1 when every way or every place around it is taken.
+func walk_cost(ref: String, tid: String, want: int, walk := {}) -> int:
+	if walk.is_empty():
+		walk = walk_map(ref)
+	var goal := _walk_goal(tid, want, walk)
+	return -1 if goal.x < 0 else int(walk[goal][0])
+
+
+## Moves a monster toward a target by the cheapest way until it is within
+## `want` squares or its movement runs out. When every place around the
+## target is taken it gets as close as it can.
 ## Returns the squares of movement spent.
 func monster_approach(ref: String, tid: String, want: int) -> int:
 	var mp := find_map(str(data.get("map_active", "")))
@@ -2406,35 +2473,27 @@ func monster_approach(ref: String, tid: String, want: int) -> int:
 	var t := map_pos(tid)
 	if mp.is_empty() or p.x < 0 or t.x < 0:
 		return 0
+	if maxi(absi(p.x - t.x), absi(p.y - t.y)) <= want:
+		return 0
 	var left := move_left(ref) if _fighting(ref) else speed_squares(find_entity(ref))
-	var n := map_size(mp)
-	var spent := 0
-	while maxi(absi(p.x - t.x), absi(p.y - t.y)) > want:
-		var cur_d := maxi(absi(p.x - t.x), absi(p.y - t.y))
-		var best := Vector2i(-1, -1)
-		var best_s := INF
-		for dy in [-1, 0, 1]:
-			for dx in [-1, 0, 1]:
-				var q := p + Vector2i(dx, dy)
-				if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or not token_at(mp, q.x, q.y).is_empty() or is_blocked(mp, q.x, q.y):
-					continue
-				var d := maxi(absi(q.x - t.x), absi(q.y - t.y))
-				var c := 2 if is_difficult(mp, q.x, q.y) else 1
-				if d >= cur_d or c > left - spent:
-					continue
-				var score := d * 10.0 + Vector2(q - t).length() + (3.0 if c == 2 else 0.0)
-				if score < best_s:
-					best_s = score
-					best = q
-		if best.x < 0:
+	var walk := walk_map(ref)
+	var goal := p
+	var now_d := maxi(absi(p.x - t.x), absi(p.y - t.y))
+	for w in range(want, now_d):
+		var g := _walk_goal(tid, w, walk)
+		if g.x >= 0:
+			goal = g
 			break
-		spent += 2 if is_difficult(mp, best.x, best.y) else 1
-		p = best
-	if spent > 0:
-		place_token(mp.id, ref, p.x, p.y)
-		if _fighting(ref):
-			_spend_move(ref, spent)
-		touch()
+	# back along the way to the farthest square it can pay for and stand on
+	while goal != p and (int(walk[goal][0]) > left or walk[goal].size() > 2):
+		goal = walk[goal][1]
+	if goal == p:
+		return 0
+	var spent := int(walk[goal][0])
+	place_token(mp.id, ref, goal.x, goal.y)
+	if _fighting(ref):
+		_spend_move(ref, spent)
+	touch()
 	return spent
 
 

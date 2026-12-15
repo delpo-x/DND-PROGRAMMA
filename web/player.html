@@ -200,6 +200,8 @@
     } else if (m.t === 'error') {
       toast(m.text);
     } else if (m.t === 'voice') {
+      // the narrator's own voice is here: the browser's must not talk over it
+      if (voice.on && voice.unlocked && !Say.piper) { Say.piper = true; Say.stop(); }
       voice.add(m.f);
     }
   }
@@ -1118,7 +1120,7 @@
   // The master's voice on this phone (off by default: at the table the PC
   // speaks for everyone). Browser speech synthesis, Italian voice if any.
   var Say = {
-    on: T.store('dnd_tavolo_voice') === '1', seen: null,
+    on: T.store('dnd_tavolo_voice') === '1', seen: null, piper: false,
     ok: function () { return 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'; },
     speak: function (text) {
       if (!this.ok()) { toast('Questo browser non sa leggere ad alta voce'); return; }
@@ -1135,7 +1137,7 @@
       if (this.seen === null) { this.seen = done; return; }
       var self = this, fresh = done.filter(function (t) { return self.seen.indexOf(t) < 0; });
       this.seen = done;
-      if (this.on) fresh.forEach(function (t) { self.speak(t.replace(/\[\[[^\]]*\]\]/g, '').replace(/\([^)]*\d[^)]*\)/g, '')); });
+      if (this.on && !(this.piper && voice.on && voice.unlocked)) fresh.forEach(function (t) { self.speak(t.replace(/\[\[[^\]]*\]\]/g, '').replace(/\([^)]*\d[^)]*\)/g, '')); });
     }
   };
 

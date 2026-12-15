@@ -1,8 +1,9 @@
 class_name MonsterAI
 ## Rule-based monster turns for Dnd The Game: no AI model, works offline.
-## Picks the action with the best expected damage, the target (wounded
-## characters first, concentrating casters next), recharge abilities such as
-## a dragon's breath, and when to run away.
+## Picks the action with the best expected damage, the target, recharge
+## abilities such as a dragon's breath, and when to run away.
+## Monsters share out the characters: each one already facing other monsters
+## is less attractive, and a monster in melee stays on whoever is next to it.
 
 const SKIP_CONDS := ["Paralizzato", "Pietrificato", "Privo di sensi", "Stordito", "Incapacitato"]
 ## Creatures that never flee: no mind, or no fear.
@@ -13,8 +14,17 @@ const FEARLESS := ["non morto", "zombi", "scheletr", "costrutto", "golem", "melm
 static var spent: Dictionary = {}
 
 
+## Who each monster went for last: "m12" -> character id.
+static var focus: Dictionary = {}
+
+const CROWD := 0.9  # each other monster already on a character makes it less attractive
+const FAR := 3.0  # a character that can't be reached this turn
+const SPLIT := 0.4  # chance that a multiattack is shared between two characters
+
+
 static func reset() -> void:
 	spent.clear()
+	focus.clear()
 
 
 ## Average of a dice formula ("2d6+3" -> 10).
@@ -114,23 +124,55 @@ static func value_of(st, a: Dictionary, targets: Array) -> float:
 	return v
 
 
-## Order of preference among the characters: wounded ones first (finish them),
-## then casters holding concentration, then lower armour; a pinch of chance.
-static func rank_targets(st, rng: RandomNumberGenerator, ids: Array, mid := "") -> Array:
+## How many other standing monsters went for this character last.
+static func crowd(st, mid: String, id: String) -> int:
+	var n := 0
+	for c in st.ini().combatants:
+		var ref := str(c.ref)
+		if c.type == "monster" and ref != mid and str(focus.get(ref, "")) == id and int(st.find_entity(ref).get("hp", 0)) > 0:
+			n += 1
+	return n
+
+
+## Characters already within the monster's melee reach on the map.
+static func engaged(st, mid: String, ids: Array) -> Array:
+	var r: float = 1.5 * st.reach_squares(mid) + 0.01
+	return ids.filter(func(id):
+		var d: float = st.map_dist_m(mid, id)
+		return d >= 0 and d <= r)
+
+
+## Characters a melee attack can get to this turn (everyone without a map).
+static func reachable(st, mid: String, ids: Array) -> Array:
+	var left: int = st.speed_squares(st.find_entity(mid))
+	var want: int = st.reach_squares(mid)
+	var costs: Dictionary = st.walk_map(mid)
+	return ids.filter(func(id):
+		if st.map_dist_m(mid, id) < 0:
+			return true
+		var c: int = st.walk_cost(mid, id, want, costs)
+		return c >= 0 and c <= left)
+
+
+## Order of preference among the characters: the ones fewer monsters are on,
+## then concentrating casters, the wounded, lower armour, the one attacked
+## before; a pinch of chance. `near` = the characters a melee attack reaches.
+static func rank_targets(st, rng: RandomNumberGenerator, ids: Array, mid := "", near: Array = []) -> Array:
 	var scored: Array = []
-	var speed: int = st.speed_squares(st.find_entity(mid)) if mid != "" else 0
 	for id in ids:
 		var e: Dictionary = st.find_entity(id)
-		var s := 2.0 * (1.0 - float(e.hp) / maxf(1.0, float(e.hp_max)))
-		# on a map: closer targets first, out of reach this turn much later
-		var dm: float = st.map_dist_m(mid, id) if mid != "" else -1.0
-		if dm >= 0:
-			var sq := dm / 1.5
-			s -= 0.12 * sq
-			if sq - 1.0 > speed:
-				s -= 1.5
+		var s := 0.6 * (1.0 - float(e.hp) / maxf(1.0, float(e.hp_max)))
+		if mid != "":
+			s -= CROWD * crowd(st, mid, id)
+			if str(focus.get(mid, "")) == id:
+				s += 0.4
+			var dm: float = st.map_dist_m(mid, id)
+			if dm >= 0:
+				s -= 0.05 * dm / 1.5
+			if not near.is_empty() and not near.has(id):
+				s -= FAR
 		if str(e.get("concentration", "")) != "":
-			s += 0.8
+			s += 0.5
 		s -= float(e.get("ac", 12)) / 25.0
 		s += rng.randf() * 0.9
 		scored.append([s, id])
@@ -166,7 +208,12 @@ static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 	var acts := usable(st, mid)
 	if acts.is_empty():
 		acts = [fallback_attack(m)]
+	# in melee the monster stays on the characters next to it: walking away
+	# would leave them free to strike its back
+	var close := engaged(st, mid, ids)
+	var near := close if not close.is_empty() else reachable(st, mid, ids)
 	var order := rank_targets(st, rng, ids, mid)
+	var melee := rank_targets(st, rng, close if not close.is_empty() else ids, mid, near)
 	var best: Dictionary = {}
 	var best_t: Array = []
 	var best_v := -1.0
@@ -177,13 +224,28 @@ static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 			t = order.slice(0, mini(3, order.size()))
 		else:
 			var n := maxi(1, int(a.targets)) if str(a.mode) == "save" else 1
-			t = order.slice(0, mini(n, order.size()))
+			var pick := melee if _is_melee(a) else order
+			t = pick.slice(0, mini(n, pick.size()))
 		var v := value_of(st, a, t) * (0.9 + rng.randf() * 0.2)
+		if _is_melee(a) and not near.has(t[0]):
+			v *= 0.15  # nobody in reach this turn: it would only run
+		elif bool(a.get("ranged", false)) and str(a.mode) == "attack" and not close.is_empty():
+			v *= 0.6  # shooting with an enemy adjacent has disadvantage
 		if v > best_v:
 			best_v = v
 			best = a
 			best_t = t
 	if recharge_min(best) > 0:
 		spent[mid + "|" + str(best.name)] = true
-	var why := "colpisce chi è più ferito" if best_t.size() == 1 else "prende più bersagli possibile"
+	focus[mid] = str(best_t[0])
+	# several attacks and two characters in reach: sometimes one each
+	if str(best.mode) == "attack" and int(best.times) > 1:
+		var others := (close if _is_melee(best) and st.map_dist_m(mid, best_t[0]) >= 0 else ids).filter(func(x): return x != best_t[0])
+		if not others.is_empty() and (close.has(best_t[0]) or not _is_melee(best) or st.map_dist_m(mid, best_t[0]) < 0) and rng.randf() < SPLIT:
+			best_t = [best_t[0], rank_targets(st, rng, others, mid)[0]]
+	var why := "sceglie un avversario" if best_t.size() == 1 else "prende più bersagli possibile"
 	return {"kind": "act", "action": best, "targets": best_t, "why": why}
+
+
+static func _is_melee(a: Dictionary) -> bool:
+	return str(a.get("mode", "")) == "attack" and not bool(a.get("ranged", false))

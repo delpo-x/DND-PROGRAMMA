@@ -117,6 +117,56 @@ func _init() -> void:
 	check("paralysed monster skips", MonsterAI.choose(st, str(orc.id), g.rng).kind == "skip")
 	st.combat_end()
 
+	# monsters share out the characters, even when one is badly wounded
+	var pa: String = str(st.characters()[0].id)
+	var pb: String = str(st.characters()[1].id)
+	for e in st.characters():
+		e.hp = e.hp_max
+	st.find_entity(pa).hp = 2
+	check("pack fight starts", g.start_combat("Goblin x4"))
+	g._wait_call = Callable()
+	var pack: Array = st.ini().combatants.filter(func(c): return c.type == "monster").map(func(c): return str(c.ref))
+	var bmap := str(st.data.map_active)
+	for i in pack.size():
+		st.find_entity(pack[i]).notes = "Scimitarra +4, 1d6+2"
+		st.place_token(bmap, pack[i], 12, 5 + i)
+	st.place_token(bmap, pa, 9, 5)
+	st.place_token(bmap, pb, 9, 8)
+	var uneven := 0
+	for i in 30:
+		MonsterAI.reset()
+		var on_a := 0
+		for mid in pack:
+			if str(MonsterAI.choose(st, mid, g.rng).targets[0]) == pa:
+				on_a += 1
+		if on_a == 0 or on_a == 4:
+			uneven += 1
+	check("four goblins rarely gang up on the wounded one", uneven <= 3, uneven)
+	# a monster in melee does not leave for a weaker character
+	var mp2: Dictionary = st.find_map(bmap)
+	mp2["blocked"] = []
+	mp2["difficult"] = []
+	for i in pack.size():
+		st.place_token(bmap, pack[i], 20, 1 + i)
+	st.place_token(bmap, pack[0], 10, 8)
+	var left_melee := 0
+	for i in 40:
+		if str(MonsterAI.choose(st, pack[0], g.rng).targets[0]) != pb:
+			left_melee += 1
+	check("engaged monster stays on its opponent", left_melee == 0, left_melee)
+	# a wall with one gap: the monster finds the way round
+	for y in GameState.map_size(mp2).y:
+		if y != 2:
+			mp2.blocked.append("11,%d" % y)
+	st.place_token(bmap, pack[1], 12, 5)
+	check("way round a wall is counted", st.walk_cost(pack[1], pa, 1) == 5, st.walk_cost(pack[1], pa, 1))
+	mp2.blocked.append("11,2")
+	check("no way through a closed wall", st.walk_cost(pack[1], pa, 1) == -1)
+	st.combat_end()
+	st.data.maps.erase(mp2)
+	for e in st.characters():
+		e.hp = e.hp_max
+
 	# a check asked by the narrator: nobody has a phone, so the app rolls
 	var before: int = g.story.transcript.size()
 	var r = g.ask_check("Percezione CD 12: tutti")
