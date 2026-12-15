@@ -370,8 +370,10 @@ prepari con il master (personaggi, mostri, storia) lo ritrovi qui, e viceversa.
   (si vede chi è pronto e chi no; ritoccandolo si annulla): quando tutti sono pronti parte da
   sola. Sul PC **Inizia l'avventura** fa partire subito, per chi gioca senza telefono. Se un
   giocatore scrive prima, parte con la sua azione.
-- I mostri giocano il loro turno con regole fisse: scelgono l'attacco migliore, colpiscono
-  chi è più ferito o chi mantiene la concentrazione, usano i soffi a ricarica (d6 a inizio
+- I mostri giocano il loro turno con regole fisse: scelgono l'attacco migliore e si dividono
+  i personaggi (chi ha già altri mostri addosso attira meno). Un mostro in mischia resta su
+  chi ha accanto e non lo lascia per inseguire un altro; con più attacchi a volte ne dà uno
+  a testa. Chi non arriva in mischia usa l'arco, se ce l'ha. Usano i soffi a ricarica (d6 a inizio
   turno) e a volte scappano quando sono quasi morti. Non morti, costrutti, draghi e capi non
   scappano mai.
 - Iniziativa, tiri salvezza contro morte e fine del combattimento sono automatici.
