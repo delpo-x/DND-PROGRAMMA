@@ -181,6 +181,7 @@ func _ready() -> void:
 	net.player_end_turn.connect(func(cid): _end_pc_turn(cid))
 	net.player_read.connect(_on_player_read)
 	net.player_pass.connect(_on_player_pass)
+	net.player_joined.connect(_on_player_joined)
 	net.player_action.connect(_on_player_action)
 	_open_story()
 	if screenshot_path != "":
@@ -763,11 +764,13 @@ func _send_input() -> void:
 	_player_says("Il gruppo", t)
 
 
-## Characters played on a phone right now.
+## Characters played on a phone right now that can act: nobody waits for an
+## unconscious or dead one.
 func _phone_pcs() -> Array:
 	var out: Array = []
 	for cid in state.online_chars:
-		if state.is_pc(str(cid)) and not state.find_entity(str(cid)).is_empty():
+		var e := state.find_entity(str(cid))
+		if state.is_pc(str(cid)) and not e.is_empty() and state.fallen(e) == "":
 			out.append(str(cid))
 	return out
 
@@ -857,7 +860,21 @@ func _on_player_said(cid: String, text: String) -> void:
 	if _start_event != "":  # a phone cannot start the game by writing
 		add_feed("Tavolo", "La partita non è ancora iniziata: premete Sono pronto.", "info")
 		return
+	if state.fallen(state.find_entity(cid)) != "":
+		_on_player_secret(cid, text)  # nobody at the table hears it
+		return
+	state.fresh_pcs.erase(cid)  # in play: the sheet is closed like the others
 	_gather_add(cid, text)
+
+
+## A character made during the game (a new one, a saved hero or a PDF): the
+## narrator brings it in with its next reply.
+func _on_player_joined(cid: String) -> void:
+	if not state.sheet_locked:
+		return
+	var n := str(state.find_entity(cid).get("name", ""))
+	add_feed("Tavolo", "%s si unisce al gruppo: entra nella prossima scena." % n, "info")
+	story.add("user", "Tavolo", "Un nuovo personaggio di un giocatore si unisce al gruppo: %s. Nella prossima risposta fallo arrivare con un motivo semplice, senza farlo parlare né decidere per lui." % n)
 
 
 ## A player plots in secret: the table shows nothing, the narrator answers on
@@ -1336,6 +1353,9 @@ func rest_tag(arg: String) -> bool:
 	for c in state.characters():
 		before[str(c.id)] = int(c.hp)
 	state.rest(long)
+	for c in state.characters():  # PHB: who is stable wakes up with 1 PF
+		if state.fallen(c) in ["svenuto", "stabile"]:
+			state.revive(str(c.id))
 	var lines: Array = []
 	for c in state.characters():
 		var id := str(c.id)
@@ -1887,6 +1907,8 @@ func start_combat(arg: String) -> bool:
 	for e in state.characters():
 		if int(e.hp) > 0 and (not guided or state.online_chars.has(str(e.id))):
 			refs.append(str(e.id))
+	for r in refs:
+		state.fresh_pcs.erase(r)
 	state.combat_start(refs + mons)
 	_battle_map()
 	MonsterAI.reset()
@@ -2278,6 +2300,15 @@ func _check_end() -> bool:
 	_wait_call = Callable()
 	if pcs_up > 0:
 		var txt := "Vittoria dopo %d round.%s" % [rounds, (" Sconfitti: " + ", ".join(defeated) + ".") if not defeated.is_empty() else " I nemici sono fuggiti."]
+		# the companions have time to help: no more death saves
+		var out: Array = []
+		for e in state.characters():
+			if state.fallen(e) == "svenuto":
+				state.set_death(str(e.id), 3, 0)
+			if state.fallen(e) == "stabile":
+				out.append(str(e.name))
+		if not out.is_empty():
+			txt += " A terra ma stabili: %s. Si riprendono con un riposo." % ", ".join(out)
 		add_feed("Tavolo", txt, "combat")
 		_event("Il combattimento è finito. " + txt + " Descrivi la scena dopo la battaglia.")
 	else:
@@ -2307,6 +2338,10 @@ func _refresh_side() -> void:
 		var st_txt := "%s  ·  PF %d/%d  ·  CA %d" % [state.status_of(e), int(e.hp), int(e.hp_max), int(e.ac)]
 		var row := UI.vbox([UI.lbl(str(e.name) + ("  (telefono)" if state.online_chars.has(str(e.id)) else ""), 21, UI.TEXT),
 			UI.lbl(st_txt, 16, UI.RED if int(e.hp) <= 0 else UI.DIM)], 0)
+		var fl := state.fallen(e)
+		if fl != "":
+			var cid := str(e.id)
+			row.add_child(UI.btn("Riporta in vita (1 PF)" if fl == "morto" else "Rianima (1 PF)", func(): _revive(cid), 40))
 		party_box.add_child(row)
 	UI.clear(combat_box)
 	if not checks.is_empty():
@@ -2335,6 +2370,19 @@ func _refresh_side() -> void:
 		var cid := str(cur.ref)
 		combat_box.add_child(UI.color_btn("Fine turno di %s" % cur.name, Color(0.18, 0.42, 0.25), func(): _end_pc_turn(cid), 48))
 	combat_box.add_child(UI.btn("Ferma il combattimento", _stop_combat, 40))
+
+
+## Healing or a spell used outside the app's own actions: the table decides.
+func _revive(cid: String) -> void:
+	var e := state.find_entity(cid)
+	var was := state.fallen(e)
+	if was == "":
+		return
+	state.revive(cid)
+	var txt := "%s %s con 1 PF." % [e.name, "torna in vita" if was == "morto" else "riprende i sensi"]
+	add_feed("Tavolo", txt, "info")
+	story.add("user", "Tavolo", txt)
+	_ui_dirty = true
 
 
 func _stop_combat() -> void:

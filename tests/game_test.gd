@@ -848,6 +848,72 @@ Altro.".repeat(300)}
 	g._want_fight = "Goblin"
 	g._ensure_fight([["combattimento", "Goblin"]])
 	check("narrator's own fight tag wins", not st.ini().active and g._want_fight == "")
+	# a downed or dead character has no voice at the table
+	var d0: Dictionary = st.characters()[0]
+	var d1: Dictionary = st.characters()[1]
+	var lock0: bool = st.sheet_locked
+	var online0: Dictionary = st.online_chars.duplicate()
+	st.online_chars = {d0.id: true, d1.id: true}
+	g._start_event = ""
+	g._gather = {}
+	d1.hp = int(d1.hp_max)
+	d0.hp = 0
+	d0.death_ok = 0
+	d0.death_ko = 0
+	check("fallen states", st.fallen(d0) == "svenuto" and st.fallen(d1) == "")
+	check("phone told it is down", st.player_view(d0.id).ai.fallen == "svenuto" and st.player_view(d1.id).ai.fallen == "")
+	check("group does not wait for it", g._phone_pcs() == [str(d1.id)], g._phone_pcs())
+	var fn: int = g.feed.size()
+	var told: int = g.story.transcript.size()
+	g._on_player_said(d0.id, "Apro la porta di nascosto.")
+	check("its words stay private", g.feed.size() == fn and g.story.transcript.size() == told and str(g.story.secrets.back().text).contains("Apro la porta"))
+	g._secret_queue.clear()
+	check("narrator knows who is out", str(g.story.messages().back().content).contains("Privi di sensi: " + str(d0.name)))
+	check("private answer is a dream", str(g.story.secret_messages(str(d0.name), "Dove sono?").back().content).contains("un sogno"))
+	check("no movement on the ground", st.player_move(d0.id, 1, 1) != "")
+	g._on_player_said(d1.id, "Cerco aiuto.")
+	check("the other is answered at once", g._gather.is_empty() and str(g.story.transcript.back().text) == "Cerco aiuto.", g._gather)
+	# won fight: stable, then awake after a rest
+	check("fight for the stable test", g.start_combat("Goblin"))
+	g._wait_call = Callable()
+	for c in st.ini().combatants:
+		if c.type == "monster":
+			st.find_entity(str(c.ref)).hp = 0
+	g._check_end()
+	check("stable after a won fight", st.fallen(d0) == "stabile" and str(g.feed.back().text).contains("stabili"), g.feed.back().text)
+	g.rest_tag("lungo")
+	check("awake after a rest", st.fallen(d0) == "" and int(d0.hp) == 1, d0.hp)
+	# dead: a spirit for the master only; a rest does not bring it back
+	d0.hp = 0
+	st.set_death(d0.id, 0, 3)
+	g.rest_tag("lungo")
+	check("rest does not raise the dead", st.fallen(d0) == "morto")
+	check("narrator told of the dead", str(g.story.messages().back().content).contains("Morti: " + str(d0.name)))
+	check("private answer to a spirit", str(g.story.secret_messages(str(d0.name), "Cosa vedo?").back().content).contains("spirito"))
+	check("dead marked on the join page", st.char_choices("x").any(func(c): return c.id == d0.id and c.dead))
+	g._revive(d0.id)
+	check("raised from the PC", st.fallen(d0) == "" and int(d0.hp) == 1)
+	# a new character during the game: level of the group, sheet open until it acts
+	st.sheet_locked = true
+	d1.level = 7
+	var pcs_n: int = st.characters().size()
+	g.net.clients[9901] = {"ws": WebSocketPeer.new(), "role": "player", "char_id": "", "token": "testtoken9901", "open": false}
+	g.net._on_message(9901, {"t": "create_char", "name": "Zzprova", "player": "Test"})
+	var nc: Dictionary = st.characters().back()
+	check("new character at the group's level", st.characters().size() == pcs_n + 1 and int(nc.level) == 7 and int(nc.prof) == 3, nc.level)
+	check("its sheet is open", not st.player_view(nc.id).sheet_locked and st.player_view(d1.id).sheet_locked)
+	g.net._on_message(9901, {"t": "update_char", "char": {"cls": "Mago"}})
+	check("its sheet can be filled in", str(nc.cls) == "Mago", nc.cls)
+	check("narrator told to bring it in", str(g.story.transcript.back().text).contains("Zzprova"))
+	g._on_player_said(nc.id, "Eccomi.")
+	check("sheet closed once in play", st.player_view(nc.id).sheet_locked)
+	g._gather = {}
+	st.ai_gather = {}
+	g.net.clients.erase(9901)
+	st.data.claims.erase("testtoken9901")
+	st.delete_character(nc.id)
+	st.sheet_locked = lock0
+	st.online_chars = online0
 	st.set_story({})
 	print("game test: " + ("OK" if fails == 0 else "%d FAIL" % fails))
 	quit()

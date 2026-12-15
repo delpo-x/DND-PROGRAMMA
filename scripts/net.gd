@@ -17,6 +17,7 @@ signal player_action(char_id: String, title: String, lines: Array)
 signal player_said(char_id: String, text: String)
 signal player_secret(char_id: String, text: String)  # Dnd The Game: only the master hears it
 signal player_end_turn(char_id: String)
+signal player_joined(char_id: String)  # a character made or imported from a phone
 signal player_pass(char_id: String)  # Dnd The Game: a phone has nothing to add to the group turn
 signal player_read(char_id: String, on: bool)  # Dnd The Game: Pausa / Riprendi lettura
 
@@ -311,7 +312,10 @@ func import_sheet_for(token: String, bytes: PackedByteArray, player: String) -> 
 	state.data.claims[c.token] = ch.id
 	c.char_id = ch.id
 	player_message.emit("Scheda PDF importata: %s" % ch.name)
-	send(peer, {"t": "welcome", "token": c.token, "char_id": ch.id, "chars": state.char_choices(c.token)})
+	if state.sheet_locked:
+		state.fresh_pcs[str(ch.id)] = true
+	player_joined.emit(str(ch.id))
+	send(peer, {"t": "welcome", "token": c.token, "char_id": ch.id, "chars": state.char_choices(c.token), "heroes": state.hero_choices()})
 	_update_online()
 	state.touch()
 	return {"ok": true, "name": ch.name, "found": res.found}
@@ -499,7 +503,7 @@ func broadcast_state() -> void:
 		if c.open and c.role != "":
 			if c.role == "player" and c.char_id != "" and state.find_entity(c.char_id).is_empty():
 				c.char_id = ""
-				send(id, {"t": "welcome", "token": c.token, "char_id": "", "chars": state.char_choices(c.token)})
+				send(id, {"t": "welcome", "token": c.token, "char_id": "", "chars": state.char_choices(c.token), "heroes": state.hero_choices()})
 			send(id, {"t": "state", "s": view_for(id)})
 
 
@@ -549,7 +553,7 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 					cid = ""
 					state.data.claims.erase(token)
 				c.char_id = cid
-				send(id, {"t": "welcome", "token": token, "char_id": cid, "chars": state.char_choices(token),
+				send(id, {"t": "welcome", "token": token, "char_id": cid, "chars": state.char_choices(token), "heroes": state.hero_choices(),
 					"campaign": state.data.get("name", "")})
 			else:
 				send(id, {"t": "welcome", "token": token, "char_id": "", "chars": []})
@@ -572,7 +576,7 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 			state.data.claims[c.token] = cid
 			c.char_id = cid
 			player_message.emit("%s si è collegato" % ch.name)
-			send(id, {"t": "welcome", "token": c.token, "char_id": cid, "chars": state.char_choices(c.token)})
+			send(id, {"t": "welcome", "token": c.token, "char_id": cid, "chars": state.char_choices(c.token), "heroes": state.hero_choices()})
 			state.touch()
 			return true
 		"create_char":
@@ -582,25 +586,30 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 			var ch := state.add_hero(str(msg.get("name", "")), str(msg.get("player", "")))
 			if ch.is_empty():
 				ch = state.add_character(str(msg.get("name", "")), str(msg.get("player", "")))
+				if state.sheet_locked:  # during the game: same level as the group, sheet open
+					ch.level = state.party_level()
+					ch.prof = Rules.prof_for(int(ch.level))
+					state.fresh_pcs[str(ch.id)] = true
 			for tk in state.char_claimed_by(ch.id):
 				state.data.claims.erase(tk)
 			state.data.claims[c.token] = ch.id
 			c.char_id = ch.id
 			player_message.emit("Nuovo personaggio: %s" % ch.name)
-			send(id, {"t": "welcome", "token": c.token, "char_id": ch.id, "chars": state.char_choices(c.token)})
+			player_joined.emit(str(ch.id))
+			send(id, {"t": "welcome", "token": c.token, "char_id": ch.id, "chars": state.char_choices(c.token), "heroes": state.hero_choices()})
 			state.touch()
 			return true
 		"release":
 			if c.char_id != "":
 				state.data.claims.erase(c.token)
 				c.char_id = ""
-				send(id, {"t": "welcome", "token": c.token, "char_id": "", "chars": state.char_choices(c.token)})
+				send(id, {"t": "welcome", "token": c.token, "char_id": "", "chars": state.char_choices(c.token), "heroes": state.hero_choices()})
 				state.touch()
 				return true
 		"update_char":
 			if c.role == "player" and c.char_id != "" and msg.get("char") is Dictionary:
 				var ch: Dictionary = msg.char
-				if state.sheet_locked:  # game under way: stats stay as they are
+				if state.sheet_locked and not state.fresh_pcs.has(c.char_id):  # game under way: stats stay as they are
 					ch = {"notes": ch.notes} if ch.has("notes") else {}
 				if not ch.is_empty():
 					state.update_character(c.char_id, ch)
@@ -609,7 +618,7 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 				state.player_roll(c.char_id, msg)
 		"hp":
 			# -/+ buttons of the phone: same rules as the master's damage and healing
-			if c.role == "player" and c.char_id != "" and not state.sheet_locked:
+			if c.role == "player" and c.char_id != "" and (not state.sheet_locked or state.fresh_pcs.has(c.char_id)):
 				state.change_hp(c.char_id, clampi(int(msg.get("d", 0)), -999, 999))
 		"slot":
 			if c.role == "player" and c.char_id != "":
@@ -621,6 +630,9 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 					player_message.emit(txt)
 		"cast":
 			if c.role == "player" and c.char_id != "":
+				if state.ai_master and state.fallen(state.find_entity(c.char_id)) != "":
+					send(id, {"t": "toast", "text": "Sei a terra: non puoi lanciare incantesimi"})
+					return false
 				var res := state.cast_spell(c.char_id, int(msg.get("i", -1)))
 				if res == "":
 					send(id, {"t": "toast", "text": "Nessuno slot libero per questo incantesimo"})
@@ -629,6 +641,8 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 					player_message.emit(res)
 		"death_save":
 			if c.role == "player" and c.char_id != "":
+				if state.ai_master and bool(state.ini().active):
+					return false  # in a fight the table rolls it on the character's turn
 				# "v" = value of a real d20 typed in on the phone; otherwise the app rolls
 				var typed := int(msg.get("v", 0))
 				var real := typed >= 1 and typed <= 20
@@ -704,6 +718,6 @@ func release_char(char_id: String) -> void:
 		var c: Dictionary = clients[id]
 		if c.char_id == char_id:
 			c.char_id = ""
-			send(id, {"t": "welcome", "token": c.token, "char_id": "", "chars": state.char_choices(c.token)})
+			send(id, {"t": "welcome", "token": c.token, "char_id": "", "chars": state.char_choices(c.token), "heroes": state.hero_choices()})
 	_update_online()
 	state.touch()

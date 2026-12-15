@@ -345,7 +345,26 @@ static func clean_secret(full: String) -> String:
 	return s.strip_edges()
 
 
-## Prompt for the private answer to one player's secret.
+## Who cannot act or speak, for the narrator: "" when everyone is up.
+func fallen_note() -> String:
+	var out: Array = []
+	var dead: Array = []
+	for e in st.characters():
+		var f: String = st.fallen(e)
+		if f == "morto":
+			dead.append(str(e.name))
+		elif f != "":
+			out.append(str(e.name))
+	var s := ""
+	if not out.is_empty():
+		s += "Privi di sensi: %s. Non parlano, non agiscono e non sentono nulla; gli altri possono soccorrerli. " % ", ".join(out)
+	if not dead.is_empty():
+		s += "Morti: %s. Non parlano e non agiscono, resta solo il corpo: non farli tornare in vita di tua iniziativa. " % ", ".join(dead)
+	return "" if s == "" else "[%sNon rivolgerti a loro e non chiedere loro prove.]\n" % s
+
+
+## Prompt for the private answer to one player's secret. A character at 0 PF
+## gets a dream, a dead one what its spirit sees: neither can act.
 func secret_messages(who: String, text: String) -> Array:
 	var out: Array = [{"role": "system", "content": system_prompt()}]
 	for t in transcript.slice(maxi(0, transcript.size() - RECENT)):
@@ -353,6 +372,17 @@ func secret_messages(who: String, text: String) -> Array:
 			out.append({"role": "assistant", "content": t.text})
 		else:
 			out.append({"role": "user", "content": "%s: %s" % [t.who, t.text]})
+	var f := ""
+	for e in st.characters():
+		if str(e.name) == who:
+			f = st.fallen(e)
+	if f != "":
+		var how := ("%s è morto: gli parli come a uno spirito. Descrivi cosa vede o sente da spirito, vicino al suo corpo e ai compagni. " % who if f == "morto"
+			else "%s è privo di sensi: descrivi un sogno, un ricordo o una visione. " % who)
+		out.append({"role": "user", "content": "[Messaggio PRIVATO di %s: lo leggete solo tu e %s. " % [who, who] + how
+			+ "Rispondi in seconda persona, in 2-4 frasi. Non può agire, muovere oggetti o farsi sentire dagli altri, non si risveglia e non torna in vita adesso. "
+			+ "Non rivelare segreti della trama che non conosce. Niente tag, niente prove.]\n%s: %s" % [who, text]})
+		return out
 	out.append({"role": "user", "content": _secrets_note(true)
 		+ ("[Messaggio SEGRETO di %s: lo leggete solo tu e %s. Rispondi solo a %s, in seconda persona, in 2-4 frasi: " % [who, who, who]
 		+ "cosa riesce a fare o a scoprire di nascosto e cosa potrebbe succedere. Niente tag, niente prove, non far parlare gli altri personaggi.]\n")
@@ -486,7 +516,8 @@ func system_prompt() -> String:
 func table_line() -> String:
 	var bits: Array = []
 	for e in st.characters():
-		bits.append("%s %s" % [e.name, st.status_of(e).to_lower()])
+		var f: String = st.fallen(e)
+		bits.append("%s %s" % [e.name, st.status_of(e).to_lower() if f == "" else ("morto" if f == "morto" else "privo di sensi")])
 	return "[Stato del tavolo: " + ", ".join(bits) + "]"
 
 
@@ -520,7 +551,7 @@ func messages(extra := "") -> Array:
 		last = "[Le tue ultime risposte cominciavano così: %s. Comincia in un altro modo e non ripetere quelle descrizioni.]\n" % ", ".join(starts) + last
 	if extra != "":
 		last = extra + "\n" + last
-	last = _secrets_note() + last
+	last = fallen_note() + _secrets_note() + last
 	out.append({"role": "user", "content": last})
 	return out
 

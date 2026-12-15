@@ -48,6 +48,7 @@ var ai_feed: Array = []  # [{who, text}]
 var ai_secrets: Dictionary = {}  # char id -> [{q, a}]: each player sees only their own
 var ai_busy := false
 var sheet_locked := false  # Dnd The Game, game under way: the phones change only the notes
+var fresh_pcs := {}  # Dnd The Game: characters made during the game, sheet open until they act
 var ai_gather := {}  # Dnd The Game, group turn: {by, done: [names], wait: [{id, name}]}
 var ai_lobby: Array = []  # Dnd The Game: before the start, [{id, name, ready}] of the players on a phone
 var ai_reading := ""  # Dnd The Game: "on" while the chapter text is read aloud, "paused" when there is more to read
@@ -630,6 +631,18 @@ static func hero_save(ch: Dictionary, path := HEROES) -> void:
 		f.store_string(JSON.stringify(list, "\t"))
 
 
+## For the phones' join page: saved heroes not in this campaign yet.
+func hero_choices(path := HEROES) -> Array:
+	var here := {}
+	for c in characters():
+		here[first_name(str(c.name))] = true
+	var out: Array = []
+	for h in heroes(path):
+		if not here.has(first_name(str(h.name))):
+			out.append({"name": str(h.name), "cls": str(h.get("cls", "")), "level": int(h.get("level", 1))})
+	return out
+
+
 static func hero_delete(n: String, path := HEROES) -> void:
 	var list := heroes(path).filter(func(x): return first_name(str(x.name)) != first_name(n))
 	var f := FileAccess.open(path, FileAccess.WRITE)
@@ -1013,6 +1026,38 @@ func change_hp(id: String, amount: int, crit := false) -> void:
 ## A character at 0 PF with three failed death saves.
 func is_dead(e: Dictionary) -> bool:
 	return int(e.get("hp", 0)) <= 0 and int(e.get("death_ko", 0)) >= 3
+
+
+## Why a character cannot act or speak: "" (it can), "svenuto", "stabile"
+## (unconscious, no more death saves) or "morto".
+func fallen(e: Dictionary) -> String:
+	if e.is_empty() or int(e.get("hp", 0)) > 0:
+		return ""
+	if is_dead(e):
+		return "morto"
+	return "stabile" if int(e.get("death_ok", 0)) >= 3 else "svenuto"
+
+
+## Back on its feet with 1 HP, also from death (the table decided so).
+func revive(id: String) -> void:
+	var e := find_entity(id)
+	if e.is_empty() or int(e.hp) > 0:
+		return
+	var was_dead := is_dead(e)
+	set_condition(id, "Privo di sensi", false)
+	e.hp = 1
+	e.death_ok = 0
+	e.death_ko = 0
+	chronicle_add("personaggio", "%s %s" % [e.name, "torna in vita" if was_dead else "riprende i sensi"])
+	touch()
+
+
+## Highest level in the group, for a character that joins during the game.
+func party_level() -> int:
+	var lvl := 1
+	for c in characters():
+		lvl = maxi(lvl, int(c.get("level", 1)))
+	return lvl
 
 
 ## Damage of a given type: immunity, resistance and vulnerability are applied
@@ -1951,11 +1996,11 @@ func player_view(char_id: String) -> Dictionary:
 		"party": _party(), "monsters": _public_monsters(), "init": _public_init(char_id),
 		"quests": _public_quests(), "log": _public_log(), "requests": reqs,
 		"chronicle": _public_chronicle(), "xp_total": int(data.get("xp_total", 0)),
-		"map": _public_map(char_id), "sheet_locked": sheet_locked,
+		"map": _public_map(char_id), "sheet_locked": sheet_locked and not fresh_pcs.has(char_id),
 		"me_img": Art.key_for(me, "pc") if not me.is_empty() else "",
 		"turn": Actions.phone_turn(self, char_id) if not me.is_empty() else {},
 		"ai": {"feed": ai_feed.slice(maxi(0, ai_feed.size() - 8)), "busy": ai_busy, "reading": ai_reading, "lobby": ai_lobby, "gather": ai_gather,
-			"secrets": ai_secrets.get(char_id, [])} if ai_master else null,
+			"secrets": ai_secrets.get(char_id, []), "fallen": fallen(me)} if ai_master else null,
 	}
 
 
@@ -1982,7 +2027,7 @@ func char_choices(token: String) -> Array:
 		for t in char_claimed_by(c.id):
 			if t != token and online_chars.has(c.id):
 				taken = true
-		out.append({"id": c.id, "name": c.name, "cls": c.cls, "level": c.level, "player": c.player, "taken": taken,
+		out.append({"id": c.id, "name": c.name, "cls": c.cls, "level": c.level, "player": c.player, "taken": taken, "dead": is_dead(c),
 			"img": Art.key_for(c, "pc")})
 	return out
 
@@ -2279,6 +2324,8 @@ func player_move(char_id: String, x: int, y: int) -> String:
 	if from.x < 0:
 		return "La tua pedina non è sulla mappa"
 	var me := find_entity(char_id)
+	if ai_master and fallen(me) != "":
+		return "Sei a terra: non puoi muoverti"
 	var prone := Actions.has_cond(me, "Prono")
 	if is_blocked(mp, x, y):
 		return "Lì c'è un ostacolo: scegli una casella libera"

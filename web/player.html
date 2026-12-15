@@ -31,6 +31,7 @@
     <p class="dim" id="joinCampaign"></p>
     <h2>Scegli il tuo personaggio</h2>
     <div id="charList"></div>
+    <div id="heroList"></div>
     <div class="card">
       <h3>Oppure crea un nuovo personaggio</h3>
       <label>Nome del personaggio</label><input id="newName" maxlength="40" placeholder="Es. Aria">
@@ -160,6 +161,7 @@
     if (m.t === 'welcome') {
       S.myId = m.char_id || '';
       S.chars = m.chars || [];
+      S.heroes = m.heroes || [];
       if (m.campaign) S.campaign = m.campaign;
       renderJoin();
       if (!S.myId && Q.char) link.send({ t: 'claim', char_id: Q.char });
@@ -243,10 +245,19 @@
     if (!S.chars.length) h = '<p class="dim">Il master non ha ancora creato personaggi: creane uno qui sotto.</p>';
     S.chars.forEach(function (c) {
       h += '<button class="charbtn' + (c.img ? ' withav' : '') + '" data-id="' + esc(c.id) + '"' + (c.taken ? ' disabled' : '') + '>' + T.avatar(c.img) + '<span>' + esc(c.name) +
-        '<small>' + esc([c.cls, c.level ? 'liv. ' + c.level : '', c.player].filter(Boolean).join(' - ')) + (c.taken ? ' (in uso su un altro telefono)' : '') + '</small></span></button>';
+        '<small>' + esc([c.cls, c.level ? 'liv. ' + c.level : '', c.player].filter(Boolean).join(' - ')) + (c.dead ? ' (morto)' : '') + (c.taken ? ' (in uso su un altro telefono)' : '') + '</small></span></button>';
     });
     $('charList').innerHTML = h;
+    var hs = S.heroes || [];
+    $('heroList').innerHTML = hs.length ? '<h2>Eroi salvati</h2>' + hs.map(function (c, i) {
+      return '<button class="charbtn" data-hero="' + i + '"><span>' + esc(c.name) + '<small>' + esc([c.cls, 'liv. ' + c.level].filter(Boolean).join(' - ')) + '</small></span></button>';
+    }).join('') : '';
   }
+  $('heroList').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-hero]'), c = b && S.heroes[+b.getAttribute('data-hero')]; if (!c) return;
+    link.send({ t: 'create_char', name: c.name, player: $('newPlayer').value.trim() });
+  });
+  function leaveChar() { link.send({ t: 'release' }); S.myId = ''; S.me = null; S.sheetFor = ''; renderJoin(); }
   $('charList').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-id]'); if (!b) return;
     link.send({ t: 'claim', char_id: b.getAttribute('data-id') });
@@ -942,7 +953,7 @@
   $('sheet').addEventListener('focusout', function () { setTimeout(function () { if (!S.sheetDirty && S.me) renderSheet(); }, 50); });
   $('sheet').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
-    if (b.id === 'releaseBtn') { askYes('Cambiare personaggio?', 'Lasci ' + (S.me ? S.me.name : 'questo personaggio') + ' e torni alla scelta.', 'Cambia', function () { link.send({ t: 'release' }); S.myId = ''; S.me = null; S.sheetFor = ''; renderJoin(); }); return; }
+    if (b.id === 'releaseBtn') { askYes('Cambiare personaggio?', 'Lasci ' + (S.me ? S.me.name : 'questo personaggio') + ' e torni alla scelta.', 'Cambia', leaveChar); return; }
     if (b.id === 'addAtk') { $('atkList').insertAdjacentHTML('beforeend', atkRow({ name: 'Attacco', bonus: 0, damage: '1d6' }, $('atkList').children.length)); sheetChanged(); return; }
     if (b.hasAttribute('data-delatk')) { b.closest('.atk').remove(); sheetChanged(); return; }
     if (b.id === 'addSpell') { $('spellList').insertAdjacentHTML('beforeend', spellRow({ name: '', lvl: 1, prep: true }, $('spellList').children.length)); var ins = $('spellList').querySelectorAll('[data-sp=name]'); ins[ins.length - 1].focus(); return; }
@@ -1153,7 +1164,8 @@
       $('aiSend').addEventListener('click', function () {
         var t = $('aiText').value.trim();
         if (!t) return;
-        var sec = $('aiSecret').checked;
+        var out = !!(S.view && S.view.ai && S.view.ai.fallen);  // nobody else hears it
+        var sec = out || $('aiSecret').checked;
         if (link.send({ t: 'say', text: t, secret: sec })) { $('aiText').value = ''; $('aiSecret').checked = false; T.buzz([30]); if (sec) toast('Inviato in segreto al master'); }
         else toast('Non collegato al tavolo');
       });
@@ -1202,7 +1214,10 @@
     // nothing to say until the game starts
     var waiting = rd === 'start';
     $('aiText').disabled = $('aiMic').disabled = $('aiSend').disabled = $('aiSecret').disabled = waiting;
-    $('aiText').placeholder = waiting ? 'Premi Sono pronto: la partita non è ancora iniziata' : 'Interagisci: scrivi, o tocca Parla';
+    var fallen = ai.fallen || '';
+    $('aiText').placeholder = waiting ? 'Premi Sono pronto: la partita non è ancora iniziata' :
+      fallen === 'morto' ? 'Sei uno spirito: cosa cerchi di vedere?' : fallen ? 'Sei privo di sensi: cosa sogni o ricordi?' : 'Interagisci: scrivi, o tocca Parla';
+    $('aiSecret').parentNode.classList.toggle('hidden', !!fallen);
     $('aiVoice').textContent = Say.on ? 'Voce: sì' : 'Voce: no';
     $('aiVoice').classList.toggle('on', Say.on);
     var feed = ai.feed || [], live = feed.filter(function (x) { return x.live; })[0];
@@ -1218,7 +1233,7 @@
     f.scrollTop = f.scrollHeight;
     // this player's own secrets with the master's private answers
     var ss = ai.secrets || [];
-    $('aiSecrets').innerHTML = ss.length ? '<div class="dim">I tuoi segreti (solo tu li vedi)</div>' + ss.map(function (s) {
+    $('aiSecrets').innerHTML = ss.length ? '<div class="dim">' + (fallen ? 'Solo tu e il master' : 'I tuoi segreti (solo tu li vedi)') + '</div>' + ss.map(function (s) {
       return '<p class="aip"><b>Tu</b> ' + esc(s.q) + '</p><p class="aim"><b>Master</b> ' +
         (s.a ? esc(s.a).replace(/\n/g, '<br>') : '<span class="aidots"><i></i><i></i><i></i></span>') + '</p>';
     }).join('') : '';
@@ -1433,11 +1448,20 @@
     if (!me || me.hp > 0) { box.classList.add('hidden'); return; }
     var ok = me.death_ok || 0, ko = Math.min(3, me.death_ko || 0);
     var dots = function (n, cls) { var h = ''; for (var i = 0; i < 3; i++) h += '<span class="dot ' + (i < n ? cls : '') + '"></span>'; return h; };
+    // Dnd The Game: no voice at the table; in a fight the table rolls the saves
+    var ai = !!(S.view && S.view.ai), auto = ai && !!(S.view.init && S.view.init.active);
     var title = ok >= 3 ? 'Sei stabile' : ko >= 3 ? 'Sei morto' : 'Sei a terra';
     box.innerHTML = '<h3 style="margin:0 0 6px">' + title + '</h3>' +
       '<div class="row"><span class="grow">Successi ' + dots(ok, 'ok') + '</span><span>Fallimenti ' + dots(ko, 'ko') + '</span></div>' +
-      (ok < 3 && ko < 3 ? '<button id="deathBtn" class="big" style="margin-top:10px;width:100%">Tiro salvezza contro la morte</button><p class="dim" style="margin:6px 0 0">10 o più: successo. 1 vale due fallimenti, 20 ti rimette in piedi con 1 PF.</p>' : '');
+      (ai ? '<p class="dim" style="margin:6px 0 0">' + (ko >= 3 ? 'Gli altri non ti sentono più. Puoi scrivere al master come spirito: la risposta la leggi solo tu.'
+        : 'Non puoi parlare né agire. Puoi scrivere al master un sogno o un ricordo: lo legge solo lui.' +
+          (ok >= 3 ? ' Ti riprendi con una cura o con un riposo.' : auto ? ' I tiri contro la morte li fa il tavolo al tuo turno: 10 o più è un successo.' : '')) + '</p>' : '') +
+      (ai && ko >= 3 ? '<button id="newPcBtn" class="green" style="margin-top:10px;width:100%">Nuovo personaggio</button>' : '') +
+      (ok < 3 && ko < 3 && !auto ? '<button id="deathBtn" class="big" style="margin-top:10px;width:100%">Tiro salvezza contro la morte</button><p class="dim" style="margin:6px 0 0">10 o più: successo. 1 vale due fallimenti, 20 ti rimette in piedi con 1 PF.</p>' : '');
     box.classList.remove('hidden');
+    var np = $('newPcBtn'); if (np) np.onclick = function () {
+      askYes('Nuovo personaggio?', 'Lasci ' + me.name + '. Scegli un eroe salvato, carica una scheda PDF o creane uno: entra nella prossima scena.', 'Continua', leaveChar);
+    };
     var b = $('deathBtn'); if (b) b.onclick = function () {
       if (S.manual) { askValues([{ s: 20 }], 'none', 'Tiro salvezza contro la morte', function (v) { link.send({ t: 'death_save', v: v[0] }); }, function () {}); return; }
       b.disabled = true; link.send({ t: 'death_save' }); setTimeout(function () { b.disabled = false; }, 1500);
