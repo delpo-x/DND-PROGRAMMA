@@ -121,7 +121,7 @@ func _save_section(st: GameState) -> void:
 			app.toast("Punto di ripristino creato")
 			refresh(), 52),
 		UI.btn("Esporta campagna su file", func(): app.save_text_file("Esporta la campagna", "%s.dndtavolo.json" % str(st.data.name).validate_filename(), "*.json ; Campagna D&D Tavolo", st.export_json()), 52),
-		UI.btn("Importa campagna da file", func(): app.pick_text_file("Importa una campagna", "*.json ; Campagna D&D Tavolo", _import_campaign), 52),
+		UI.btn("Importa campagna da file", func(): app.open_file_dialog("Importa una campagna (JSON o zip)", "*.json, *.zip ; Campagna D&D Tavolo", _import_file), 52),
 	]))
 	var backups := st.list_backups()
 	if backups.is_empty():
@@ -145,6 +145,22 @@ Lo stato attuale viene prima salvato come punto di ripristino, quindi non si per
 					app.toast("Ripristino non riuscito")), 44)], 12)
 		body.add_child(UI.card(row, UI.PANEL, 6))
 		shown += 1
+
+
+func _import_file(path: String) -> void:
+	var bytes: PackedByteArray = app.read_picked(path)
+	if bytes.is_empty():
+		return
+	if bytes.size() > 4 and bytes[0] == 0x50 and bytes[1] == 0x4B:
+		var r := Viaggio.import_zip(app.state, bytes)
+		if r.begins_with("!"):
+			app.toast(r.substr(1))
+		else:
+			app.toast("Campagna importata: %s" % r)
+			app.net.broadcast_state()
+			app.goto_tab(app.tab_viaggio)
+		return
+	_import_campaign(bytes.get_string_from_utf8())
 
 
 func _import_campaign(txt: String) -> void:

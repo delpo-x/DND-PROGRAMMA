@@ -224,7 +224,7 @@ func _heroes_dialog() -> void:
 func request_dialog(preselect: Array) -> void:
 	var st: GameState = app.state
 	var box := UI.vbox([], 10)
-	var types := [["skill", "Prova di abilità"], ["save", "Tiro salvezza"], ["init", "Iniziativa"], ["free", "Tiro libero (1d20)"]]
+	var types := [["skill", "Prova di abilità"], ["ability", "Prova di caratteristica"], ["save", "Tiro salvezza"], ["init", "Iniziativa"], ["free", "Tiro libero (1d20)"]]
 	var type_names: Array = []
 	for t in types:
 		type_names.append(t[1])
@@ -236,7 +236,7 @@ func request_dialog(preselect: Array) -> void:
 			"skill":
 				for s in Rules.SKILLS:
 					param.add_item(s[1])
-			"save":
+			"save", "ability":
 				for a in Rules.ABILITIES:
 					param.add_item(Rules.ABILITY_NAMES[a])
 			_:
@@ -275,7 +275,7 @@ func _send_request(types: Array, type_opt: OptionButton, param: OptionButton, dc
 	match t:
 		"skill":
 			p = Rules.SKILLS[param.selected][0]
-		"save":
+		"save", "ability":
 			p = Rules.ABILITIES[param.selected]
 		"free":
 			p = "1d20"

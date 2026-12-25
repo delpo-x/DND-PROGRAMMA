@@ -13,6 +13,7 @@
 </head>
 <body class="screen">
 <div id="banner" class="hidden">Connessione al tavolo del master...</div>
+<div id="reading" class="hidden" style="position:fixed;inset:6% 10%;z-index:50;overflow:auto;background:rgba(24,16,10,0.96);border:2px solid #c9a24a;border-radius:14px;padding:28px 40px;font-family:Georgia,serif;font-size:1.6em;line-height:1.5;color:#f3e6c8"><h2 id="readingTitle" style="margin-top:0;color:#e0b45a"></h2><div id="readingText" style="white-space:pre-wrap;font-style:italic"></div></div>
 <header>
   <div class="dot" id="conn"></div>
   <img class="logo-s" src="/img/logo.png" alt="D&amp;D Tavolo">
@@ -97,6 +98,9 @@
   function render() {
     if (!view) return;
     $('campaign').textContent = (view.campaign || 'D&D Tavolo') + (spect ? ' · spettatore' : '');
+    var rd = view.reading || {};
+    $('reading').classList.toggle('hidden', !rd.text);
+    if (rd.text) { $('readingTitle').textContent = rd.title || ''; $('readingText').textContent = rd.text; }
     var hasMap = !!view.map;
     document.body.classList.toggle('withmap', hasMap);
     mapView.set(view.map || null);

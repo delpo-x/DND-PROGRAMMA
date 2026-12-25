@@ -788,9 +788,10 @@
     if (r.type === 'init') return T.initMod(me);
     if (r.type === 'skill') return T.skillMod(me, r.param);
     if (r.type === 'save') return T.saveMod(me, r.param);
+    if (r.type === 'ability') return T.abMod((me.ab || {})[r.param]);
     return 0;
   }
-  function reqKind(r) { return { init: 'Iniziativa', skill: 'Prova', save: 'Tiro salvezza' }[r.type] || 'Libero'; }
+  function reqKind(r) { return { init: 'Iniziativa', skill: 'Prova', ability: 'Prova', save: 'Tiro salvezza' }[r.type] || 'Libero'; }
   var modalAdv = 'none';
   function openReq(r) {
     if (!S.me) return;
@@ -1212,7 +1213,7 @@
     var lb = $('aiLobby');
     lb.classList.toggle('hidden', rd !== 'start' || !lobby.length);
     lb.innerHTML = rd === 'start' ? 'Pronti ' + lobby.filter(function (x) { return x.ready; }).length + ' di ' + lobby.length + ': ' +
-      lobby.map(function (x) { return '<span class="' + (x.ready ? 'ok' : 'dim') + '">' + esc(x.name) + (x.ready ? ' ✓' : '') + '</span>'; }).join(', ') : '';
+      lobby.map(function (x) { return '<span class="' + (x.ready ? 'ok' : 'dim') + '">' + esc(x.name) + (x.ready ? ' ✓' : (x.free ? ' (da scegliere)' : '')) + '</span>'; }).join(', ') : '';
     // nothing to say until the game starts
     var waiting = rd === 'start';
     $('aiText').disabled = $('aiMic').disabled = $('aiSend').disabled = $('aiSecret').disabled = waiting;

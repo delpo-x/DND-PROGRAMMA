@@ -2040,6 +2040,7 @@ func screen_view() -> Dictionary:
 		"party": _party(), "monsters": _public_monsters(), "init": _public_init(""),
 		"quests": _public_quests(), "log": _public_log(),
 		"chronicle": _public_chronicle().slice(-6),
+		"reading": data.get("viaggio_lettura", {}),
 	}
 
 

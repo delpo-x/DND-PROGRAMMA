@@ -1,0 +1,302 @@
+extends VBoxContainer
+## "Viaggio" tab: counters on top, the world map of squares on the left, the
+## event of the touched square on the right. Master only: nothing here goes
+## to the phones except the checks and the text sent to the shared screen.
+
+var app
+var counters: HFlowContainer
+var effects_lbl: Label
+var split: HSplitContainer
+var world: WorldMap
+var panel: VBoxContainer
+var empty_box: VBoxContainer
+var _sig := ""
+
+
+class WorldMap extends Control:
+	var tab
+	var tex: Texture2D
+	var tex_id := ""
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		resized.connect(queue_redraw)
+
+	func scale_f() -> float:
+		return size.x / float(tex.get_width()) if tex else 1.0
+
+	func _draw() -> void:
+		if tex == null:
+			return
+		var st = tab.app.state
+		var f := scale_f()
+		custom_minimum_size.y = tex.get_height() * f
+		draw_texture_rect(tex, Rect2(Vector2.ZERO, Vector2(tex.get_width(), tex.get_height()) * f), false)
+		var v: Dictionary = Viaggio.state(st)
+		for c in v.giocati:
+			draw_rect(_r(st, str(c), f), Color(0, 0, 0, 0.35))
+		for c in v.percorso:
+			draw_rect(_r(st, str(c), f).grow(-3 * f), Color(0.95, 0.8, 0.3, 0.9), false, maxf(2.0, 5 * f))
+		for c in Viaggio.neighbours(st, str(v.casella)):
+			draw_rect(_r(st, str(c), f).grow(-6 * f), Color(0.3, 0.6, 1.0, 0.95), false, maxf(2.0, 8 * f))
+		draw_rect(_r(st, str(v.casella), f), Color(0.2, 0.85, 0.35, 0.3))
+		draw_rect(_r(st, str(v.casella), f), Color(0.2, 0.85, 0.35, 1), false, maxf(3.0, 10 * f))
+		if str(v.aperto) != "":
+			draw_rect(_r(st, str(v.aperto), f).grow(4 * f), Color(1, 1, 1, 1), false, maxf(2.0, 6 * f))
+
+	func _r(st, cell: String, f: float) -> Rect2:
+		var r: Rect2 = Viaggio.cell_rect(st, cell)
+		return Rect2(r.position * f, r.size * f)
+
+	func _gui_input(e: InputEvent) -> void:
+		var pressed: bool = (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed)
+		if not pressed or tex == null:
+			return
+		var cell: String = Viaggio.cell_at(tab.app.state, e.position / scale_f())
+		if cell != "":
+			Viaggio.open_cell(tab.app.state, cell)
+			accept_event()
+
+
+func setup(a) -> void:
+	app = a
+	counters = UI.flow([], 10)
+	add_child(counters)
+	effects_lbl = UI.wrap_lbl("", 16, UI.DIM)
+	add_child(effects_lbl)
+	empty_box = UI.vbox([UI.title("Nessun viaggio in questa campagna"),
+		UI.wrap_lbl("Per una campagna a caselle importa il suo zip («Campagna per app») da Campagne, «Importa campagna da file». Entrano campagna, mappa del mondo e mappe degli scontri.", 18, UI.DIM)])
+	add_child(empty_box)
+	split = HSplitContainer.new()
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(split)
+	world = WorldMap.new()
+	world.tab = self
+	world.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ws := UI.scroll(world)
+	ws.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ws.size_flags_stretch_ratio = 1.1
+	split.add_child(ws)
+	panel = UI.vbox([], 8)
+	var ps := UI.scroll(panel)
+	ps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	split.add_child(ps)
+
+
+func refresh() -> void:
+	var st: GameState = app.state
+	var on := Viaggio.active(st)
+	empty_box.visible = not on
+	split.visible = on
+	counters.visible = on
+	effects_lbl.visible = on
+	if not on:
+		return
+	var tex_id := str(st.data.id)
+	if world.tex_id != tex_id:
+		world.tex_id = tex_id
+		var img := Image.load_from_file(Viaggio.dir_of(tex_id) + "/mondo.jpg")
+		world.tex = ImageTexture.create_from_image(img) if img else null
+	world.queue_redraw()
+	var v: Dictionary = Viaggio.state(st)
+	var sig := JSON.stringify([v, st.data.get("viaggio_lettura", {}), st.characters().size()])
+	if sig == _sig:
+		return
+	_sig = sig
+	_counters(st, v)
+	_panel(st, v)
+
+
+# ------------------------------------------------------------------ counters
+func _counters(st: GameState, v: Dictionary) -> void:
+	UI.clear(counters)
+	counters.add_child(_stepper("Ombra", "ombra", int(v.ombra), "%d / 12" % int(v.ombra)))
+	var nxt := Viaggio.tappe_to_next(st)
+	var hint := ""
+	if nxt == 0:
+		hint = "  (può salire al %d°)" % Viaggio.level_for(st, int(v.tappe))
+	elif nxt > 0:
+		hint = "  (al %d° ne mancano %d)" % [int(v.livello) + 1, nxt]
+	counters.add_child(_stepper("Tappe", "tappe", int(v.tappe), "%d%s" % [int(v.tappe), hint]))
+	counters.add_child(_stepper("Livello", "livello", int(v.livello), str(int(v.livello))))
+	counters.add_child(_stepper("Corruzione", "corruzione", int(v.corruzione), str(int(v.corruzione))))
+	var t := Viaggio.tier(st)
+	counters.add_child(UI.card(UI.lbl("Scaglione %s · CD +%d" % [str(t.get("nome", "I")), int(t.get("bonus_cd", 0))], 18), UI.PANEL, 8))
+	var fx: Array = []
+	for e in Viaggio.effects(st, "ombra"):
+		fx.append("Ombra: " + e)
+	for e in Viaggio.effects(st, "corruzione"):
+		fx.append("Corruzione: " + e)
+	effects_lbl.text = "\n".join(fx)
+	effects_lbl.visible = not fx.is_empty()
+
+
+func _stepper(label: String, key: String, val: int, shown: String) -> Control:
+	var st: GameState = app.state
+	return UI.card(UI.hbox([UI.lbl(label, 17, UI.DIM), UI.lbl(shown, 20),
+		UI.btn("−", func(): Viaggio.set_counter(st, key, val - 1), 44, 44),
+		UI.btn("+", func(): Viaggio.set_counter(st, key, val + 1), 44, 44)], 6), UI.PANEL, 6)
+
+
+# ------------------------------------------------------------------ event
+func _panel(st: GameState, v: Dictionary) -> void:
+	UI.clear(panel)
+	var cell := str(v.aperto) if str(v.aperto) != "" else str(v.casella)
+	var ev := Viaggio.event_at(st, cell)
+	if ev.is_empty():
+		panel.add_child(UI.wrap_lbl("Tocca una casella della mappa.", 18, UI.DIM))
+		return
+	var here := cell == str(v.casella)
+	var done: bool = v.giocati.has(cell)
+	panel.add_child(UI.wrap_lbl("%s · %s · %s · %s%s" % [cell, str(ev.get("codice", "")), str(ev.get("luogo", "")), _tappe_txt(int(ev.get("tappe", 0))),
+		"  · già giocato" if done else ""], 16, UI.DIM))
+	panel.add_child(UI.title(str(ev.get("titolo", ""))))
+	var row := UI.flow([], 8)
+	if not here:
+		row.add_child(UI.color_btn("Il gruppo va qui", Color(0.18, 0.42, 0.25), func(): Viaggio.move_to(st, cell), 48))
+	if not done:
+		row.add_child(UI.color_btn("Chiudi evento (+%d)" % int(ev.get("tappe", 0)), Color(0.45, 0.3, 0.1), func(): _close(cell), 48))
+	if not str(v.casella).is_empty() and not here:
+		row.add_child(UI.btn("Torna alla casella attuale", func(): Viaggio.open_cell(st, str(v.casella)), 48))
+	panel.add_child(row)
+	var box: Dictionary = ev.get("riquadro", {})
+	if not box.is_empty():
+		var lines: Array = []
+		for k in [["obiettivo", "Obiettivo"], ["luoghi", "Luoghi"], ["png", "PNG"], ["prove", "Prove"], ["segreto", "Segreto"], ["fine", "Fine"]]:
+			if str(box.get(k[0], "")) != "":
+				lines.append("[b]%s:[/b] %s" % [k[1], _bb(str(box[k[0]]))])
+		panel.add_child(UI.card(_rich("\n".join(lines)), UI.PANEL, 10))
+		_links(st, JSON.stringify(box))
+	var checks: Array = ev.get("prove", [])
+	if not checks.is_empty():
+		var cb := UI.flow([UI.lbl("Prove ai telefoni:", 17, UI.GOLD)], 8)
+		for p in checks:
+			var pp: Dictionary = p
+			cb.add_child(UI.color_btn("%s CD %d" % [str(pp.get("nome", pp.get("param", ""))), Viaggio.dc(st, int(pp.get("cd", 10)))], Color(0.2, 0.36, 0.6),
+				func(): app.toast(Viaggio.send_check(st, pp)), 48))
+		panel.add_child(cb)
+	var th := Viaggio.threats(st, ev)
+	if not th.is_empty():
+		var lines: Array = []
+		for t in th:
+			lines.append("[b]%s:[/b] %s" % [t.name, t.line if t.line != "" else "nessuna per questo scaglione"])
+		panel.add_child(UI.lbl("Minacce (scaglione %s)" % str(Viaggio.tier(st).get("nome", "I")), 18, UI.GOLD))
+		panel.add_child(_rich("\n".join(lines)))
+		panel.add_child(UI.flow([UI.color_btn("Prepara scontro", Color(0.5, 0.15, 0.12), func(): _fight(ev), 48)]))
+	var showing: Dictionary = st.data.get("viaggio_lettura", {})
+	if not showing.is_empty():
+		panel.add_child(UI.flow([UI.lbl("Sullo schermo: %s" % str(showing.get("title", "")), 16, UI.DIM),
+			UI.btn("Togli dallo schermo", func(): Viaggio.read_to_screen(st, "", ""), 44)]))
+	for b in ev.get("corpo", []):
+		_block(st, ev, b)
+	var tracks: Array = []
+	for pz in Viaggio.book(st).get("piste", []):
+		if cell in pz.get("caselle", []):
+			tracks.append(pz)
+	for pz in tracks:
+		panel.add_child(UI.lbl("Pista: %s" % str(pz.get("pista", "")), 18, UI.GOLD))
+		var fl := UI.flow([], 6)
+		for c in pz.get("caselle", []):
+			var cc := str(c)
+			var cev := Viaggio.event_at(st, cc)
+			var b := UI.btn("%s %s" % [cc, str(cev.get("codice", ""))], func(): Viaggio.open_cell(st, cc), 40)
+			b.disabled = cc == cell
+			fl.add_child(b)
+		panel.add_child(fl)
+
+
+func _tappe_txt(n: int) -> String:
+	return "nessuna tappa" if n == 0 else ("1 tappa" if n == 1 else "%d tappe" % n)
+
+
+func _block(st: GameState, ev: Dictionary, b: Dictionary) -> void:
+	match str(b.get("tipo", "")):
+		"titolo":
+			panel.add_child(UI.lbl(str(b.get("testo", "")), 20 if int(b.get("livello", 1)) <= 1 else 18, UI.GOLD))
+		"leggere":
+			var paras: Array = b.get("paragrafi", [])
+			var txt := "\n\n".join(paras.map(func(x): return _bb(str(x))))
+			var plain := "\n\n".join(paras.map(func(x): return str(x).replace("**", "")))
+			var box := UI.vbox([_rich("[i]%s[/i]" % txt),
+				UI.flow([UI.color_btn("Leggi allo schermo", Color(0.36, 0.25, 0.1), func(): Viaggio.read_to_screen(st, str(ev.get("titolo", "")), plain), 44)])], 6)
+			panel.add_child(UI.card(box, Color(0.25, 0.2, 0.12), 12))
+		"testo":
+			_text_with_links(st, str(b.get("testo", "")))
+		"elenco":
+			var lines: Array = []
+			for x in b.get("voci", []):
+				lines.append("•  " + _bb(str(x)))
+			panel.add_child(_rich("\n".join(lines)))
+			for x in b.get("voci", []):
+				_links(st, str(x))
+		"tabella":
+			var lines: Array = []
+			var head: Array = b.get("intestazione", b.get("colonne", []))
+			if not head.is_empty():
+				lines.append("[b]%s[/b]" % " | ".join(head.map(func(x): return str(x))))
+			for r in b.get("righe", []):
+				lines.append(" | ".join((r as Array).map(func(x): return _bb(str(x)))) if r is Array else _bb(str(r)))
+			panel.add_child(_rich("\n".join(lines)))
+		_:
+			if b.has("testo"):
+				_text_with_links(st, str(b.testo))
+
+
+func _text_with_links(st: GameState, t: String) -> void:
+	panel.add_child(_rich(_bb(t)))
+	_links(st, t)
+
+
+## [AG4] in the book points to another event: a button opens its square.
+func _links(st: GameState, t: String) -> void:
+	var re := RegEx.new()
+	re.compile("\\[([A-Z]{2}\\d+)\\]")
+	var fl := UI.flow([], 6)
+	for m in re.search_all(t):
+		var code := m.get_string(1)
+		var ev = Viaggio.book(st).get("eventi", {}).get(code, {})
+		if ev is Dictionary and str(ev.get("casella", "")) != "":
+			var cell := str(ev.casella)
+			fl.add_child(UI.btn("→ %s %s" % [code, str(ev.get("titolo", ""))], func(): Viaggio.open_cell(st, cell), 40))
+	if fl.get_child_count() > 0:
+		panel.add_child(fl)
+	else:
+		fl.queue_free()
+
+
+func _bb(t: String) -> String:
+	t = t.replace("[", "[lb]")
+	var re := RegEx.new()
+	re.compile("\\*\\*(.+?)\\*\\*")
+	return re.sub(t, "[b]$1[/b]", true)
+
+
+func _rich(bb: String) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.selection_enabled = false
+	r.add_theme_font_size_override("normal_font_size", 18)
+	r.add_theme_font_size_override("bold_font_size", 18)
+	r.add_theme_font_size_override("italics_font_size", 18)
+	r.text = bb
+	return r
+
+
+# ------------------------------------------------------------------ actions
+func _close(cell: String) -> void:
+	var st: GameState = app.state
+	var lv := Viaggio.close_event(st, cell)
+	var cur := int(Viaggio.state(st).livello)
+	if lv > cur:
+		app.confirm("Con %d tappe il gruppo può salire al livello %d. Alzo il livello del viaggio?\nLe schede dei personaggi restano da aggiornare a mano." % [int(Viaggio.state(st).tappe), lv],
+			func():
+				Viaggio.set_counter(st, "livello", lv)
+				app.toast("Livello %d: scaglione %s" % [lv, str(Viaggio.tier(st).get("nome", ""))]))
+
+
+func _fight(ev: Dictionary) -> void:
+	app.confirm("Preparo lo scontro di «%s»?\nCopio i nemici per lo scaglione attuale e, se c'è, apro la mappa con i segnalini." % str(ev.get("titolo", "")), func():
+		app.toast(Viaggio.prepare_fight(app.state, ev))
+		app.net.broadcast_state())

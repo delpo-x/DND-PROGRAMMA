@@ -1,0 +1,128 @@
+extends SceneTree
+# "Viaggio" campaigns: zip import, squares, counters, checks, fight setup.
+# Uses a tiny made-up package built here (the real campaigns stay off the
+# public repository). godot --headless --path . -s tests/viaggio_test.gd
+
+var fails := 0
+
+
+func check(name: String, ok: bool, info = "") -> void:
+	print(("ok   " if ok else "FAIL ") + name + " " + str(info))
+	if not ok:
+		fails += 1
+
+
+func _book() -> Dictionary:
+	return {
+		"casella_iniziale": "2·1",
+		"griglia": {"larghezza": 400, "altezza": 300, "margine": 50, "lato_casella": 100, "righe": [2, 3], "colonne": [1, 3]},
+		"regole": {"scaglioni": [{"nome": "I", "livelli": [1, 2], "bonus_cd": 0}, {"nome": "II", "livelli": [3, 4], "bonus_cd": 1}],
+			"tappe_per_livello": {"2": 1, "3": 2, "4": 4},
+			"ombra": {"min": 0, "max": 12, "soglie": [{"da": 6, "effetto": "CD +1"}]}},
+		"minacce": {"goblin": {"nome": "Goblin", "per_scaglione": {"I": "3 Goblin", "II": "1 Capitano, 4 Goblin, 2 Draghi"}}},
+		"caselle": {"2·1": {"codice": "AA1", "vicine": ["2·2", "3·1"]}, "2·2": {"codice": "AA2", "vicine": ["2·1"]}, "3·1": {"codice": "AA3", "vicine": ["2·1"]}},
+		"eventi": {
+			"AA1": {"codice": "AA1", "titolo": "Partenza", "casella": "2·1", "tappe": 1, "prove": [{"kind": "ability", "param": "FOR", "nome": "Forza", "cd": 12}], "minacce": [], "corpo": [{"tipo": "leggere", "paragrafi": ["Piove."]}, {"tipo": "testo", "testo": "Vedi [AA2]."}]},
+			"AA2": {"codice": "AA2", "titolo": "Il ponte", "casella": "2·2", "tappe": 1, "prove": [], "minacce": ["goblin"], "corpo": []},
+			"AA3": {"codice": "AA3", "titolo": "Il bosco", "casella": "3·1", "tappe": 0, "prove": [], "minacce": [], "corpo": []}},
+		"combattimenti": [{"id": "AA2-1", "codice": "AA2", "colonne": 4, "righe": 5, "nemici": [{"n": 1, "x": 1, "y": 0}, {"n": 2, "x": 2, "y": 0}],
+			"partenza": [{"x": 0, "y": 3, "larghezza": 4, "altezza": 2}]}],
+		"piste": [{"pista": "Il ferro", "caselle": ["2·1", "2·2"]}],
+	}
+
+
+func _zip() -> PackedByteArray:
+	var camp := {"version": 1, "name": "Prova viaggio", "characters": [Rules.blank_character("Ana"), Rules.blank_character("Bo")],
+		"monsters": [{"id": "m1", "name": "Goblin", "ac": 15, "hp": 7, "hp_max": 7, "revealed": false}, {"id": "m2", "name": "Capitano hobgoblin", "ac": 17, "hp": 39, "hp_max": 39, "revealed": false}]}
+	for i in camp.characters.size():
+		camp.characters[i].id = "c%d" % i
+	var img := Image.create(256, 320, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.4, 0.5, 0.3))
+	var world := Image.create(400, 300, false, Image.FORMAT_RGB8)
+	world.fill(Color(0.8, 0.7, 0.5))
+	var p := "user://_viaggio_test.zip"
+	var z := ZIPPacker.new()
+	z.open(p)
+	for f in [["Pack/Prova.dndtavolo.json", JSON.stringify(camp).to_utf8_buffer()],
+			["Pack/dati/campagna.json", JSON.stringify(_book()).to_utf8_buffer()],
+			["Pack/dati/stato-iniziale.json", JSON.stringify({"casella": "2·1", "percorso": ["2·1"], "tappe": 0, "livello": 1, "ombra": 0}).to_utf8_buffer()],
+			["Pack/mappe/mappa-master.jpg", world.save_jpg_to_buffer()],
+			["Pack/mappe/giocatori/AA2-1.png", img.save_png_to_buffer()]]:
+		z.start_file(f[0])
+		z.write_file(f[1])
+		z.close_file()
+	z.close()
+	var b := FileAccess.get_file_as_bytes(p)
+	DirAccess.remove_absolute(p)
+	return b
+
+
+func _init() -> void:
+	var st = load("res://scripts/state.gd").new()
+	st.persist = false
+	var r := Viaggio.import_zip(st, _zip())
+	check("import", not r.begins_with("!"), r)
+	check("active", Viaggio.active(st))
+	check("start square", Viaggio.state(st).casella == "2·1")
+	check("pictures copied", FileAccess.file_exists(Viaggio.dir_of(st.data.id) + "/mondo.jpg") and FileAccess.file_exists(Viaggio.dir_of(st.data.id) + "/mappe/AA2-1.png"))
+	check("cell_at", Viaggio.cell_at(st, Vector2(170, 60)) == "2·2", Viaggio.cell_at(st, Vector2(170, 60)))
+	check("cell_at outside", Viaggio.cell_at(st, Vector2(10, 10)) == "")
+	check("cell_rect", Viaggio.cell_rect(st, "3·1") == Rect2(50, 150, 100, 100), Viaggio.cell_rect(st, "3·1"))
+	check("neighbours", Viaggio.neighbours(st, "2·1") == ["2·2", "3·1"])
+	check("event_at", str(Viaggio.event_at(st, "2·2").titolo) == "Il ponte")
+
+	# checks: DC raised by the tier, ability kind goes to every character
+	var msg := Viaggio.send_check(st, {"kind": "ability", "param": "FOR", "cd": 12})
+	var req: Dictionary = st.data.requests[st.data.requests.size() - 1]
+	check("check sent", req.type == "ability" and req.param == "FOR" and req.dc == 12 and req.chars.size() == 2, msg)
+	check("ability label", Rules.check_label("ability", "FOR") == "Prova di Forza", Rules.check_label("ability", "FOR"))
+
+	# closing events adds tappe once and tells the reachable level
+	check("close 1", Viaggio.close_event(st, "2·1") == 2)
+	check("close twice no extra", Viaggio.close_event(st, "2·1") == 2 and Viaggio.state(st).tappe == 1)
+	check("close 2", Viaggio.close_event(st, "2·2") == 3)
+	Viaggio.set_counter(st, "livello", 3)
+	check("tier II", Viaggio.tier(st).nome == "II")
+	Viaggio.send_check(st, {"kind": "skill", "param": "percezione", "cd": 12})
+	check("dc +1 in tier II", st.data.requests[st.data.requests.size() - 1].dc == 13)
+	check("to next level", Viaggio.tappe_to_next(st) == 2, Viaggio.tappe_to_next(st))
+
+	# counters and thresholds
+	Viaggio.set_counter(st, "ombra", 20)
+	check("ombra clamped", Viaggio.state(st).ombra == 12)
+	check("ombra effect", Viaggio.effects(st, "ombra") == ["CD +1"])
+	Viaggio.move_to(st, "2·2")
+	check("move", Viaggio.state(st).casella == "2·2" and Viaggio.state(st).percorso == ["2·1", "2·2"])
+
+	# threats and fight
+	check("parse threat", Viaggio.parse_threat("1 Capitano hobgoblin, 14 Goblin") == [[1, "Capitano hobgoblin"], [14, "Goblin"]])
+	check("template prefix", str(Viaggio.template_for(st, "Capitano").name) == "Capitano hobgoblin")
+	check("template none", Viaggio.template_for(st, "Draghi").is_empty())
+	var rep := Viaggio.prepare_fight(st, Viaggio.event_at(st, "2·2"))
+	var copies: Array = st.monsters().filter(func(m): return m.get("viaggio_copia", false))
+	check("fight monsters", copies.size() == 5, rep)
+	check("fight missing reported", rep.contains("2 Draghi"), rep)
+	var mp: Dictionary = st.find_map(st.data.map_active)
+	check("fight map", not mp.is_empty() and is_equal_approx(float(mp.cell), 64.0), mp.get("cell", 0))
+	check("enemies placed", mp.tokens.filter(func(t): return not t.ref.begins_with("c")).size() == 2 and rep.contains("3 in riserva"), rep)
+	var pc_tokens: Array = mp.tokens.filter(func(t): return t.ref == "c0" or t.ref == "c1")
+	check("pcs in start area", pc_tokens.size() == 2 and pc_tokens.all(func(t): return int(t.y) >= 3), pc_tokens)
+	check("template untouched", st.monsters().filter(func(m): return m.name == "Goblin").size() == 1)
+
+	Viaggio.read_to_screen(st, "Partenza", "Piove.")
+	check("screen reading", st.screen_view().reading.text == "Piove.")
+	Viaggio.read_to_screen(st, "", "")
+	check("screen cleared", st.screen_view().reading.is_empty())
+
+	# clean up the files written by the test
+	if not mp.is_empty():
+		DirAccess.remove_absolute(st.map_path(mp.file))
+	var d := Viaggio.dir_of(st.data.id)
+	for f in DirAccess.get_files_at(d + "/mappe"):
+		DirAccess.remove_absolute(d + "/mappe/" + f)
+	DirAccess.remove_absolute(d + "/mappe")
+	for f in DirAccess.get_files_at(d):
+		DirAccess.remove_absolute(d + "/" + f)
+	DirAccess.remove_absolute(d)
+	print("viaggio: %s" % ("OK" if fails == 0 else "%d FAIL" % fails))
+	quit(1 if fails else 0)

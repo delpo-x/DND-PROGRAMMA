@@ -118,6 +118,8 @@ static func check_label(kind: String, param: String) -> String:
 			return "Prova di %s" % skill_name(param)
 		"save":
 			return "Tiro salvezza su %s" % ABILITY_NAMES.get(param, param)
+		"ability":
+			return "Prova di %s" % ABILITY_NAMES.get(param, param)
 		"init":
 			return "Iniziativa"
 		"free":
