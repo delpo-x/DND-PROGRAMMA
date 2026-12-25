@@ -1661,18 +1661,23 @@ func _wait_start(msg: String, event_text: String) -> void:
 	_refresh_read_btn()
 
 
-## Players on a phone press Pronto; when every one of them has, the game
-## starts by itself. The PC button starts it anyway.
+## The game starts by itself when every adventurer of the campaign has been
+## chosen on a phone and every phone has pressed Pronto (a player pressing
+## Pronto early used to start it without the others). With fewer players
+## than characters, the PC button Inizia starts it anyway.
 func _check_ready() -> void:
 	var lobby: Array = []
 	var all := true
-	for cid in state.online_chars:
-		var e := state.find_entity(str(cid))
-		if e.is_empty() or not state.is_pc(str(cid)):
+	for e in state.characters():
+		var cid := str(e.id)
+		if state.is_dead(e):
 			continue
-		var r := _ready_chars.has(str(cid))
+		var taken := state.online_chars.has(cid)
+		var r := taken and _ready_chars.has(cid)
 		all = all and r
-		lobby.append({"id": str(cid), "name": str(e.name), "ready": r})
+		lobby.append({"id": cid, "name": str(e.name), "ready": r, "free": not taken})
+	if state.online_chars.is_empty():
+		lobby = []  # nobody on a phone yet: nothing to show
 	if lobby != state.ai_lobby:
 		state.ai_lobby = lobby
 		state.changed.emit()

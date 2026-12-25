@@ -499,6 +499,15 @@ Altro.".repeat(300)}
 	g._on_player_read(c1, true)
 	check("ready taken back", g._start_event != "" and not g._ready_chars.has(c0))
 	var tn: int = g.story.transcript.size()
+	if st.characters().size() > 2:
+		g._on_player_read(c0, true)
+		check("phones ready, characters still free: waiting", g._start_event != "" and st.ai_lobby.size() == st.characters().size() and st.ai_lobby.any(func(x): return x.free))
+		for c in st.characters():
+			st.online_chars[str(c.id)] = true
+		for c in st.characters():
+			if str(c.id) != c0:
+				g._on_player_read(str(c.id), true)
+		g._on_player_read(c0, false)
 	g._on_player_read(c0, true)
 	check("all ready: the game starts", g._start_event == "" and st.ai_reading != "start" and st.ai_lobby.is_empty() and (g.story.transcript.size() > tn or g._reading or g._adapting))
 	st.online_chars = {}
