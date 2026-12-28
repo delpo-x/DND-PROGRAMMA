@@ -155,7 +155,7 @@ si possono ritoccare se la "sensazione" non convince.
 |---|---|
 | **Dadi** | Dadi 3D, modificatore, vantaggio/svantaggio, interruttore Tiro pubblico / Tiro segreto, chi tira e motivo |
 | **Iniziativa** | Nuovo combattimento, tiri automatici dei mostri, richiesta ai giocatori, classifica con punteggi, turno successivo, round, danni e cure, pannello del turno (azione, bersagli, tiro con tutti gli effetti) |
-| **Giocatori** | Telefoni collegati, schede dei personaggi, richieste di tiro in attesa |
+| **Giocatori** | Telefoni collegati, schede dei personaggi, passaggio di livello, richieste di tiro in attesa |
 | **Messaggi** | Fogli da mostrare ai giocatori (lettere, ritratti, simboli) e messaggi privati con ciascuno |
 | **Bestiario** | Mostri e PNG con CA, PF, iniziativa e note; duplicazione (Goblin 1, Goblin 2…); rivela ai giocatori |
 | **Missioni** | Missioni con prove richieste (abilità + CD), nascondi/rivela, esito automatico |
@@ -167,7 +167,7 @@ si possono ritoccare se la "sensazione" non convince.
 | Scheda | Cosa fa |
 |---|---|
 | **Dadi** | Dadi 3D, scorciatoie per abilità, tiri salvezza, attacchi e iniziativa, con il modificatore preso dalla scheda |
-| **Scheda** | Caratteristiche, competenze, PF, CA, attacchi e note, modificabili |
+| **Scheda** | Caratteristiche, competenze, PF, CA, attacchi, privilegi e note, modificabili; il pulsante per salire di livello quando il master dà il via |
 | **Iniziativa** | Ordine dei turni, con il proprio turno evidenziato; nel proprio turno il pannello "Cosa fai?" (anche nella scheda Dadi) |
 | **Mappa** | La mappa in gioco: si muove la propria pedina, si misura, si aprono le porte, si segnala un punto, si disegna, si accende la propria luce. Con la visione limitata si vede solo quello che vede il personaggio |
 | **Missioni** | Solo le missioni e le prove rese visibili dal master |
@@ -324,7 +324,7 @@ La casella **Cerca** accanto al menu filtra la lista: scrivi parte del nome o de
 
 - Ogni personaggio incantatore mostra i suoi slot come rombi: pieno = disponibile, vuoto = usato. Toccando un rombo pieno si usa lo slot, toccando uno vuoto lo si recupera. Funziona sia nella scheda Giocatori del master sia sul telefono del giocatore (schermata Dadi).
 - Il numero di slot si calcola da solo dalla classe e dal livello, con la tabella del Manuale del Giocatore: incantatori completi (bardo, chierico, druido, mago, stregone), paladino e ranger dal 1° livello, warlock con la Magia del Patto.
-- Il pulsante "Slot" permette di scrivere i valori a mano (per esempio per un multiclasse) togliendo il calcolo automatico.
+- Il pulsante "Slot" permette di scrivere i valori a mano togliendo il calcolo automatico. Un multiclasse scritto come "Guerriero 3 / Mago 2" si calcola da solo.
 - Il riposo lungo ripristina tutti gli slot, quello breve solo gli slot del warlock.
 
 ## Risorse di classe
@@ -333,6 +333,21 @@ La casella **Cerca** accanto al menu filtra la lista: scrivi parte del nome o de
 - Fino a 8 usi si vedono come rombi, come gli slot: pieno = disponibile, vuoto = usato. Oltre 8 (punti focus, punti stregoneria, imposizione delle mani) c'è un contatore con i pulsanti per usare 1 o 5 punti e per recuperarne 1. Funziona nella scheda Giocatori del master e sul telefono (schermata Dadi, riquadro *Risorse*). Quando un giocatore usa una risorsa dal telefono, il master riceve l'avviso.
 - Accanto a ogni risorsa c'è come torna: con il riposo breve, con il riposo lungo, oppure una al riposo breve e tutte al lungo (Ira, Incanalare divinità, Forma selvatica, Recuperare energie). I pulsanti "Riposo breve" e "Riposo lungo" le ripristinano da soli.
 - Il pulsante **Risorse** aggiunge quelle che la classe non dà: cariche di un oggetto magico, un talento, un multiclasse. Per ognuna si scrivono nome, usi massimi e come torna.
+
+## Passaggio di livello
+
+Le dodici classi del Manuale del Giocatore 2024, con quattro sottoclassi ciascuna, dal 1° al 20° livello.
+
+1. Nella scheda *Giocatori* il master preme **Fai salire il gruppo**, sceglie chi sale e fino a quale livello. Quando i PE assegnati bastano per un livello in più compare un avviso, ma il via lo dà sempre il master.
+2. Sul telefono compare il pulsante dorato **Sali al … livello**. Il giocatore risponde a una domanda per pagina: classe (anche una seconda), punti ferita (media, tiro del programma o dado vero), sottoclasse, aumento di caratteristica o talento, stile, manovre, suppliche, metamagia, incantesimi nuovi e sostituiti. Compaiono solo le scelte permesse; quelle bloccate dicono perché.
+3. L'ultima pagina riassume che cosa cambia. Solo con la conferma la scheda si aggiorna: PF, competenza, bonus degli attacchi, abilità, tiri salvezza, slot, risorse e incantesimi. Chiudendo prima non cambia nulla. Chi deve salire di più livelli ripete i passi.
+
+Per chi non ha il telefono, il master usa **Passa di livello** accanto al personaggio: stesse domande, tutte in una pagina. **Ritira il via** annulla il permesso, **Annulla** in alto riporta la scheda a prima.
+
+- **Privilegi e talenti** raccolti salendo di livello restano nella scheda, con un promemoria breve. I testi completi sono sul Manuale. I privilegi dei livelli fatti prima di usare questa procedura non vengono aggiunti da soli.
+- La classe si riconosce dal testo della scheda: "Mago", "Wizard", "Guerriero 3 / Mago 2". Se è scritta in un altro modo l'app chiede di correggerla.
+- La CA cambia solo dove il privilegio lo dice con certezza: armature e scudi restano da scrivere a mano.
+- Le tabelle delle classi (a che livello arrivano i privilegi, quanti trucchetti, incantesimi, maestrie e suppliche) sono state confrontate con il SRD 5.2. Le sottoclassi fuori dal SRD, i loro incantesimi e gran parte dei talenti sono scritti a memoria: se un dettaglio non torna, vale il Manuale.
 
 ## Lista incantesimi
 
@@ -390,7 +405,7 @@ Per le campagne fatte di una mappa del mondo a caselle, con un evento per casell
 - **Evento**: riquadro (obiettivo, PNG, segreto, fine), testo da leggere con «Leggi allo schermo» (compare sullo schermo condiviso finché non lo togli), prove come pulsanti che arrivano ai telefoni con la CD già aumentata dello scaglione, piste e rimandi ad altre caselle.
 - **Prepara scontro** (un pulsante per ogni momento della scena): copia dal bestiario della campagna i nemici della tabella delle minacce per lo scaglione, apre la mappa dello scontro con **muri, ripari, vuoti e terreno difficile già segnati** e mette i segnalini. Le scritte sui luoghi le vede solo il master, e ai telefoni arriva il nome del posto, non il titolo della scena; i nemici in più restano fuori mappa per le ondate. I nomi che non trova nel bestiario li elenca, da aggiungere a mano.
 - **Aggiornare solo le mappe**: uno zip con `dati/mappe.json` e `mappe/giocatori/`, importato con la campagna aperta, cambia mappe e terreno e lascia intatto l'avanzamento. Una mappa può anche dire se è in penombra o al buio (`luce`) e dove sono le torce (`luci`).
-- **Chiudi evento** aggiunge le tappe (anche mezze) e segna giocate tutte le caselle con lo stesso evento; se bastano per un livello in più l'app chiede se alzarlo. Le schede dei personaggi restano da aggiornare a mano.
+- **Chiudi evento** aggiunge le tappe (anche mezze) e segna giocate tutte le caselle con lo stesso evento; se bastano per un livello in più l'app chiede se alzarlo. Poi si apre "Fai salire il gruppo", già impostato sul livello nuovo (vedi *Passaggio di livello*).
 - Il repository è pubblico: le campagne con i loro segreti non vanno messe qui, si importano dal file sul tablet.
 
 ## Pannello del turno (Iniziativa)

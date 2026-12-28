@@ -64,6 +64,7 @@ func refresh() -> void:
 		UI.btn("Riposo lungo", func(): app.confirm("Riposo lungo: i personaggi con almeno 1 PF tornano ai PF massimi, recuperano dadi vita e slot e perdono un livello di indebolimento. Chi è a 0 PF non ne beneficia. Procedere?", func(): st.rest(true)), 48),
 		UI.lbl("PE da dividere", 18, UI.DIM), xp_amt,
 		UI.color_btn("Assegna PE", Color(0.45, 0.33, 0.1), func(): st.award_xp(UI.spin_value(xp_amt), "assegnati dal master"), 48),
+		UI.color_btn("Fai salire il gruppo", Color(0.18, 0.48, 0.25), func(): LevelDialog.group(app), 48),
 		UI.lbl("PE totali del gruppo: %d" % int(st.data.get("xp_total", 0)), 18, UI.DIM),
 	]), UI.PANEL, 8))
 	if st.characters().is_empty():
@@ -98,6 +99,7 @@ func refresh() -> void:
 		UI.named(amt, "Punti ferita da togliere o curare a %s" % str(ch.name))
 		var actions := UI.flow([
 			UI.btn("Scheda", edit_dialog.bind(id), 48),
+			UI.btn("Passa di livello", func(): LevelDialog.open(app, id), 48),
 			amt,
 			CombatUI.damage_btn(app, id, func(): return UI.spin_value(amt), 48),
 			UI.color_btn("Cura", Color(0.18, 0.48, 0.25), func(): st.change_hp(id, UI.spin_value(amt)), 48),
@@ -133,6 +135,12 @@ func refresh() -> void:
 			rows.append(UI.wrap_lbl(spl, 17, Color(0.7, 0.78, 0.95)))
 		if Rules.defenses_text(ch) != "":
 			rows.append(UI.wrap_lbl(Rules.defenses_text(ch), 18, Color(0.95, 0.75, 0.45)))
+		if int(ch.get("lvl_ready", 0)) > int(ch.level):
+			rows.append(UI.hbox([UI.wrap_lbl("Può salire fino al %d° livello dal telefono" % int(ch.lvl_ready), 18, UI.GOLD), UI.btn("Ritira il via", func(): st.grant_level([id], 0), 44)]))
+		elif LevelUp.level_for_xp(ch) > int(ch.level):
+			rows.append(UI.wrap_lbl("PE sufficienti per il %d° livello" % LevelUp.level_for_xp(ch), 18, UI.GOLD))
+		if not ch.get("feats", []).is_empty():
+			actions.add_child(UI.btn("Privilegi (%d)" % ch.feats.size(), func(): LevelDialog.features(app, id), 48))
 		if int(ch.hp) <= 0:
 			rows.append(_death_row(ch))
 		if str(ch.get("portrait", "")) != "":

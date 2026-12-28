@@ -583,3 +583,34 @@ body.typing .voicebtn, body.aimode .voicebtn { display: none; }
   #paper img { max-width: 100%; max-height: 60%; }
 }
 #reactModal { z-index: 58; }  /* a reaction cannot wait under an open sheet */
+
+/* guided level up */
+.lvlbtn { display: block; width: 100%; min-height: 56px; margin: 10px 0; font-family: var(--display); font-size: 19px; letter-spacing: .04em; background: linear-gradient(#e0b862, #a87a2c); border-color: #f0d490; color: #1c1006; font-weight: bold; }
+.lvlbtn.hidden { display: none; }
+.modal .box.lvl { display: flex; flex-direction: column; max-width: 560px; height: 100%; max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px - var(--safe-t) - var(--safe-b)); padding: 14px; }
+.lhead { display: flex; align-items: center; gap: 10px; color: var(--gold); font-size: 15px; }
+.lhead span:first-child { flex: 1; min-width: 0; }
+.lhead button { min-height: 44px; padding: 6px 12px; }
+.lprog { height: 4px; border-radius: 2px; background: var(--panel2); margin: 8px 0; flex: none; }
+.lprog i { display: block; height: 100%; border-radius: 2px; background: var(--gold); }
+.lbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.lbody h2 { margin: 6px 0; outline: none; }
+.lbody h3 { margin: 16px 0 6px; }
+.lcount { color: var(--gold); margin: 6px 0; font-weight: bold; }
+.lopts, .lbody { overflow-wrap: anywhere; }
+.lopt { display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 10px 14px; border-width: 2px; }
+.lopt small { display: block; color: var(--dim); font-size: 14px; line-height: 1.35; margin-top: 2px; font-weight: normal; }
+.lopt.on { border-color: var(--gold); background: #4a3424; }
+.lopt.on b::before { content: '\2713\00a0'; color: var(--gold); }
+.lopt:disabled { opacity: .55; }
+.lgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.lgrid .lopt { text-align: center; margin: 0; font-size: 20px; }
+#lvlSearch { font-size: 16px; margin-bottom: 8px; }
+.lbar { display: flex; gap: 8px; padding-top: 10px; flex: none; }
+.lbar button { flex: 1; min-height: 54px; }
+.lsum { margin: 8px 0; padding-left: 20px; }
+.lsum li { margin: 5px 0; }
+.lgain { margin: 8px 0; line-height: 1.4; }
+.lgain b { color: var(--gold); }
+.lwarn { color: #ffb3a0; }
+.feats summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-family: var(--display); color: var(--gold); font-size: 18px; }

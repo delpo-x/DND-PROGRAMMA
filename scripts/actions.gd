@@ -1499,23 +1499,22 @@ const LIGHT_WEAPONS := ["pugnale", "dagger", "spada corta", "shortsword", "scimi
 
 
 static func attacks_per_action(e: Dictionary) -> int:
-	var cls := norm(str(e.get("cls", "")))
-	var lv := int(e.get("level", 1))
 	var n := 1
 	for k in ["guerrier", "fighter", "ranger", "paladin", "barbar", "monac", "monk"]:
-		if cls.contains(k) and lv >= 5:
+		if class_level(e, [k]) >= 5:
 			n = 2
-	if cls.contains("guerrier") or cls.contains("fighter"):
-		n = 4 if lv >= 20 else (3 if lv >= 11 else n)
-	return n
+	if class_level(e, ["bard"]) >= 6 and LevelUp.sub_of(e, "bardo") == "Collegio del Valore":
+		n = 2
+	if LevelUp.has_feat(e, "Supplica: Lama assetata"):
+		n = 2
+	if LevelUp.has_feat(e, "Supplica: Lama divoratrice"):
+		n = 3
+	var lv := class_level(e, ["guerrier", "fighter"])
+	return 4 if lv >= 20 else (3 if lv >= 11 else n)
 
 
 static func _has_cls(e: Dictionary, words: Array, min_lv := 1) -> bool:
-	var cls := norm(str(e.get("cls", "")))
-	for k in words:
-		if cls.contains(k) and int(e.get("level", 1)) >= min_lv:
-			return true
-	return false
+	return class_level(e, words) >= min_lv
 
 
 static func economy(st, ref: String) -> Dictionary:
@@ -1537,7 +1536,7 @@ static func _is_bonus(a: Dictionary) -> bool:
 ## the sheet speaks of Two-Weapon Fighting.
 static func off_hand(e: Dictionary, a: Dictionary) -> Dictionary:
 	var notes := norm(str(e.get("notes", "")) + " " + str(e.get("cls", "")))
-	if notes.contains("due armi") or notes.contains("two-weapon"):
+	if notes.contains("due armi") or notes.contains("two-weapon") or LevelUp.has_feat(e, "Stile: Combattere con due armi"):
 		return a
 	var b := a.duplicate(true)
 	b.dmg = without_mod(e, a, str(a.dmg))

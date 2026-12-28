@@ -35,6 +35,7 @@ const ROUTES := {
 	"/common.js": ["common.js", "application/javascript; charset=utf-8"],
 	"/dice3d.js": ["dice3d.js", "application/javascript; charset=utf-8"],
 	"/mapview.js": ["mapview.js", "application/javascript; charset=utf-8"],
+	"/levelup.js": ["levelup.js", "application/javascript; charset=utf-8"],
 	"/style.css": ["style.css", "text/css; charset=utf-8"],
 	"/sfx/tok1.wav": ["sfx/tok1.wav", "audio/wav"],
 	"/sfx/tok2.wav": ["sfx/tok2.wav", "audio/wav"],
@@ -742,6 +743,21 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 				else:
 					send(id, {"t": "toast", "text": res})
 					player_message.emit(res)
+		"lvl", "lvl_do":  # guided level up, only while the master allows it
+			if c.role != "player" or c.char_id == "":
+				return false
+			var ch := state.find_entity(c.char_id)
+			if ch.is_empty() or int(ch.get("lvl_ready", 0)) <= int(ch.get("level", 1)):
+				send(id, {"t": "toast", "text": "Il master non ha ancora dato il via al passaggio di livello"})
+				return false
+			var picks: Dictionary = msg.picks if msg.get("picks") is Dictionary else {}
+			if msg.t == "lvl":
+				send(id, {"t": "lvl", "plan": LevelUp.plan(ch, str(msg.get("cls", "")), picks)})
+				return false
+			var up := state.level_up(c.char_id, str(msg.get("cls", "")), picks)
+			send(id, {"t": "lvl_done", "ok": up.ok, "error": str(up.error), "lines": up.get("lines", []), "gained": up.get("gained", [])})
+			if up.ok:
+				player_message.emit("%s sale al %d° livello" % [ch.name, int(ch.level)])
 		"death_save":
 			if c.role == "player" and c.char_id != "":
 				if state.ai_master:  # the game rolls it, on the character's turn

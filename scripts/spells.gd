@@ -147,7 +147,7 @@ const LIST: Array = [
 	["Crescita di spine|spike growth", 2, "effect", "", "", "", false, "", 1, true, "", "", "Sfera di 6 m: 2d4 perforanti ogni 1,5 m percorsi, terreno difficile", "A", 45.0, ""],
 	["Fiamma perenne|continual flame", 2, "effect", "", "", "", false, "", 1, false, "", "", "Luce che non si spegne", "A", 1.5, ""],
 	["Folata di vento|gust of wind", 2, "save", "FOR", "", "", false, "", 0, true, "", "push=4.5 self again=B", "Linea di 18 m, larga 3 m", "A", 0.0, ""],
-	["Fonte di chiaro di luna|fount of moonlight|moonlight fount", 2, "effect", "", "", "", false, "", 1, true, "", "", "Resistenza ai danni radiosi, +2d6 radioso ai colpi in mischia", "B", 0.0, ""],
+	["Fonte di chiaro di luna|fount of moonlight|moonlight fount", 4, "effect", "", "", "", false, "", 1, true, "", "", "Resistenza ai danni radiosi, +2d6 radioso ai colpi in mischia", "B", 0.0, ""],
 	["Forza fantasmatica|allucinazione di forza|phantasmal force", 2, "save", "INT", "", "", false, "", 1, true, "", "", "L'illusione infligge 2d8 psichici a ogni tuo turno", "A", 18.0, ""],
 	["Frantumare|shatter", 2, "save", "COS", "3d8", "Tuono", true, "", 0, false, "1d8", "", "Sfera di 3 m; i costrutti hanno svantaggio", "A", 18.0, "circle3"],
 	["Freccia acida|freccia acida di melf|acid arrow|melf's acid arrow", 2, "attack", "", "4d4", "Acido", false, "", 1, false, "1d4", "", "Se colpisce, altri 2d4 acido alla fine del suo prossimo turno; se manca, metà dei danni iniziali", "A", 27.0, ""],

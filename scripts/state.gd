@@ -27,7 +27,7 @@ const PORTRAIT_DIR := "user://ritratti"
 ## copied here, so a group's sheets are imported only once.
 const HEROES := "user://eroi.json"
 ## Fields that belong to one table, not to the hero.
-const HERO_SKIP := ["id", "portrait", "player", "space"]
+const HERO_SKIP := ["id", "portrait", "player", "space", "lvl_ready"]
 const PORTRAIT_SIDE := 384
 const MAP_MAX_SIDE := 3072  # bigger pictures are scaled down (phones)
 
@@ -524,6 +524,11 @@ func _normalize(j: Dictionary) -> Dictionary:
 		ch.death_ko = int(ch.get("death_ko", 0))
 		ch.xp = int(ch.get("xp", 0))
 		ch.inspiration = bool(ch.get("inspiration", false))
+		ch.lvl_ready = int(ch.get("lvl_ready", 0))
+		if not ch.get("subs") is Dictionary:
+			ch.subs = {}
+		if not ch.get("feats") is Array:
+			ch.feats = []
 		if not ch.get("res_used") is Dictionary:
 			ch.res_used = {}
 		if not ch.get("res_custom") is Array:
@@ -1178,11 +1183,53 @@ func award_xp(total: int, reason := "") -> void:
 	if total <= 0 or pcs.is_empty():
 		return
 	var each := int(total / pcs.size())
+	var ready: Array = []
 	for ch in pcs:
+		var before := LevelUp.level_for_xp(ch)
 		ch.xp = int(ch.get("xp", 0)) + each
+		if LevelUp.level_for_xp(ch) > maxi(before, int(ch.level)):
+			ready.append("%s (%d°)" % [ch.name, LevelUp.level_for_xp(ch)])
 	data.xp_total = int(data.get("xp_total", 0)) + total
 	chronicle_add("xp", "%d PE guadagnati%s: %d a testa" % [total, (" (%s)" % reason) if reason != "" else "", each])
+	if not ready.is_empty():
+		notice.emit("PE sufficienti per salire di livello: %s" % ", ".join(ready))
 	touch()
+
+
+## Lets characters go up to a level with the guided steps, on the phone or
+## here. Returns the names of those who still have to climb.
+func grant_level(ids: Array, target: int) -> Array:
+	var out: Array = []
+	for ch in characters():
+		if ids.has(ch.id):
+			ch.lvl_ready = clampi(target, 0, 20) if target > int(ch.level) else 0
+			if int(ch.lvl_ready) > 0:
+				out.append(str(ch.name))
+	touch()
+	return out
+
+
+## Takes a character to the next level with the answers of the guided steps.
+## Returns {ok, error, lines, sheet}, see LevelUp.finish.
+func level_up(id: String, cls: String, picks: Dictionary) -> Dictionary:
+	var ch := find_entity(id)
+	if ch.is_empty() or not is_pc(id):
+		return {"ok": false, "error": "Personaggio non trovato"}
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var r := LevelUp.finish(ch, cls, picks, rng)
+	if not r.ok:
+		return r
+	for k in r.sheet:
+		ch[k] = r.sheet[k]
+	if int(ch.get("lvl_ready", 0)) <= int(ch.level):
+		ch.lvl_ready = 0
+	_sync_combatant_mod(id)
+	if persist:
+		hero_save(ch)
+	chronicle_add("personaggio", "%s sale al %d° livello (%s %d)" % [ch.name, int(ch.level), ClassData.CLASSES[r.cls].name, int(r.cls_lv)])
+	touch()
+	return r
 
 
 ## Short rest: just noted (hit dice are spent by the players).
@@ -1212,8 +1259,9 @@ func rest(long: bool) -> void:
 	else:
 		# Pact Magic slots come back on a short rest.
 		for ch in characters():
-			if Rules.caster_kind(str(ch.cls)) == "pact":
-				ch.slots_used = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+			var pact := Rules.pact_slots(ch)
+			if pact[1] > 0:
+				ch.slots_used[pact[0] - 1] = maxi(0, int(ch.slots_used[pact[0] - 1]) - pact[1])
 			# resources: "short" all back, "short1" one use back
 			var used: Dictionary = ch.get("res_used", {})
 			for r in Rules.resources(ch):

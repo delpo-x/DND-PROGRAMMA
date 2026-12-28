@@ -57,6 +57,7 @@
 
   <!-- dadi -->
   <section id="v-dice" class="view">
+    <button class="lvlbtn hidden"></button>
     <div id="deathCard" class="card hidden death"></div>
     <div id="aiBox" class="card hidden aibox"></div>
     <div class="turnbox"></div>
@@ -95,6 +96,7 @@
 
   <!-- scheda -->
   <section id="v-sheet" class="view hidden">
+    <button class="lvlbtn hidden"></button>
     <div class="card portrait">
       <div class="pframe" id="pFrame"></div>
       <div class="ptext">
@@ -145,6 +147,7 @@
   <div id="paperBody"><div id="paperPic"><img id="paperImg" alt=""></div><p id="paperText"></p></div>
   <button id="paperClose">Chiudi</button>
 </div></div>
+<div id="lvlModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Passaggio di livello"><div class="box lvl" id="lvlBox"></div></div>
 <div id="rollMenu" class="modal hidden"><div class="box" id="rollMenuBox"></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="hurt" role="status"></div>
@@ -152,6 +155,7 @@
 <script src="/common.js"></script>
 <script src="/dice3d.js"></script>
 <script src="/mapview.js"></script>
+<script src="/levelup.js"></script>
 <script>
 (function () {
   'use strict';
@@ -170,6 +174,8 @@
     $('banner').classList.toggle('hidden', st === 'open');
     $('banner').textContent = st === 'connecting' ? 'Connessione al tavolo del master...' : 'Connessione persa: riprovo...';
   });
+
+  var guide = new LevelGuide(link, function (t) { toast(t); });
 
   // Parametri facoltativi per le prove (?char=c1&tab=sheet&roll=1)
   var Q = {};
@@ -225,6 +231,10 @@
     } else if (m.t === 'fx') {
       fxs.push(m.e);
       runFx();
+    } else if (m.t === 'lvl') {
+      guide.onPlan(m.plan);
+    } else if (m.t === 'lvl_done') {
+      guide.onDone(m);
     } else if (m.t === 'measure') {
       mapView.setRemote(m.id, m.who, m.m);
     } else if (m.t === 'ink') {
@@ -551,6 +561,7 @@
     var hp = 'PF ' + S.me.hp + '/' + S.me.hp_max + (S.me.hp_temp > 0 ? ' +' + S.me.hp_temp : '') + '  CA ' + S.me.ac;
     $('topHp').textContent = hp;
     $('topHp').className = 'hp' + (S.me.hp <= 0 ? ' down' : (S.me.hp * 2 <= S.me.hp_max ? ' low' : ''));
+    guide.update(S.me);
     renderShortcuts();
     renderDice();
     renderPortrait();
@@ -1065,6 +1076,11 @@
     h += '<h2>Incantesimi</h2><div class="card" id="spellList">';
     (me.spells || []).forEach(function (sp, i) { h += spellRow(sp, i); });
     h += '</div><button id="addSpell" style="width:100%">+ Aggiungi incantesimo</button>';
+    if ((me.feats || []).length) {
+      h += '<details class="card feats"><summary>Privilegi e talenti (' + me.feats.length + ')</summary>' + me.feats.map(function (f) {
+        return '<p class="lgain"><b>' + esc(f.n) + '</b> <span class="dim">' + esc(f.l) + '</span>' + (f.t ? '<br>' + esc(f.t) : '') + '</p>';
+      }).join('') + '</details>';
+    }
     h += '<h2>Note</h2><textarea data-k="notes">' + esc(me.notes || '') + '</textarea>';
     h += '<p class="dim">Le modifiche vengono salvate da sole e il master le vede subito.</p>';
     return h;

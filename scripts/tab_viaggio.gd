@@ -302,10 +302,12 @@ func _close(cell: String) -> void:
 	var lv := Viaggio.close_event(st, cell)
 	var cur := int(Viaggio.state(st).livello)
 	if lv > cur:
-		app.confirm("Con %s tappe il gruppo può salire al livello %d. Alzo il livello del viaggio?\nLe schede dei personaggi restano da aggiornare a mano." % [Viaggio.tappe_txt(float(Viaggio.state(st).tappe)), lv],
+		app.confirm("Con %s tappe il gruppo può salire al livello %d. Alzo il livello del viaggio?\nPoi scegli chi sale: ogni giocatore fa i suoi passi dal telefono." % [Viaggio.tappe_txt(float(Viaggio.state(st).tappe)), lv],
 			func():
 				Viaggio.set_counter(st, "livello", lv)
-				app.toast("Livello %d: scaglione %s" % [lv, str(Viaggio.tier(st).get("nome", ""))]))
+				app.toast("Livello %d: scaglione %s" % [lv, str(Viaggio.tier(st).get("nome", ""))])
+				if st.characters().any(func(c): return int(c.level) < lv):
+					LevelDialog.group(app, lv))
 
 
 func _fight(ev: Dictionary, fight := {}) -> void:

@@ -135,7 +135,7 @@ static func blank_character(cname: String) -> Dictionary:
 		"saves": [], "skills": {}, "init_bonus": 0, "attacks": [], "notes": "", "conditions": "",
 		"resist": "", "vuln": "", "immune": "", "portrait": "",
 		"spells": [], "slots_auto": true, "slots_max": [0, 0, 0, 0, 0, 0, 0, 0, 0], "slots_used": [0, 0, 0, 0, 0, 0, 0, 0, 0],
-		"res_used": {}, "res_custom": [],
+		"res_used": {}, "res_custom": [], "subs": {}, "feats": [], "lvl_ready": 0,
 	}
 
 
@@ -220,6 +220,20 @@ static func merge_sheet(ch: Dictionary, src: Dictionary) -> void:
 				})
 		sp.sort_custom(func(x, y): return x.lvl < y.lvl or (x.lvl == y.lvl and str(x.name) < str(y.name)))
 		ch["spells"] = sp
+	# written by the guided level up, see LevelUp
+	if src.get("subs") is Dictionary:
+		var subs := {}
+		for k in src["subs"]:
+			if ClassData.CLASSES.has(str(k)) and ClassData.CLASSES[str(k)].subs.has(str(src["subs"][k])):
+				subs[str(k)] = str(src["subs"][k])
+		ch["subs"] = subs
+	if src.get("feats") is Array:
+		var feats: Array = []
+		for f in src["feats"]:
+			if f is Dictionary and feats.size() < 120 and str(f.get("n", "")).strip_edges() != "":
+				feats.append({"n": str(f.n).left(80), "t": str(f.get("t", "")).left(400), "l": str(f.get("l", "")).left(40)})
+		ch["feats"] = feats
+	sync_slots(ch)
 
 
 # ------------------------------------------- from the Player's Handbook 2024
@@ -423,6 +437,19 @@ const FULL_CASTER_SLOTS: Array = [
 ]
 
 
+## [[class, level], ...] of a class text: "Guerriero 3 / Barbaro 2" each at its
+## own level, "Guerriero" at the level of the character.
+static func class_parts(cls: String, level: int) -> Array:
+	if not cls.contains("/"):
+		var one := RegEx.create_from_string("\\s+\\d+\\s*$").sub(cls.strip_edges(), "")
+		return [] if one == "" else [[one, level]]
+	var out: Array = []
+	for part in cls.split("/", false):
+		var m := RegEx.create_from_string("^\\s*(.+?)\\s*(\\d+)\\s*$").search(part)
+		out.append([m.get_string(1), int(m.get_string(2))] if m else [part.strip_edges(), level])
+	return out
+
+
 ## "full", "half" (paladin, ranger), "pact" (warlock) or "" (no slots).
 static func caster_kind(cls: String) -> String:
 	var c := cls.to_lower()
@@ -455,6 +482,53 @@ static func default_slots(cls: String, level: int) -> Array:
 	return out
 
 
+## Maximum slots of a sheet: one class, several (their levels add up, half for
+## paladin and ranger, a third for the two subclasses with wizard spells) and
+## the few of the warlock, which here share the same boxes.
+static func slots_for(ch: Dictionary) -> Array:
+	var parts := class_parts(str(ch.get("cls", "")), int(ch.get("level", 1)))
+	var casters: Array = []  # [kind, class, level]
+	for p in parts:
+		var kind := caster_kind(str(p[0]))
+		if kind == "" and int(p[1]) >= 3 and _wizardly(ch, str(p[0])):
+			kind = "third"
+		if kind != "":
+			casters.append([kind, str(p[0]), int(p[1])])
+	var out: Array = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+	var spells := casters.filter(func(c): return c[0] != "pact")
+	if spells.size() == 1:
+		var c: Array = spells[0]
+		out = FULL_CASTER_SLOTS[ceili(clampi(c[2], 1, 20) / 3.0) - 1].duplicate() if c[0] == "third" else default_slots(c[1], c[2])
+	elif spells.size() > 1:
+		var sum := 0
+		for c in spells:
+			sum += int(c[2]) if c[0] == "full" else (ceili(c[2] / 2.0) if c[0] == "half" else floori(c[2] / 3.0))
+		out = FULL_CASTER_SLOTS[clampi(sum, 1, 20) - 1].duplicate()
+	var pact := pact_slots(ch)
+	if pact[1] > 0:
+		out[pact[0] - 1] = mini(9, int(out[pact[0] - 1]) + pact[1])
+	return out
+
+
+## [spell level, number] of the warlock's slots, [1, 0] without them.
+static func pact_slots(ch: Dictionary) -> Array:
+	for p in class_parts(str(ch.get("cls", "")), int(ch.get("level", 1))):
+		if caster_kind(str(p[0])) == "pact":
+			var s := default_slots(str(p[0]), int(p[1]))
+			for i in 9:
+				if int(s[i]) > 0:
+					return [i + 1, int(s[i])]
+	return [1, 0]
+
+
+## Fighter or rogue of the subclass that learns wizard spells.
+static func _wizardly(ch: Dictionary, part: String) -> bool:
+	var id := LevelUp.class_id(part)
+	if id == "":
+		return false
+	return ClassData.CLASSES[id].subs.get(LevelUp.sub_of(ch, id), {}).has("caster")
+
+
 ## Keeps slots_max / slots_used valid; while slots_auto is on the maximum
 ## follows class and level.
 static func sync_slots(ch: Dictionary) -> void:
@@ -462,7 +536,7 @@ static func sync_slots(ch: Dictionary) -> void:
 		ch["slots_auto"] = true
 	var mx: Array = ch.get("slots_max", [])
 	if bool(ch.slots_auto) or mx.size() != 9:
-		mx = default_slots(str(ch.get("cls", "")), int(ch.get("level", 1)))
+		mx = slots_for(ch)
 	var used: Array = ch.get("slots_used", [])
 	var u2: Array = []
 	for i in 9:
@@ -494,9 +568,8 @@ static func _by_level(level: int, rows: Array) -> int:
 static func class_resources(cls: String, level: int, ab: Dictionary) -> Array:
 	if cls.contains("/"):  # "Guerriero 3 / Barbaro 2": each class at its own level
 		var all: Array = []
-		for part in cls.split("/", false):
-			var m := RegEx.create_from_string("^\\s*(.+?)\\s*(\\d+)\\s*$").search(part)
-			for r in class_resources(m.get_string(1) if m else part.strip_edges(), int(m.get_string(2)) if m else level, ab):
+		for part in class_parts(cls, level):
+			for r in class_resources(part[0], part[1], ab):
 				if not all.any(func(x): return x.key == r.key):
 					all.append(r)
 		return all
@@ -542,6 +615,9 @@ static func class_resources(cls: String, level: int, ab: Dictionary) -> Array:
 static func resources(ch: Dictionary) -> Array:
 	var out: Array = class_resources(str(ch.get("cls", "")), int(ch.get("level", 1)), ch.get("ab", {}))
 	var custom: Array = ch.get("res_custom", [])
+	for r in LevelUp.resources(ch):  # unless the sheet already has it, written by hand
+		if not out.any(func(x): return x.key == r.key) and not custom.any(func(x): return Actions.norm(str(x.get("name", ""))) == Actions.norm(r.name)):
+			out.append(r)
 	for i in custom.size():
 		var r: Dictionary = custom[i]
 		out.append({"key": "c%d" % i, "name": str(r.get("name", "")), "max": clampi(int(r.get("max", 1)), 1, 999),
@@ -569,7 +645,12 @@ static func spell_ability(cls: String) -> String:
 
 ## [save DC, spell attack bonus, ability] = 8 + prof + mod, prof + mod.
 static func spell_numbers(ch: Dictionary) -> Array:
-	var ab := spell_ability(str(ch.get("cls", "")))
+	var ab := ""
+	for p in class_parts(str(ch.get("cls", "")), int(ch.get("level", 1))):
+		if ab == "":
+			ab = spell_ability(str(p[0]))
+		if ab == "" and int(p[1]) >= 3 and _wizardly(ch, str(p[0])):
+			ab = "INT"
 	if ab == "":
 		return []
 	var m := mod(ch.get("ab", {}).get(ab, 10)) + int(ch.get("prof", 2))

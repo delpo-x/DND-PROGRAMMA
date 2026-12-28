@@ -457,7 +457,8 @@ func show_modal(title_text: String, content: Control, buttons: Array = [], width
 	box.add_child(UI.title(title_text))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(0, mini(int(vp.y) - 220, maxi(120, int(content.get_combined_minimum_size().y) + 10)))
+	var limit := int(vp.y) - 220
+	sc.custom_minimum_size = Vector2(0, mini(limit, maxi(120, int(content.get_combined_minimum_size().y) + 10)))
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(content)
 	box.add_child(sc)
@@ -469,6 +470,15 @@ func show_modal(title_text: String, content: Control, buttons: Array = [], width
 	if buttons.is_empty():
 		row.add_child(UI.color_btn("Chiudi", UI.PANEL2, close_modal, 56))
 	box.add_child(row)
+	_grow_modal(sc, content, limit)
+
+
+## Wrapped text knows its height only once laid out: the window grows then.
+func _grow_modal(sc, content, limit: int) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(sc) and is_instance_valid(content) and not sc.is_queued_for_deletion():
+		sc.custom_minimum_size.y = maxf(sc.custom_minimum_size.y, minf(limit, content.get_combined_minimum_size().y + 10))
 
 
 func close_modal() -> void:
