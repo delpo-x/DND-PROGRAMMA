@@ -344,6 +344,17 @@ Scheda **Mappa** del master.
 - Sul telefono ogni giocatore trascina solo la propria pedina (*La mia pedina* la mette al centro, due dita per lo zoom). Il turno in corso ha l'anello giallo, chi è a 0 PF una X rossa.
 - Le immagini delle mappe restano sul dispositivo del master (cartella dati dell'app, sottocartella `mappe`): l'esportazione della campagna in JSON salva griglia e pedine ma non l'immagine.
 
+## Viaggio: campagne a caselle
+
+Per le campagne fatte di una mappa del mondo a caselle, con un evento per casella. Si importano da Campagne, «Importa campagna da file», scegliendo lo zip della campagna invece del JSON. Lo zip contiene `*.dndtavolo.json`, `dati/campagna.json`, `dati/stato-iniziale.json`, `mappe/mappa-master.jpg` e `mappe/giocatori/*.png`. L'app copia mappe e dati del libro in una cartella sua: nella campagna salvata resta solo l'avanzamento.
+
+- **Mappa del mondo** (solo sul tablet del master, ai telefoni non arriva): tocchi una casella e a destra si apre il suo evento. In verde la casella del gruppo, in blu le vicine, in oro il percorso fatto, scurite quelle già giocate.
+- **Contatori** in alto: Ombra (0–12), tappe, livello, Corruzione, scaglione con il bonus alle CD. Sotto compaiono gli effetti delle soglie raggiunte.
+- **Evento**: riquadro (obiettivo, PNG, segreto, fine), testo da leggere con «Leggi allo schermo» (compare sullo schermo condiviso finché non lo togli), prove come pulsanti che arrivano ai telefoni con la CD già aumentata dello scaglione, piste e rimandi ad altre caselle.
+- **Prepara scontro**: copia dal bestiario della campagna i nemici della tabella delle minacce per lo scaglione, apre la mappa dello scontro e mette i segnalini; i nemici in più restano fuori mappa per le ondate. I nomi che non trova nel bestiario li elenca, da aggiungere a mano.
+- **Chiudi evento** aggiunge le tappe; se bastano per un livello in più l'app chiede se alzarlo. Le schede dei personaggi restano da aggiornare a mano.
+- Il repository è pubblico: le campagne con i loro segreti non vanno messe qui, si importano dal file sul tablet.
+
 ## Pannello del turno (Iniziativa)
 Durante un combattimento, in cima alla scheda Iniziativa c'è il pannello di chi ha il turno.
 - **Cosa fa**: un pulsante per ogni azione. Per un personaggio sono gli attacchi della scheda e gli incantesimi preparati (numeri presi dalla scheda: bonus d'attacco, CD, caratteristica da incantatore). Per un mostro sono gli attacchi letti dalle note del Bestiario ("Scimitarra +4, 1d6+2", "Due attacchi", "Soffio... TS Des CD 13", "Incantesimi CD 14: ..."). L'ultima voce, "Azione personalizzata", si compila a mano.
