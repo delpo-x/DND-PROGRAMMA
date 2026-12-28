@@ -18,7 +18,7 @@ func setup(a) -> void:
 	kind_opt = UI.option(kinds, 0, func(_i): refresh(), 200)
 	vis_opt = UI.option(["Pubblici e segreti", "Solo pubblici", "Solo segreti"], 0, func(_i): refresh(), 230)
 	add_child(UI.flow([UI.lbl("Chi", 18, UI.DIM), who_opt, UI.lbl("Tipo", 18, UI.DIM), kind_opt, vis_opt, UI.spacer(),
-		UI.color_btn("Esporta CSV", Color(0.2, 0.36, 0.6), _export, 52)]))
+		UI.color_btn("Esporta CSV", UI.INFO, _export, 52)]))
 	info_lbl = UI.wrap_lbl("", 17, UI.DIM)
 	add_child(info_lbl)
 	list = UI.vbox([], 4)
@@ -75,12 +75,12 @@ func _row(e: Dictionary) -> Control:
 	var who := UI.lbl(str(e.who), 20, Color.WHITE)
 	who.custom_minimum_size = Vector2(150, 0)
 	row.add_child(who)
-	var k := UI.lbl(str(e.kind), 18, UI.GOLD)
+	var k := UI.lbl(str(e.kind), 18, UI.ACCENT)
 	k.custom_minimum_size = Vector2(120, 0)
 	row.add_child(k)
 	row.add_child(UI.wrap_lbl("%s   dadi: %s%s" % [e.formula, " ".join(dice), ("   motivo: %s" % e.reason) if str(e.reason) != "" else ""], 18))
 	if int(e.nat) == 20:
-		row.add_child(UI.lbl("20 NAT.", 18, UI.GOLD))
+		row.add_child(UI.lbl("20 NAT.", 18, UI.ACCENT))
 	elif int(e.nat) == 1:
 		row.add_child(UI.lbl("1 NAT.", 18, UI.RED))
 	if e.outcome != "":
@@ -90,9 +90,9 @@ func _row(e: Dictionary) -> Control:
 	tot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(tot)
 	if bool(e.get("manual", false)):
-		row.add_child(UI.lbl("dadi veri", 16, UI.GOLD))
+		row.add_child(UI.lbl("dadi veri", 16, UI.HEAD))
 	row.add_child(UI.lbl("SEGRETO" if e.secret else "pubblico", 16, UI.RED if e.secret else UI.DIM))
-	return UI.card(row, Color(0.2, 0.1, 0.1) if e.secret else UI.PANEL, 8)
+	return UI.card(row, UI.PANEL.lerp(UI.MAGIC, 0.12) if e.secret else UI.PANEL, 8)
 
 
 func export_csv() -> String:
@@ -129,7 +129,7 @@ func _export() -> void:
 	else:
 		box.add_child(UI.wrap_lbl("Non è stato possibile salvare il file su questo dispositivo.", 20, UI.RED))
 	box.add_child(UI.wrap_lbl("Puoi anche scaricarlo da un PC sulla stessa rete Wi-Fi aprendo questo indirizzo (link privato del master, contiene anche i tiri segreti):", 18, UI.DIM))
-	box.add_child(UI.lbl(url, 20, UI.GOLD))
+	box.add_child(UI.lbl(url, 20, UI.ACCENT))
 	var tex := TextureRect.new()
 	tex.texture = app.qr_texture(url)
 	tex.custom_minimum_size = Vector2(220, 220)

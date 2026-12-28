@@ -10,9 +10,9 @@ const TRAY_W := 16.0
 const TRAY_D := 10.0
 const SIZES := {4: 1.25, 6: 0.95, 8: 1.05, 10: 1.05, 12: 1.1, 20: 1.15}
 const COLORS := {
-	"d4": Color(0.18, 0.55, 0.34), "d6": Color(0.92, 0.88, 0.8), "d8": Color(0.23, 0.43, 0.82),
-	"d10": Color(0.54, 0.25, 0.78), "d12": Color(0.82, 0.48, 0.12), "d20": Color(0.7, 0.12, 0.16),
-	"d100t": Color(0.25, 0.25, 0.28), "d100u": Color(0.42, 0.42, 0.46),
+	"d4": Color("23b57a"), "d6": Color("e8eef3"), "d8": Color("2f8fe0"),
+	"d10": Color("7f63f0"), "d12": Color("e8a51e"), "d20": Color("ff6a30"),
+	"d100t": Color("3a4756"), "d100u": Color("5c6d80"),
 }
 const GRAVITY_SCALE := 2.6
 const MAX_TIME := 8.0
@@ -31,9 +31,9 @@ func _ready() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.05, 0.035, 0.03)
+	env.background_color = UI.BG
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.56, 0.5)
+	env.ambient_light_color = Color(0.6, 0.66, 0.74)
 	env.ambient_light_energy = 0.7
 	we.environment = env
 	add_child(we)
@@ -53,32 +53,30 @@ func _ready() -> void:
 	cam.position = Vector3(0, 19.0, 9.0)
 	add_child(cam)
 	cam.look_at(Vector3(0, 0, 1.2))
-	# green baize with a faint nap, dark walnut frame with grain, brass trim
-	var felt := StandardMaterial3D.new()
-	felt.albedo_color = Color(0.1, 0.27, 0.17)
-	felt.albedo_texture = _noise_tex(0.09, Vector2(1, 1), Color(0.8, 0.8, 0.8), Color(1, 1, 1))
-	felt.uv1_scale = Vector3(3, 2, 1)
-	felt.roughness = 1.0
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.3, 0.16, 0.08)
-	wood.albedo_texture = _noise_tex(0.02, Vector2(1, 14), Color(0.62, 0.5, 0.42), Color(1, 0.92, 0.82))
-	wood.roughness = 0.55
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color(0.72, 0.55, 0.26)
-	brass.metallic = 0.8
-	brass.roughness = 0.35
-	_box(Vector3(TRAY_W + 1.2, 1.0, TRAY_D + 1.2), Vector3(0, -0.5, 0), felt)
+	# matte graphite mat, darker frame, one thin ember line
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.13, 0.165, 0.205)
+	mat.albedo_texture = _noise_tex(0.09, Vector2(1, 1), Color(0.93, 0.93, 0.93), Color(1, 1, 1))
+	mat.uv1_scale = Vector3(3, 2, 1)
+	mat.roughness = 1.0
+	var frame := StandardMaterial3D.new()
+	frame.albedo_color = Color(0.055, 0.07, 0.09)
+	frame.roughness = 0.7
+	var trim := StandardMaterial3D.new()
+	trim.albedo_color = UI.ACCENT
+	trim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_box(Vector3(TRAY_W + 1.2, 1.0, TRAY_D + 1.2), Vector3(0, -0.5, 0), mat)
 	var h := 1.0
 	var t := 0.6
-	_box(Vector3(TRAY_W + 2 * t, h, t), Vector3(0, h / 2, -TRAY_D / 2 - t / 2), wood)
-	_box(Vector3(TRAY_W + 2 * t, h, t), Vector3(0, h / 2, TRAY_D / 2 + t / 2), wood)
-	_box(Vector3(t, h, TRAY_D), Vector3(-TRAY_W / 2 - t / 2, h / 2, 0), wood)
-	_box(Vector3(t, h, TRAY_D), Vector3(TRAY_W / 2 + t / 2, h / 2, 0), wood)
-	# thin brass strip along the inner top edge of the frame (visual only)
+	_box(Vector3(TRAY_W + 2 * t, h, t), Vector3(0, h / 2, -TRAY_D / 2 - t / 2), frame)
+	_box(Vector3(TRAY_W + 2 * t, h, t), Vector3(0, h / 2, TRAY_D / 2 + t / 2), frame)
+	_box(Vector3(t, h, TRAY_D), Vector3(-TRAY_W / 2 - t / 2, h / 2, 0), frame)
+	_box(Vector3(t, h, TRAY_D), Vector3(TRAY_W / 2 + t / 2, h / 2, 0), frame)
+	# thin ember strip along the inner top edge of the frame (visual only)
 	for z in [-TRAY_D / 2 + 0.03, TRAY_D / 2 - 0.03]:
-		_deco(Vector3(TRAY_W, 0.06, 0.06), Vector3(0, h + 0.01, z), brass)
+		_deco(Vector3(TRAY_W, 0.06, 0.06), Vector3(0, h + 0.01, z), trim)
 	for x in [-TRAY_W / 2 + 0.03, TRAY_W / 2 - 0.03]:
-		_deco(Vector3(0.06, 0.06, TRAY_D), Vector3(x, h + 0.01, 0), brass)
+		_deco(Vector3(0.06, 0.06, TRAY_D), Vector3(x, h + 0.01, 0), trim)
 	# invisible tall walls and lid keep the dice inside
 	_box(Vector3(TRAY_W + 4, 20, 1), Vector3(0, 10, -TRAY_D / 2 - 0.5), null)
 	_box(Vector3(TRAY_W + 4, 20, 1), Vector3(0, 10, TRAY_D / 2 + 0.5), null)
@@ -87,7 +85,7 @@ func _ready() -> void:
 	_box(Vector3(TRAY_W + 4, 1, TRAY_D + 4), Vector3(0, 14, 0), null)
 
 
-## Tileable noise used as a subtle texture (baize nap, wood grain).
+## Tileable noise used as a subtle texture (the mat).
 func _noise_tex(freq: float, stretch: Vector2, dark: Color, light: Color) -> NoiseTexture2D:
 	var n := FastNoiseLite.new()
 	n.frequency = freq
@@ -206,7 +204,7 @@ func _make_die(type: String, i: int, n: int) -> Dictionary:
 	mi.mesh = _mesh(type, sides, r)
 	body.add_child(mi)
 	var labels: Array = []
-	var text_col := Color(0.08, 0.06, 0.05) if type == "d6" else Color(1.0, 0.93, 0.72)
+	var text_col := Color(0.06, 0.08, 0.1) if type in ["d6", "d12", "d20", "d4"] else Color.WHITE
 	if sides == 4:
 		for vi in g.verts.size():
 			labels.append(label_for(type, vi + 1))
@@ -256,7 +254,8 @@ func _label(body: Node3D, text: String, pos: Vector3, nor: Vector3, up: Vector3,
 	l.font_size = 64
 	l.outline_size = 10
 	l.modulate = col
-	l.outline_modulate = Color(0, 0, 0, 0.85) if col.v > 0.5 else Color(1, 1, 1, 0.25)
+	l.font = UI.display_font()
+	l.outline_modulate = Color(0, 0, 0, 0.6) if col.v > 0.5 else Color(1, 1, 1, 0.0)
 	l.pixel_size = height / 64.0
 	l.double_sided = false
 	l.shaded = false

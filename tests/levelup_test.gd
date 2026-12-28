@@ -290,6 +290,7 @@ func _table() -> void:
 	st.update_character(k.id, {"cls": "Warlock 3 / Mago 2", "level": 5})
 	k = st.find_entity(k.id)
 	k.slots_used = [2, 2, 0, 0, 0, 0, 0, 0, 0]
+	k.res_used = {"arcane": 1}  # already spent today
 	st.rest(false)
 	check("riposo breve: tornano solo gli slot del patto", k.slots_used[0] == 2 and k.slots_used[1] == 0, k.slots_used)
 	net.free()

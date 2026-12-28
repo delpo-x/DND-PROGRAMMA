@@ -24,7 +24,7 @@ func _init() -> void:
 	dice.counts = {}
 	dice.mod = 2
 	dice._toggle_manual()
-	_check("button text in real-dice mode", dice.roll_btn.text == "INSERISCI TIRO", dice.roll_btn.text)
+	_check("button text in real-dice mode", dice.roll_btn.text == "Inserisci tiro", dice.roll_btn.text)
 	dice._set_adv("adv")
 	dice.roll_now()
 	await process_frame

@@ -11,10 +11,10 @@ var amounts: Dictionary = {}
 func setup(a) -> void:
 	app = a
 	add_child(UI.flow([
-		UI.color_btn("+ Nuovo personaggio", Color(0.18, 0.42, 0.25), _new_char, 56),
-		UI.color_btn("Importa da PDF", Color(0.45, 0.3, 0.1), _import_pdf, 56),
-		UI.color_btn("Archivio eroi", Color(0.25, 0.3, 0.5), _heroes_dialog, 56),
-		UI.color_btn("Richiedi un tiro ai giocatori", Color(0.2, 0.36, 0.6), func(): request_dialog([]), 56),
+		UI.color_btn("+ Nuovo personaggio", UI.ACCENT, _new_char, 56),
+		UI.color_btn("Importa da PDF", UI.PANEL2, _import_pdf, 56),
+		UI.color_btn("Archivio eroi", UI.PANEL2, _heroes_dialog, 56),
+		UI.color_btn("Richiedi un tiro ai giocatori", UI.INFO, func(): request_dialog([]), 56),
 		UI.btn("Collega giocatori (QR)", func(): app.show_qr(), 56),
 	]))
 	list = UI.vbox([], 8)
@@ -63,8 +63,8 @@ func refresh() -> void:
 		UI.btn("Riposo breve", func(): st.rest(false), 48),
 		UI.btn("Riposo lungo", func(): app.confirm("Riposo lungo: i personaggi con almeno 1 PF tornano ai PF massimi, recuperano dadi vita e slot e perdono un livello di indebolimento. Chi è a 0 PF non ne beneficia. Procedere?", func(): st.rest(true)), 48),
 		UI.lbl("PE da dividere", 18, UI.DIM), xp_amt,
-		UI.color_btn("Assegna PE", Color(0.45, 0.33, 0.1), func(): st.award_xp(UI.spin_value(xp_amt), "assegnati dal master"), 48),
-		UI.color_btn("Fai salire il gruppo", Color(0.18, 0.48, 0.25), func(): LevelDialog.group(app), 48),
+		UI.color_btn("Assegna PE", UI.PANEL2, func(): st.award_xp(UI.spin_value(xp_amt), "assegnati dal master"), 48),
+		UI.color_btn("Fai salire il gruppo", UI.ACCENT, func(): LevelDialog.group(app), 48),
 		UI.lbl("PE totali del gruppo: %d" % int(st.data.get("xp_total", 0)), 18, UI.DIM),
 	]), UI.PANEL, 8))
 	if st.characters().is_empty():
@@ -102,13 +102,13 @@ func refresh() -> void:
 			UI.btn("Passa di livello", func(): LevelDialog.open(app, id), 48),
 			amt,
 			CombatUI.damage_btn(app, id, func(): return UI.spin_value(amt), 48),
-			UI.color_btn("Cura", Color(0.18, 0.48, 0.25), func(): st.change_hp(id, UI.spin_value(amt)), 48),
+			UI.color_btn("Cura", UI.GREEN, func(): st.change_hp(id, UI.spin_value(amt)), 48),
 			UI.btn("PF temp.", func(): st.give_temp_hp(id, UI.spin_value(amt)), 48),
 			UI.btn("Difese", func(): CombatUI.defenses_dialog(app, id), 48),
 			UI.btn("Slot", _slots_dialog.bind(id), 48),
 			UI.btn("Risorse", _res_dialog.bind(id), 48),
 			UI.color_btn("Ispirazione ✦" if bool(ch.get("inspiration", false)) else "Ispirazione",
-				Color(0.55, 0.42, 0.1) if bool(ch.get("inspiration", false)) else Color(0.2, 0.2, 0.24),
+				UI.WARN if bool(ch.get("inspiration", false)) else UI.PANEL2,
 				func(): st.set_inspiration(id, not bool(ch.get("inspiration", false))), 48),
 			UI.btn("Dado vita (%d/%d)" % [int(ch.get("level", 1)) - int(ch.get("hd_used", 0)), int(ch.get("level", 1))],
 				func():
@@ -119,11 +119,11 @@ func refresh() -> void:
 			UI.btn("Richiedi tiro", func(): request_dialog([id]), 48),
 			UI.btn("Cambia ritratto" if img_key != "" else "Ritratto…", _pick_portrait.bind(id), 48),
 			UI.btn("Libera", func(): app.net.release_char(id), 48),
-			UI.color_btn("Elimina", Color(0.35, 0.12, 0.1), func(): app.confirm("Eliminare %s?" % ch.name, func(): st.delete_character(id)), 48),
+			UI.color_btn("Elimina", UI.RED, func(): app.confirm("Eliminare %s?" % ch.name, func(): st.delete_character(id)), 48),
 		])
 		var rows: Array = [top, info]
 		if str(ch.get("conditions", "")).strip_edges() != "":
-			rows.append(UI.wrap_lbl("Condizioni: " + str(ch.conditions), 18, Color(0.85, 0.6, 0.95)))
+			rows.append(UI.wrap_lbl("Condizioni: " + str(ch.conditions), 18, UI.MAGIC))
 		var sl := _slots_row(ch)
 		if sl != null:
 			rows.append(sl)
@@ -132,13 +132,13 @@ func refresh() -> void:
 			rows.append(rs)
 		var spl := _spells_text(ch)
 		if spl != "":
-			rows.append(UI.wrap_lbl(spl, 17, Color(0.7, 0.78, 0.95)))
+			rows.append(UI.wrap_lbl(spl, 17, UI.INFO))
 		if Rules.defenses_text(ch) != "":
-			rows.append(UI.wrap_lbl(Rules.defenses_text(ch), 18, Color(0.95, 0.75, 0.45)))
+			rows.append(UI.wrap_lbl(Rules.defenses_text(ch), 18, UI.WARN))
 		if int(ch.get("lvl_ready", 0)) > int(ch.level):
-			rows.append(UI.hbox([UI.wrap_lbl("Può salire fino al %d° livello dal telefono" % int(ch.lvl_ready), 18, UI.GOLD), UI.btn("Ritira il via", func(): st.grant_level([id], 0), 44)]))
+			rows.append(UI.hbox([UI.wrap_lbl("Può salire fino al %d° livello dal telefono" % int(ch.lvl_ready), 18, UI.ACCENT), UI.btn("Ritira il via", func(): st.grant_level([id], 0), 44)]))
 		elif LevelUp.level_for_xp(ch) > int(ch.level):
-			rows.append(UI.wrap_lbl("PE sufficienti per il %d° livello" % LevelUp.level_for_xp(ch), 18, UI.GOLD))
+			rows.append(UI.wrap_lbl("PE sufficienti per il %d° livello" % LevelUp.level_for_xp(ch), 18, UI.ACCENT))
 		if not ch.get("feats", []).is_empty():
 			actions.add_child(UI.btn("Privilegi (%d)" % ch.feats.size(), func(): LevelDialog.features(app, id), 48))
 		if int(ch.hp) <= 0:
@@ -188,12 +188,12 @@ func edit_dialog(id: String, hint := "") -> void:
 	var ed = SheetEditor.new()
 	ed.build(ch)
 	if hint != "":
-		var l := UI.wrap_lbl(hint, 18, UI.GOLD)
+		var l := UI.wrap_lbl(hint, 18, UI.ACCENT)
 		ed.add_child(l)
 		ed.move_child(l, 0)
 	app.show_modal("Scheda: %s" % ch.name, ed, [
 		["Annulla", app.close_modal],
-		["Salva", func(): _save_sheet(id, ed), Color(0.18, 0.48, 0.25)],
+		["Salva", func(): _save_sheet(id, ed), UI.ACCENT],
 	], 1100)
 
 
@@ -215,11 +215,11 @@ func _heroes_dialog() -> void:
 		var n := str(h.name)
 		box.add_child(UI.hbox([
 			UI.lbl("%s · %s %s liv. %d" % [n, str(h.get("race", "")), str(h.get("cls", "")), int(h.get("level", 1))], 20),
-			UI.color_btn("Aggiungi", Color(0.18, 0.48, 0.25), func():
+			UI.color_btn("Aggiungi", UI.ACCENT, func():
 				var ch: Dictionary = app.state.add_hero(n)
 				app.toast("Aggiunto %s" % n if not ch.is_empty() else "%s è già nella campagna" % n)
 				app.net.broadcast_state(), 48),
-			UI.color_btn("Dimentica", Color(0.35, 0.12, 0.1), func():
+			UI.color_btn("Dimentica", UI.RED, func():
 				app.confirm("Togliere %s dall'archivio? Le campagne non cambiano." % n, func():
 					GameState.hero_delete(n)
 					app.close_modal()
@@ -256,7 +256,7 @@ func request_dialog(preselect: Array) -> void:
 	box.add_child(UI.hbox([UI.lbl("CD (0 = nessuna; i giocatori non la vedono)", 20, UI.DIM), dc]))
 	var reason := UI.edit("", "Motivo mostrato ai giocatori (facoltativo)")
 	box.add_child(reason)
-	box.add_child(UI.lbl("Destinatari", 22, UI.GOLD))
+	box.add_child(UI.lbl("Destinatari", 22, UI.HEAD))
 	var checks := {}
 	for ch in st.characters():
 		var on := preselect.is_empty() or preselect.has(ch.id)
@@ -266,7 +266,7 @@ func request_dialog(preselect: Array) -> void:
 		box.add_child(cb)
 	app.show_modal("Richiedi un tiro", box, [
 		["Annulla", app.close_modal],
-		["Invia richiesta", func(): _send_request(types, type_opt, param, dc, reason, checks), Color(0.2, 0.36, 0.6)],
+		["Invia richiesta", func(): _send_request(types, type_opt, param, dc, reason, checks), UI.INFO],
 	])
 
 
@@ -328,7 +328,7 @@ func _death_row(ch: Dictionary) -> Control:
 		var roll_ts := func():
 			var r := st.rng.randi_range(1, 20)
 			app.toast("%s, TS contro la morte: %d. %s" % [ch.name, r, st.death_save(id, r)])
-		items.append(UI.color_btn("Tira TS (d20)", Color(0.45, 0.12, 0.12), roll_ts, 44))
+		items.append(UI.color_btn("Tira TS (d20)", UI.RED, roll_ts, 44))
 		items.append(UI.btn("+ Successo", func(): st.set_death(id, ok + 1, ko), 44))
 		items.append(UI.btn("+ Fallimento", func(): st.set_death(id, ok, ko + 1), 44))
 	items.append(UI.btn("Azzera", func(): st.set_death(id, 0, 0), 44))
@@ -352,14 +352,14 @@ func _slots_row(ch: Dictionary) -> Control:
 		if m <= 0:
 			continue
 		var u := int(used[i])
-		row.add_child(UI.lbl("  %d°" % (i + 1), 18, UI.GOLD))
+		row.add_child(UI.lbl("  %d°" % (i + 1), 18, UI.HEAD))
 		for k in m:
 			var free := k < m - u
 			var b := Button.new()
 			b.text = "◆" if free else "◇"
 			b.flat = true
 			b.add_theme_font_size_override("font_size", 22)
-			b.add_theme_color_override("font_color", UI.GOLD if free else UI.DIM)
+			b.add_theme_color_override("font_color", UI.ACCENT if free else UI.DIM)
 			b.tooltip_text = ("Usa uno slot di %d° livello" if free else "Recupera uno slot di %d° livello") % (i + 1)
 			var lvl := i + 1
 			b.pressed.connect(func(): app.state.use_slot(id, lvl, 1 if free else -1))
@@ -383,7 +383,7 @@ func _res_rows(ch: Dictionary) -> Control:
 	for r in list:
 		var mx := int(r.max)
 		var left := mx - int(r.used)
-		var row := UI.hbox([UI.lbl(str(r.name), 18, UI.GOLD)], 6)
+		var row := UI.hbox([UI.lbl(str(r.name), 18, UI.ACCENT)], 6)
 		var tip := "Si recupera: %s" % Rules.RESET_NAMES.get(r.reset, "")
 		if str(r.note) != "":
 			tip = str(r.note) + "\n" + tip
@@ -394,7 +394,7 @@ func _res_rows(ch: Dictionary) -> Control:
 				b.text = "◆" if free else "◇"
 				b.flat = true
 				b.add_theme_font_size_override("font_size", 22)
-				b.add_theme_color_override("font_color", UI.GOLD if free else UI.DIM)
+				b.add_theme_color_override("font_color", UI.ACCENT if free else UI.DIM)
 				b.tooltip_text = ("Usa: %s" if free else "Recupera: %s") % r.name
 				UI.named(b, b.tooltip_text)
 				b.pressed.connect(use.bind(str(r.key), 1 if free else -1))
@@ -453,7 +453,7 @@ func _res_dialog(id: String) -> void:
 				f[1].apply()
 				out.append({"name": f[0].text, "max": int(f[1].value), "reset": resets[maxi(0, f[2].selected)]})
 			app.state.set_custom_resources(id, out)
-			app.close_modal(), Color(0.18, 0.48, 0.25)],
+			app.close_modal(), UI.ACCENT],
 	], 900)
 
 
@@ -481,7 +481,7 @@ func _slots_dialog(id: String) -> void:
 				sp.apply()
 				mx.append(int(sp.value))
 			app.state.set_slots_max(id, mx, auto.button_pressed)
-			app.close_modal(), Color(0.18, 0.48, 0.25)],
+			app.close_modal(), UI.ACCENT],
 	])
 
 
@@ -545,5 +545,5 @@ func _spells_dialog(id: String) -> void:
 				var f: Array = r.get_meta("f")
 				out.append({"name": f[0].text, "lvl": f[1].selected, "prep": f[2].button_pressed})
 			app.state.update_character(id, {"spells": out})
-			app.close_modal(), Color(0.18, 0.48, 0.25)],
+			app.close_modal(), UI.ACCENT],
 	], 900)

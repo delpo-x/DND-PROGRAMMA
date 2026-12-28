@@ -825,6 +825,8 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 			if c.role == "player" and c.char_id != "":
 				# the area they drew on the map tells where the spell starts
 				msg["shape"] = measures.get(id, {}).get("m", {})
+				if msg.get("aim", null) is Dictionary:
+					msg["aim"] = MapMeasure.clean(msg.aim, GameState.map_size(state.find_map(str(state.data.get("map_active", "")))))
 				var res := Actions.phone_act(state, c.char_id, msg)
 				if not res.ok:
 					send(id, {"t": "toast", "text": str(res.error)})
@@ -881,8 +883,23 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 		"end_turn":
 			if c.role == "player" and c.char_id != "" and state.ai_master:
 				var cur := state.current_combatant()
-				if bool(state.ini().active) and not cur.is_empty() and str(cur.ref) == c.char_id:
-					player_end_turn.emit(c.char_id)
+				if bool(state.ini().active) and not cur.is_empty() and str(cur.ref) == state.hand(c.char_id):
+					player_end_turn.emit(str(cur.ref))
+			elif c.role == "player" and c.char_id != "" and bool(state.ini().active) and str(state.current_combatant().get("ref", "")) == state.hand(c.char_id):
+				state.next_turn()
+		"aim":
+			# where the area of a spell goes: the app proposes, a tap moves it
+			if c.role == "player" and c.char_id != "":
+				var who := state.hand(c.char_id)
+				var acts := Actions.phone_actions(state, who)
+				var ai := int(msg.get("i", -1))
+				if ai >= 0 and ai < acts.size() and not Actions.phone_turn(state, c.char_id).is_empty():
+					var at := Vector2(-1, -1)
+					if msg.has("x") and msg.has("y"):
+						at = Vector2(clampf(float(msg.x), 0, 500), clampf(float(msg.y), 0, 500))
+					var put := AreaAim.best(state, who, acts[ai], c.char_id, at)
+					send(id, {"t": "aim", "i": ai, "shape": put.get("shape", {}), "targets": put.get("targets", [])})
+					share_measure(id, str(state.find_entity(who).get("name", "?")), put.get("shape", {}))
 		"ping":
 			send(id, {"t": "pong"})
 	return false

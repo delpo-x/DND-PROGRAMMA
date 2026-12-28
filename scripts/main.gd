@@ -68,32 +68,10 @@ func _ready() -> void:
 		return
 	theme = UI.make_theme()
 	sr = UI.enable_a11y(self)
-	# candlelight: warm glow in the middle, dark leather towards the edges
-	var bg := TextureRect.new()
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0.17, 0.115, 0.075))
-	grad.set_color(1, Color(0.04, 0.03, 0.025))
-	var gt := GradientTexture2D.new()
-	gt.gradient = grad
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.42)
-	gt.fill_to = Vector2(1.15, 1.1)
-	gt.width = 256
-	gt.height = 256
-	bg.texture = gt
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var bg := ColorRect.new()
+	bg.color = UI.BG
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	# faint leather grain over the glow
-	var leather := TextureRect.new()
-	leather.texture = Art.file_texture("cuoio.jpg")
-	leather.stretch_mode = TextureRect.STRETCH_TILE
-	leather.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	leather.modulate = Color(1, 0.9, 0.8, 0.18)
-	leather.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	leather.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(leather)
 	var serve_for := OS.get_cmdline_user_args().find("--serve-for")
 	if serve_for >= 0:
 		# Test aid: serve the web pages on this PC only for N seconds, then quit.
@@ -177,24 +155,21 @@ func _build_ui() -> void:
 	add_child(root)
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 14)
-	var bar_panel := UI.card(bar, Color(0.1, 0.07, 0.055, 0.92), 10)
+	var bar_panel := UI.edge(UI.card(bar, UI.BG, 10), UI.BG, 0)
 	root.add_child(bar_panel)
-	var logo_tex := Art.file_texture("logo.png")
-	if logo_tex:
-		var logo := TextureRect.new()
-		logo.texture = logo_tex
-		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		logo.custom_minimum_size = Vector2(36.0 * logo_tex.get_width() / logo_tex.get_height(), 36)
-		bar.add_child(logo)
-	bar.add_child(UI.engrave(UI.lbl("MASTER", 18 if logo_tex else 26, UI.GOLD)))
-	top_campaign = UI.lbl("", 20)
+	var mark := TextureRect.new()
+	mark.texture = Art.file_texture("marchio.png")
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.custom_minimum_size = Vector2(38, 38)
+	bar.add_child(mark)
+	top_campaign = UI.lbl("", 24, UI.HEAD)
 	UI.engrave(top_campaign)
 	top_campaign.clip_text = true
 	top_campaign.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_campaign.custom_minimum_size = Vector2(120, 0)
 	bar.add_child(top_campaign)
-	bar.add_child(UI.spacer())
+
 	top_clients = UI.lbl("", 16, UI.DIM)
 	top_net = UI.lbl("", 16, UI.TEXT)
 	var info := UI.vbox([top_net, top_clients], 0)
@@ -202,7 +177,7 @@ func _build_ui() -> void:
 	btn_undo = UI.btn("Annulla", _undo, 50)
 	btn_undo.tooltip_text = "Annulla l'ultima modifica (Ctrl+Z)"
 	bar.add_child(btn_undo)
-	bar.add_child(UI.engrave(UI.color_btn("QR Giocatori", Color(0.36, 0.25, 0.1), show_qr, 50)))
+	bar.add_child(UI.engrave(UI.color_btn("QR Giocatori", UI.PANEL2, show_qr, 50)))
 	tabs = TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tabs.tab_focus_mode = Control.FOCUS_ALL  # tabs reachable from the keyboard
@@ -253,14 +228,14 @@ func turn_banner(title_text: String, sub: String, img_key := "") -> void:
 	var row := UI.hbox([], 16)
 	if img_key != "":
 		row.add_child(Art.avatar(img_key, 96))
-	var sub_l := UI.lbl(sub.to_upper(), 16, UI.DIM)
-	var name_l := UI.engrave(UI.lbl(title_text, 40, UI.GOLD))
+	var sub_l := UI.lbl(sub, 18, UI.DIM)
+	var name_l := UI.engrave(UI.lbl(title_text, 40, UI.ACCENT))
 	row.add_child(UI.vbox([sub_l, name_l], 0))
-	var card := UI.card(row, Color(0.17, 0.11, 0.06, 0.97), 16)
+	var card := UI.card(row, UI.PANEL2, 16)
 	var sb: StyleBoxFlat = card.get_theme_stylebox("panel").duplicate()
-	sb.border_color = UI.GOLD
+	sb.border_color = UI.ACCENT
 	sb.set_border_width_all(2)
-	sb.shadow_color = Color(0.86, 0.69, 0.38, 0.35)
+	sb.shadow_color = Color(0, 0, 0, 0.5)
 	sb.shadow_size = 18
 	card.add_theme_stylebox_override("panel", sb)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -293,7 +268,7 @@ func _on_state_changed() -> void:
 
 
 func _refresh_all() -> void:
-	top_campaign.text = "%s  -  Sessione %d" % [state.data.get("name", ""), int(state.data.get("session", 1))]
+	top_campaign.text = "%s, sessione %d" % [state.data.get("name", ""), int(state.data.get("session", 1))]
 	if net.running:
 		top_net.text = net.base_url()
 	else:
@@ -404,7 +379,7 @@ func toast(text: String) -> void:
 	UI.announce(sr, text)
 	var l := UI.lbl(text, 22, Color.WHITE)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var c := UI.card(l, Color(0.25, 0.17, 0.08, 0.95), 12)
+	var c := UI.card(l, Color(UI.PANEL2, 0.97), 12)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_box.add_child(c)
 	var tw := create_tween()
@@ -423,17 +398,17 @@ func _react_bar() -> void:
 	if q.is_empty():
 		return
 	var who := str(state.find_entity(str(q.ref)).get("name", "?"))
-	var box := UI.vbox([UI.lbl("%s può reagire: %s" % [who, q.title], 22, UI.GOLD), UI.wrap_lbl(str(q.text), 18)], 6)
+	var box := UI.vbox([UI.lbl("%s può reagire: %s" % [who, q.title], 22, UI.HEAD), UI.wrap_lbl(str(q.text), 18)], 6)
 	var row := UI.flow([], 8)
 	for o in q.options:
-		var b := UI.color_btn(str(o.name), Color(0.66, 0.4, 0.1), func(): Reactions.answer(state, str(o.key)), 52)
+		var b := UI.color_btn(str(o.name), UI.ACCENT, func(): Reactions.answer(state, str(o.key)), 52)
 		b.tooltip_text = str(o.info)
 		row.add_child(b)
 	row.add_child(UI.btn("Nessuna reazione", func(): Reactions.answer(state, ""), 52))
 	box.add_child(row)
 	if state.online_chars.has(str(q.ref)):
 		box.add_child(UI.lbl("La domanda è anche sul suo telefono.", 16, UI.DIM))
-	_react_card = UI.card(box, Color(0.2, 0.14, 0.09, 0.98), 14)
+	_react_card = UI.card(box, UI.PANEL2, 14)
 	toast_box.add_child(_react_card)
 	UI.announce(sr, "%s può reagire: %s" % [who, q.title])
 
@@ -620,7 +595,7 @@ func show_qr() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	for pair in [["GIOCATORI", base + "/giocatore"], ["SCHERMO CONDIVISO", base + "/schermo"]]:
 		var col := UI.vbox([], 8)
-		var t := UI.lbl(pair[0], 24, UI.GOLD)
+		var t := UI.lbl(pair[0], 24, UI.HEAD)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(t)
 		var tex := TextureRect.new()

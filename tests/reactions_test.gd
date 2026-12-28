@@ -308,6 +308,8 @@ func panel(st: GameState, foe: String) -> void:
 	var p = load("res://scripts/turn_panel.gd").new()
 	p.setup({"state": st})
 	p.refresh(true)
+	p.p_tab = "Azioni"
+	p.refresh(true)
 	var btn := func(text: String) -> Button:
 		for b in p.find_children("*", "Button", true, false):
 			if b.text == text and not b.is_queued_for_deletion():

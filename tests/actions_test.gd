@@ -150,7 +150,7 @@ func _init() -> void:
 		p2.next_turn()
 	var tr: Dictionary = p2.player_view(hero.id).turn
 	var tnames: Array = tr.targets.map(func(t): return t.name)
-	check("my turn: attacks, prepared spells, bare hands", names(tr.actions) == ["Spada lunga", "Dardo incantato", "Colpo senz'armi", "Afferrare", "Spingere a terra", "Schivata", "Aiuto"], names(tr.actions))
+	check("my turn: attacks, prepared spells, bare hands", names(tr.actions) == ["Spada lunga", "Dardo incantato", "Colpo senz'armi", "Afferrare", "Spingere a terra", "Nascondersi", "Schivata", "Aiuto"], names(tr.actions))
 	check("hidden monster not offered, no AC/HP sent", tnames.has("Orco") and not tnames.has("Ombra") and not tr.targets[0].has("hp") and not tr.targets[0].has("ac"), tnames)
 	check("hidden monster can't be hit", not Actions.phone_act(p2, hero.id, {"i": 0, "name": "Spada lunga", "targets": [spy.id]}).ok)
 	check("stale action refused", not Actions.phone_act(p2, hero.id, {"i": 0, "name": "Altro", "targets": [orc.id]}).ok)

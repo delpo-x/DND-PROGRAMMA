@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#140d09">
+<meta name="theme-color" content="#0e1217">
 <meta name="format-detection" content="telephone=no">
 <title>D&amp;D Tavolo - Giocatore</title>
 <link rel="apple-touch-icon" href="/img/icona.png">
@@ -27,8 +27,7 @@
 <main>
   <!-- scelta personaggio -->
   <section id="v-join" class="hidden">
-    <img class="logo" src="/img/logo.png" alt="D&amp;D Tavolo">
-    <div class="divider"></div>
+    <img class="mark" src="/img/marchio.png" alt="">
     <h1 style="text-align:center">Benvenuto al tavolo</h1>
     <p class="dim" id="joinCampaign"></p>
     <h2>Scegli il tuo personaggio</h2>
@@ -63,7 +62,7 @@
     <div class="turnbox"></div>
     <div id="slotCard" class="card hidden"></div>
     <div id="resCard" class="card hidden"></div>
-    <div id="reqCard" class="card hidden" style="border-color:var(--gold)"></div>
+    <div id="reqCard" class="card hidden" style="border-color:var(--accent)"></div>
     <div id="trayWrap"><div id="fHead"></div><canvas id="tray"></canvas><div id="result"></div><div id="fClose">Tocca per chiudere</div></div>
     <div class="dicegrid" id="diceGrid"></div>
     <div class="formula-bar">
@@ -77,7 +76,7 @@
     <div class="seg" id="modeSeg">
       <button data-mode="app" class="sel">Dadi dell'app</button><button data-mode="real">Dadi veri</button>
     </div>
-    <button id="rollBtn" class="primary">LANCIA</button>
+    <button id="rollBtn" class="primary">Lancia</button>
     <div id="shortcutsBox">
       <h2>Scorciatoie</h2>
       <p class="dim" style="margin:-4px 0 8px">Tocca per tirare. Tieni premuto (o clic destro) per scegliere vantaggio, svantaggio o critico solo per quel tiro.</p>
@@ -116,6 +115,7 @@
     <div class="maptools hidden" id="mapTools" role="group" aria-label="Strumenti della mappa"><button data-tool="" class="sel">Sposta</button><button data-tool="line">Righello</button><button data-tool="cone">Cono</button><button data-tool="circle">Cerchio</button><button data-tool="square">Quadrato</button><button data-tool="beam">Linea</button><button data-tool="mark">Segnala</button><button data-tool="ink">Disegna</button></div>
     <label class="maplight hidden" id="mapLight">La tua luce <select id="mapLightSel"><option value="">Nessuna luce</option><option value="candela">Candela (1,5 + 1,5 m)</option><option value="torcia">Torcia, trucchetto Luce (6 + 6 m)</option><option value="lampada">Lampada (4,5 + 9 m)</option><option value="lanterna">Lanterna (9 + 9 m)</option></select></label>
     <div id="mapWrap"><canvas id="mapCanvas"></canvas><div id="mapEmpty">Il master non sta mostrando nessuna mappa.</div></div>
+    <div id="aimBar" class="hidden"><p id="aimText" role="status"></p><button id="aimBack">Annulla</button><button id="aimGo" class="primary">Lancia</button></div>
     <div class="inkbar hidden" id="inkBar"><div class="inks" id="inks" role="group" aria-label="Colore del disegno"></div><button id="inkUndo">Annulla</button><button id="inkClear">Cancella i miei</button></div>
     <div class="maphint" id="mapHint" role="status">Trascina la tua pedina su una casella libera. Un dito sposta la mappa, due dita fanno lo zoom.</div>
   </section>
@@ -165,8 +165,8 @@
     reqs: [], seenReq: {}, dismissed: {}, sheetDirty: false, sheetTimer: 0, sheetFor: '', wasMyTurn: false, campaign: '',
     manual: T.store('dnd_tavolo_manual') === '1',
     // turn panel: chosen action, targets, advantage, slot; last outcome
-    act: { name: '', cat: '', targets: {}, adv: 'auto', slot: 0, key: '', busy: false, result: null, dice: false } };
-  var tray = new DiceTray($('tray'), { hint: 'Tocca i dadi e premi LANCIA' });
+    act: { name: '', cat: '', targets: {}, adv: 'auto', slot: 0, key: '', busy: false, result: null, dice: false, open: false, pick: '', shape: null } };
+  var tray = new DiceTray($('tray'), { hint: 'Tocca i dadi e premi Lancia' });
 
   // ---------- rete
   var link = new T.Link('player', onMessage, function (st) {
@@ -220,9 +220,11 @@
     } else if (m.t === 'act_result') {
       S.act.busy = false;
       S.act.result = { title: m.title, lines: m.lines || [] };
-      S.act.name = ''; S.act.cat = '';
+      clearAim(); S.act.name = ''; S.act.cat = '';
       T.buzz([60]);
       renderTurn();
+    } else if (m.t === 'aim') {
+      onAim(m);
     } else if (m.t === 'toast') {
       if (S.act.busy) { S.act.busy = false; renderTurn(); }
       toast(m.text);
@@ -857,7 +859,7 @@
     T.store('dnd_tavolo_manual', S.manual ? '1' : '0');
     document.body.classList.toggle('manual', S.manual);
     document.querySelectorAll('#modeSeg button').forEach(function (b) { b.classList.toggle('sel', (b.getAttribute('data-mode') === 'real') === S.manual); });
-    $('rollBtn').textContent = S.manual ? 'INSERISCI TIRO' : 'LANCIA';
+    $('rollBtn').textContent = S.manual ? 'Inserisci tiro' : 'Lancia';
     if (!S.rolling) $('result').innerHTML = S.manual ? '<span class="dim">Tira i tuoi dadi, poi tocca INSERISCI TIRO o una scorciatoia</span>' : '';
     setTimeout(function () { tray.resize(); }, 30);
   }
@@ -1177,6 +1179,11 @@
   // ---------- iniziativa
   // ---------- mappa
   var mapView = new MapView($('mapCanvas'), {
+    onPoint: function (b) {
+      // aiming a spell: the tapped point is where it goes
+      if (!S.act.aiming) return false;
+      askAim(b); return true;
+    },
     onMove: function (x, y) { link.send({ t: 'move', x: x, y: y }); T.buzz(15); },
     onBusy: function () { toast('Casella occupata'); },
     onTap: function (t, m) { toast(t.name + (m === null ? '' : ': ' + MapMeasure.metres(m) + ' da te' + (t.cover ? ', ' + MapMeasure.cover(t.cover) : ''))); },
@@ -1270,7 +1277,7 @@
         (o.me ? ' (tu)' : '') + '</span>' + (o.me && o.score !== undefined ? '<span class="dim">' + o.score + '</span>' : '') +
         '<span class="' + T.statusClass(o.status) + '" style="font-size:14px">' + (o.kind === 'monster' ? esc(o.status) : T.deathTag(o.death)) + '</span></div>';
     });
-    if (myTurn) h = '<div class="card turnflash" style="text-align:center;font-size:24px;border-color:var(--gold)"><b>&Egrave; IL TUO TURNO!</b></div>' + h;
+    if (myTurn) h = '<div class="card turnflash" style="text-align:center;font-size:24px;border-color:var(--accent)"><b>&Egrave; IL TUO TURNO!</b></div>' + h;
     box.innerHTML = h;
     if (myTurn && !S.wasMyTurn) { T.buzz([300, 120, 300]); if (!DiceSfx.play('turn', 0.8)) T.beep(620, 0.4); var dy = S.me && S.me.hp <= 0; T.turnBanner(dy ? 'Tira per vivere!' : 'Tocca a te!', S.me ? S.me.name : '', null); if (dy && S.tab !== 'dice') showTab('dice'); }
     S.wasMyTurn = myTurn;
@@ -1308,10 +1315,70 @@
     for (var i = 0; i < tr.actions.length; i++) if (tr.actions[i].name === S.act.name && tr.actions[i].ok !== false) return i;
     return -1;
   }
-  // first enemy still standing; most wounded ally for a healing; oneself for a buff; nobody for an area
+  // ---------- where an area goes: the table proposes the best spot, a tap moves it
+  function clearAim() {
+    var st = S.act;
+    if (st.shape && mapView.measure) { mapView.setMeasure(null); mapView.draw(); }
+    st.shape = null; st.aiming = false;
+    renderAim();
+  }
+  function askAim(b) {
+    var tr = S.view && S.view.turn, i = tr && tr.actions ? turnAction(tr) : -1, m = { t: 'aim', i: i };
+    if (i < 0) return;
+    if (b) { m.x = b.x; m.y = b.y; }
+    link.send(m);
+  }
+  function onAim(m) {
+    var tr = S.view && S.view.turn, st = S.act;
+    if (!tr || !tr.actions || turnAction(tr) !== m.i) return;
+    st.shape = m.shape && m.shape.k ? m.shape : null;
+    st.targets = {};
+    (m.targets || []).forEach(function (r) { st.targets[r] = true; });
+    if (st.shape) { if (mapView.tool) $('mapTools').querySelector('[data-tool=""]').click(); mapView.measure = st.shape; mapView.draw(); }
+    renderAim(); renderTurn();
+  }
+  function aimNames(tr) { return tr.targets.filter(function (t) { return S.act.targets[t.ref]; }).map(function (t) { return t.name; }); }
+  function renderAim() {
+    var st = S.act, tr = S.view && S.view.turn, on = !!(st.aiming && tr && tr.actions && turnAction(tr) >= 0);
+    if (!on) st.aiming = false;
+    if (document.body.classList.contains('aiming') !== on) { document.body.classList.toggle('aiming', on); mapView.resize(); mapView.fit(); }
+    $('aimBar').classList.toggle('hidden', !on);
+    $('mapHint').classList.toggle('hidden', on);
+    if (!on) return;
+    var who = aimNames(tr);
+    $('aimText').innerHTML = '<b>' + esc(st.name) + '</b>' + (who.length ? 'Prende ' + esc(who.join(', ')) : 'Non prende nessuno') + '. Tocca un punto per spostarlo.';
+    $('aimGo').disabled = !st.shape || st.busy;
+  }
+  $('aimBack').addEventListener('click', function () { S.act.aiming = false; renderAim(); showTab('dice'); renderTurn(); });
+  $('aimGo').addEventListener('click', function () { playAction(); S.act.aiming = false; renderAim(); showTab('dice'); });
+  // the first thing worth doing with what is left of the turn
+  function firstAction(tr) {
+    for (var c = 0; c < CATS.length; c++) for (var i = 0; i < tr.actions.length; i++) {
+      var a = tr.actions[i];
+      if (a.group === CATS[c][0] && a.ok !== false && a.lvl < 1 && (a.mode === 'attack' || a.mode === 'save' || a.mode === 'auto')) return i;
+    }
+    return -1;
+  }
+  function playAction() {
+    var tr = S.view && S.view.turn, st = S.act, i = tr && tr.actions ? turnAction(tr) : -1;
+    if (i < 0 || st.busy) return;
+    var a = tr.actions[i], msg = { t: 'act', i: i, name: a.name, targets: Object.keys(st.targets), adv: st.adv, slot: st.slot, insp: !!st.insp, push: !!st.push };
+    if (a.pick && a.pick.length) msg.pick = st.pick;
+    if (st.shape) msg.aim = st.shape;
+    st.busy = true;
+    if (!link.send(msg)) { st.busy = false; toast('Non collegato al tavolo'); }
+    st.insp = false;
+    renderTurn();
+  }
+  function metres(t) { var v = parseFloat(String(t.where || '').replace(',', '.')); return isNaN(v) ? 999 : v; }
+  // nearest enemy still standing; most wounded ally for a healing; oneself for a buff; nobody for an area
   function chooseAction(tr, i) {
     var a = tr.actions[i], st = S.act;
-    st.name = a.name; st.adv = 'auto'; st.targets = {}; st.slot = a.lvl;
+    clearAim();
+    st.name = a.name; st.cat = a.group; st.open = false; st.adv = 'auto'; st.targets = {}; st.slot = a.lvl;
+    st.pick = a.pick && a.pick.length ? a.pick[1][0] : '';
+    if (a.on) { st.targets[a.on] = true; return; }
+    if (a.aim) askAim(null);
     if (a.lvl > 0) {
       var mx = S.me.slots_max || [], used = S.me.slots_used || [];
       for (var l = a.lvl; l <= 9; l++) if ((mx[l - 1] || 0) - (used[l - 1] || 0) > 0) { st.slot = l; break; }
@@ -1322,12 +1389,13 @@
       if (drawn) tr.targets.forEach(function (t) { if (drawn.refs.indexOf(t.ref) >= 0) st.targets[t.ref] = true; });
       return;
     }
+    if (a.me) return;
     if (a.near && a.friendly) { tr.targets.forEach(function (t) { if (t.ally && t.down && !t.me && !Object.keys(st.targets).length) st.targets[t.ref] = true; }); return; }
     if (a.friendly && a.mode !== 'heal') { tr.targets.forEach(function (t) { if (t.me) st.targets[t.ref] = true; }); return; }
     var pick = null;
     tr.targets.forEach(function (t) {
       if (a.mode === 'heal') { if (t.ally && (!pick || HURT[t.status] < HURT[pick.status])) pick = t; }
-      else if (!t.ally && !t.down && !t.hidden && !pick) pick = t;
+      else if (!t.ally && !t.down && !t.hidden && (!pick || metres(t) < metres(pick))) pick = t;
     });
     if (pick) st.targets[pick.ref] = true;
   }
@@ -1515,12 +1583,9 @@
     }).join('') : '';
   }
 
-  // The turn is a few short steps: a category (Attacco, Incantesimi, Speciali,
-  // Movimento), then one action of it, then targets and TIRA. Indietro goes
-  // one step back.
-  var CATS = [['Attacchi', 'Attacco', 'armi e attacchi'], ['Incantesimi', 'Incantesimi', 'trucchetti e incantesimi'],
-    ['Azioni', 'Azioni', 'schivata, aiuto'], ['Speciali', 'Speciali', 'capacità della classe'], ['Personalizzata', 'Altro', 'azione libera']];
-  function catLabel(g) { for (var i = 0; i < CATS.length; i++) if (CATS[i][0] === g) return CATS[i][1]; return g; }
+  // The turn: an action and its target are already chosen, one button plays
+  // it. The tabs change what to do, a tap on a face changes on whom.
+  var CATS = [['Attacchi', 'Attacca'], ['Incantesimi', 'Incantesimi'], ['Speciali', 'Capacità'], ['Azioni', 'Altre azioni'], ['Personalizzata', 'Libera']];
   function renderTurn() {
     var boxes = document.querySelectorAll('.turnbox');
     var tr = S.view && S.view.turn, st = S.act, h = '';
@@ -1536,76 +1601,84 @@
       return;
     }
     var key = tr.round + ':' + S.myId;
-    if (key !== st.key) { st.key = key; st.name = ''; st.cat = ''; st.busy = false; st.dice = false; }
+    if (key !== st.key) { clearAim(); st.key = key; st.name = ''; st.cat = ''; st.open = false; st.busy = false; st.dice = false; }
     document.body.classList.toggle('myturn', !st.dice);
-    h += '<div class="card turnpanel"><div class="turnhead"><b>Il tuo turno</b><span class="dim">Round ' + tr.round + '</span></div>';
-    if (tr.econ) h += '<div class="dim" style="margin:2px 0 6px">' + esc(tr.econ) + '</div>';
+    h += '<div class="card turnpanel"><div class="turnhead"><b>' + (tr.as ? 'Muovi ' + esc(tr.as) : 'Tocca a te') + '</b><span class="dim">' + esc(tr.econ || 'Round ' + tr.round) + '</span></div>';
     if (tr.concentration) h += '<div class="conc">Concentrato su ' + esc(tr.concentration) + ' <button class="tendc">Fine</button></div>';
-    var mv = tr.move || {}, ai = turnAction(tr), a = ai >= 0 ? tr.actions[ai] : null;
-    if (!a) st.name = '';
-    if (!st.cat) {
-      // step 1: what kind of action
-      h += '<div class="tlabel">Cosa fai?</div><div class="tcats">';
-      CATS.forEach(function (c) {
-        var n = tr.actions.filter(function (x) { return x.group === c[0] && x.ok !== false; }).length;
-        if (n) h += '<button class="tcat' + (c[0] === 'Incantesimi' ? ' spell' : '') + '" data-cat="' + c[0] + '"><span>' + c[1] + '</span><small>' + n + ' · ' + c[2] + '</small></button>';
-      });
-      h += '<button class="tcat move" data-cat="Movimento"><span>Movimento</span><small>' + (mv.map ? esc(mv.left) + ' m rimasti · ' : '') + 'scatto, disimpegno</small></button></div>';
-      if (tr.actions.length && !tr.actions.some(function (x) { return x.ok !== false; })) h += '<p class="dim">Hai usato le tue azioni: puoi ancora muoverti, poi premi Fine turno.</p>';
-      if (!tr.actions.length) h += '<p class="dim">Nessun attacco o incantesimo nella scheda: aggiungili nella Scheda o chiedi al master.</p>';
-    } else if (st.cat === 'Movimento') {
-      h += '<button class="tback">&lsaquo; Indietro</button><div class="tlabel">Movimento' + (mv.map ? ': ' + esc(mv.left) + ' m rimasti (sposta la pedina nella Mappa)' : '') + '</div>';
-      h += '<div class="tmoves"><button class="tmv" data-k="dash"' + (mv.dash ? ' disabled' : '') + '>Scatto<small>raddoppia il movimento</small></button>' +
-        '<button class="tmv" data-k="disengage"' + (mv.dis ? ' disabled' : '') + '>Disimpegno<small>niente attacchi di opportunità</small></button>' +
-        (mv.prone ? '<button class="tmv" data-k="stand">Rialzati</button>' : '') + '</div>';
-    } else if (!a) {
-      // step 2: which action of the category
-      h += '<button class="tback">&lsaquo; Indietro</button><div class="tlabel">' + esc(catLabel(st.cat)) + '</div><div class="tacts">';
+    if (+tr.jump > 0) h += '<p class="dim">Teletrasporto: tocca la Mappa e trascina la pedina, fino a ' + esc(tr.jump) + ' m.</p>';
+    (tr.next || []).forEach(function (n) {
+      var t = tr.targets.filter(function (x) { return x.ref === n.on; })[0];
+      h += '<button class="tnext" data-name="' + esc(n.name) + '" data-on="' + esc(n.on) + '"' + (st.busy ? ' disabled' : '') + '>Hai colpito: aggiungi ' + esc(n.name) + (t ? ' su ' + esc(t.name) : '') + '</button>';
+    });
+    if (turnAction(tr) < 0) {
+      st.name = '';
+      if (!st.open) { var first = firstAction(tr); if (first >= 0) chooseAction(tr, first); }
+    }
+    var mv = tr.move || {}, ai = turnAction(tr), a = ai >= 0 && !st.open ? tr.actions[ai] : null;
+    var cats = CATS.filter(function (c) { return c[0] === 'Azioni' || tr.actions.some(function (x) { return x.group === c[0]; }); });
+    if (!cats.some(function (c) { return c[0] === st.cat; })) {
+      var good = cats.filter(function (c) { return tr.actions.some(function (x) { return x.group === c[0] && x.ok !== false; }); })[0] || cats[0];
+      st.cat = good[0]; if (!a) st.open = true;
+    }
+    if (!a) st.open = true;
+    h += '<div class="ttabs">' + cats.map(function (c) { return '<button data-cat="' + c[0] + '"' + (st.cat === c[0] ? ' class="sel" aria-pressed="true"' : '') + '>' + c[1] + '</button>'; }).join('') + '</div>';
+    var n = 0;
+    if (!a) {
+      h += '<div class="tacts">';
       tr.actions.forEach(function (x, i) {
         if (x.group !== st.cat) return;
-        h += '<button class="tact' + (x.group === 'Incantesimi' ? ' spell' : '') + '" data-i="' + i + '"' + (x.ok === false ? ' disabled' : '') + '><span>' + esc(x.name) + (x.lvl > 0 ? ' <small>' + x.lvl + '&deg;</small>' : (x.lvl === 0 ? ' <small>T</small>' : '')) + '</span><b>' + esc(actSummary(x)) + '</b></button>';
+        h += '<button class="tact' + (x.group === 'Incantesimi' ? ' spell' : '') + '" data-i="' + i + '"' + (x.ok === false ? ' disabled' : '') + '><span>' + esc(x.name) + (x.lvl > 0 ? ' <small>' + x.lvl + '&deg;</small>' : (x.lvl === 0 ? ' <small>trucchetto</small>' : '')) + '</span><b>' + esc(actSummary(x)) + '</b></button>';
       });
       h += '</div>';
+      if (st.cat === 'Azioni') h += '<div class="tmoves"><button class="tmv" data-k="dash"' + (mv.dash ? ' disabled' : '') + '>Scatto<small>raddoppia il movimento</small></button>' +
+        '<button class="tmv" data-k="disengage"' + (mv.dis ? ' disabled' : '') + '>Disimpegno<small>niente attacchi di opportunità</small></button>' +
+        (mv.prone ? '<button class="tmv" data-k="stand">Rialzati<small>metà del movimento</small></button>' : '') + '</div>';
+      if (!tr.actions.length) h += '<p class="dim">Nessun attacco o incantesimo nella scheda: aggiungili nella Scheda o chiedi al master.</p>';
+      else if (!tr.actions.some(function (x) { return x.ok !== false; })) h += '<p class="dim">Hai usato le tue azioni. Puoi ancora muoverti, poi premi Fine turno.</p>';
     } else {
-      // step 3: slot, targets, advantage, roll
-      h += '<button class="tback">&lsaquo; Indietro</button><div class="tchosen"><b>' + esc(a.name) + '</b><span>' + esc(actDetail(a)) + '</span></div>';
+      h += '<div class="tchosen"><span><b>' + esc(a.name) + '</b>' + esc(actDetail(a)) + '</span><button class="tchange">Cambia</button></div>';
+      if (a.pick && a.pick.length) h += '<div class="tlabel">' + esc(a.pick[0]) + '</div><div class="tpicks">' + a.pick[1].map(function (o) { return '<button data-pick="' + esc(o) + '"' + (st.pick === o ? ' class="sel" aria-pressed="true"' : '') + '>' + esc(o) + '</button>'; }).join('') + '</div>';
       if (a.lvl > 0) {
-        var mx = S.me.slots_max || [], used = S.me.slots_used || [], sl = '';
+        var mx = S.me.slots_max || [], used = S.me.slots_used || [], sl = [];
         for (var l = a.lvl; l <= 9; l++) {
           if (!(mx[l - 1] > 0)) continue;
           var free = mx[l - 1] - (used[l - 1] || 0);
-          sl += '<button class="tslot' + (st.slot === l ? ' sel' : '') + '" data-l="' + l + '"' + (free > 0 ? '' : ' disabled') + '>' + l + '&deg; <small>(' + free + ' liberi)</small></button>';
+          sl.push('<button class="tslot' + (st.slot === l ? ' sel' : '') + '" data-l="' + l + '"' + (free > 0 ? '' : ' disabled') + '>' + l + '&deg; <small>(' + free + ')</small></button>');
         }
-        h += sl ? '<div class="tlabel">Slot</div><div class="seg tslots">' + sl + '</div>' : '<p class="bad">Nessuno slot di questo livello</p>';
+        if (!sl.length) h += '<p class="bad">Nessuno slot di questo livello</p>';
+        else h += '<div class="tlabel">Slot da usare (liberi)</div><div class="tpicks">' + sl.join('') + '</div>';
       }
-      var hint = 'Su chi';
-      if (a.targets === 0) {
-        var shape = a.area && mapView.area();
-        hint += shape ? ' (presi dal tuo ' + shape.name.toLowerCase() + ' di ' + MapMeasure.metres(shape.m) + ' sulla mappa: controlla)' : ' (area: tocca tutti quelli presi, o disegnala prima sulla Mappa)';
+      if (a.aim) h += '<button class="taim blue">' + (st.shape ? 'Punto migliore già scelto: guarda o sposta sulla mappa' : 'Scegli il punto sulla mappa') + '</button>';
+      if (!a.me) {
+        var hint = a.targets === 0 ? 'Chi viene preso' : a.targets > 1 ? 'Bersagli, fino a ' + a.targets : a.times > 1 ? 'Bersagli: i colpi si dividono' : 'Bersaglio';
+        var foes = tr.targets.filter(function (t) { return !t.ally; }), pals = tr.targets.filter(function (t) { return t.ally && !(a.near && t.me); });
+        h += '<div class="tlabel">' + hint + '</div><div class="ttargets">';
+        (a.friendly ? pals.concat(foes) : foes.concat(pals)).forEach(function (t) {
+          h += '<button class="ttarget' + (st.targets[t.ref] ? ' sel' : '') + (t.ally ? ' ally' : ' foe') + (t.down ? ' down' : '') + '" aria-pressed="' + !!st.targets[t.ref] + '" data-ref="' + esc(t.ref) + '">' + T.avatar(t.img) +
+            '<span>' + esc(t.name) + (t.me ? ' (tu)' : '') + '<small class="' + T.statusClass(t.status) + '">' + esc(t.status) + (t.cond ? ', ' + esc(t.cond) : '') + (t.where ? ', ' + esc(t.where) : '') + '</small></span></button>';
+        });
+        h += '</div>';
       }
-      else if (a.targets > 1) hint += ' (fino a ' + a.targets + ')';
-      else if (a.times > 1) hint += ' (gli attacchi vanno a turno ai bersagli scelti)';
-      if (!a.me) h += '<div class="tlabel">' + hint + '</div>';
-      h += '<div class="ttargets">';
-      (a.me ? [] : tr.targets).filter(function (t) { return !t.ally; }).concat((a.me ? [] : tr.targets).filter(function (t) { return t.ally && !(a.near && t.me); })).forEach(function (t) {
-        h += '<button class="ttarget' + (st.targets[t.ref] ? ' sel' : '') + (t.ally ? ' ally' : ' foe') + (t.down ? ' down' : '') + '" data-ref="' + esc(t.ref) + '">' + T.avatar(t.img) +
-          '<span>' + esc(t.name) + (t.me ? ' (tu)' : '') + '<small class="' + T.statusClass(t.status) + '">' + esc(t.status) + (t.cond ? ' · ' + esc(t.cond) : '') + (t.where ? ' · ' + esc(t.where) : '') + '</small></span></button>';
-      });
-      h += '</div>';
       if (a.mode === 'attack') {
         var advName = ADV_LABELS.filter(function (x) { return x[0] === st.adv; })[0];
-        h += '<details class="tmore"' + (st.adv !== 'auto' ? ' open' : '') + '><summary>Vantaggio o svantaggio' + (st.adv !== 'auto' && advName ? ': ' + advName[1] : '') + '</summary><div class="seg tadv">' +
+        h += '<details class="tmore"' + (st.adv !== 'auto' ? ' open' : '') + '><summary>Vantaggio: ' + (st.adv === 'auto' || !advName ? 'lo calcola il tavolo' : advName[1].toLowerCase()) + '</summary><div class="seg tadv">' +
           ADV_LABELS.map(function (x) { return '<button data-adv="' + x[0] + '"' + (st.adv === x[0] ? ' class="sel"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
-          (S.me.inspiration ? '<button class="tinsp insp' + (st.insp ? ' sel' : '') + '">&#10022; Usa ispirazione: vantaggio</button>' : '') + '</details>';
+          (S.me.inspiration && !tr.as ? '<button class="tinsp insp' + (st.insp ? ' sel' : '') + '">Spendi l\'ispirazione: vantaggio</button>' : '') + '</details>';
       }
-      if (a.mastery === 'push') h += '<button class="tpush' + (st.push ? ' sel' : '') + '" aria-pressed="' + !!st.push + '">' + (st.push ? '&#10003; ' : '') + 'Se colpisci, spingi di 3 m</button>';
-      var n = Object.keys(st.targets).length;
-      h += '<button class="primary tgo"' + (st.busy || !n ? ' disabled' : '') + '>' + (st.busy ? 'Tiro in corso...' : (a.me ? 'Fallo' : n ? (a.group === 'Azioni' ? 'Fallo' : 'TIRA!') : 'Scegli un bersaglio')) + '</button>';
+      if (a.mastery === 'push') h += '<button class="tpush' + (st.push ? ' sel' : '') + '" aria-pressed="' + !!st.push + '">Se colpisci, spingi di 3 m</button>';
     }
-    if (S.view.ai) h += '<button class="tend">Fine turno</button>';
+    h += '<div class="tbar">';
+    if (a) {
+      var names = aimNames(tr);
+      n = names.length;
+      var ready = a.me || n || (a.aim && st.shape);
+      h += '<button class="primary tgo"' + (st.busy || !ready ? ' disabled' : '') + '>' + (st.busy ? 'Tiro in corso...' : !ready ? 'Scegli un bersaglio' :
+        esc(a.name) + (a.me || !n ? '' : ' su ' + (n > 2 ? n + ' bersagli' : esc(names.join(' e ')))) + (a.lvl > 0 ? ' (slot ' + st.slot + '&deg;)' : '') + (st.insp ? ' con ispirazione' : '')) + '</button>';
+    }
+    h += '<button class="tend"' + (a ? '' : ' style="flex:1;max-width:none;min-height:60px"') + '>Fine turno</button></div></div>';
     h += '<button class="tdice">' + (st.dice ? 'Nascondi i dadi liberi' : 'Dadi liberi e scorciatoie') + '</button>';
-    h += '<p class="dim tfoot">I dadi li tira il tavolo e applica tutto: colpi, danni, tiri salvezza, condizioni, slot.</p></div>';
-    boxes.forEach(function (b) { b.innerHTML = h + res; });
+    renderAim();
+    boxes.forEach(function (b) { b.innerHTML = res + h; });
   }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('.turnbox button');
@@ -1616,8 +1689,9 @@
       return;
     }
     if (b.classList.contains('tend')) {
-      var endNow = function () { st.result = null; st.cat = ''; st.name = ''; link.send({ t: 'end_turn' }); renderTurn(); };
-      var left = tr && tr.actions && tr.actions.some(function (x) { return x.ok !== false; });
+      var endNow = function () { st.result = null; st.cat = ''; st.name = ''; st.open = false; clearAim(); link.send({ t: 'end_turn' }); renderTurn(); };
+      // asked only while the main action is still there: a bonus action is often of no use
+      var left = tr && /^azione libera/.test(tr.econ || '') && tr.actions.some(function (x) { return x.ok !== false; });
       if (left) askYes('Finire il turno?', 'Hai ancora azioni da usare' + (tr.econ ? ' (' + tr.econ + ')' : '') + '.', 'Fine turno', endNow);
       else endNow();
       return;
@@ -1632,9 +1706,18 @@
     }
     if (b.classList.contains('tdice')) { st.dice = !st.dice; renderTurn(); return; }
     if (!tr || !tr.actions) return;
-    if (b.classList.contains('tback')) { if (st.name) st.name = ''; else st.cat = ''; }
-    else if (b.classList.contains('tcat')) { st.cat = b.getAttribute('data-cat'); st.name = ''; st.result = null; }
-    else if (b.classList.contains('tact')) { chooseAction(tr, +b.getAttribute('data-i')); }
+    if (b.hasAttribute('data-cat')) { st.cat = b.getAttribute('data-cat'); st.open = true; st.result = null; }
+    else if (b.classList.contains('tchange')) { st.open = true; }
+    else if (b.classList.contains('tnext')) {
+      for (var ni = 0; ni < tr.actions.length; ni++) if (tr.actions[ni].name === b.getAttribute('data-name')) {
+        chooseAction(tr, ni); st.targets = {}; st.targets[b.getAttribute('data-on')] = true;
+        playAction();
+        return;
+      }
+    }
+    else if (b.classList.contains('tact')) { chooseAction(tr, +b.getAttribute('data-i')); st.result = null; }
+    else if (b.hasAttribute('data-pick')) { st.pick = b.getAttribute('data-pick'); }
+    else if (b.classList.contains('taim')) { st.aiming = true; if (!st.shape) askAim(null); showTab('map'); mapView.fit(); renderAim(); return; }
     else if (b.classList.contains('tslot')) { st.slot = +b.getAttribute('data-l'); }
     else if (b.hasAttribute('data-adv')) { st.adv = b.getAttribute('data-adv'); st.insp = false; }
     else if (b.classList.contains('tpush')) { st.push = !st.push; }
@@ -1649,22 +1732,7 @@
         st.targets[ref] = true;
       }
     } else if (b.classList.contains('tgo')) {
-      var i = turnAction(tr);
-      if (i < 0) return;
-      var go = function () {
-        st.busy = true;
-        if (!link.send({ t: 'act', i: i, name: tr.actions[i].name, targets: Object.keys(st.targets), adv: st.adv, slot: st.slot, insp: !!st.insp, push: !!st.push })) { st.busy = false; toast('Non collegato al tavolo'); }
-        st.insp = false;
-        renderTurn();
-      };
-      // a spell that spends a slot, or inspiration: asked once more
-      var lv = tr.actions[i].lvl > 0 ? Math.max(tr.actions[i].lvl, st.slot || 0) : 0;
-      if (lv > 0 || st.insp) {
-        var what = [lv > 0 ? 'usa uno slot di ' + lv + '° livello' : '', st.insp ? 'spende l\'ispirazione' : ''].filter(Boolean).join(' e ');
-        askYes(tr.actions[i].name + '?', 'Questa azione ' + what + '.', 'Conferma', go);
-        return;
-      }
-      go();
+      playAction();
       return;
     }
     renderTurn();

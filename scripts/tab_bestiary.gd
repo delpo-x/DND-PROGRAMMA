@@ -45,7 +45,7 @@ func setup(a) -> void:
 		UI.hbox([f_search, f_preset]),
 		UI.flow([f_name, f_kind, f_size, UI.lbl("CA", 18, UI.DIM), f_ac, UI.lbl("PF", 18, UI.DIM), f_hp,
 			UI.lbl("Mod. iniz.", 18, UI.DIM), f_init, UI.lbl("Quanti", 18, UI.DIM), f_qty]),
-		UI.hbox([f_notes, f_rev, UI.color_btn("Aggiungi", Color(0.18, 0.42, 0.25), _add, 52)]),
+		UI.hbox([f_notes, f_rev, UI.color_btn("Aggiungi", UI.ACCENT, _add, 52)]),
 	], 8)
 	diff_lbl = UI.wrap_lbl("", 19)
 	form.add_child(diff_lbl)
@@ -111,7 +111,7 @@ func refresh() -> void:
 		top.add_child(UI.engrave(UI.lbl(str(m.name), 26, Color.WHITE)))
 		var big := MapPiece.space(m)
 		top.add_child(UI.lbl(str(m.kind) + (", " + MapPiece.label(big) if big > 1 else ""), 18, UI.DIM))
-		top.add_child(UI.lbl("VISIBILE" if rev else "NASCOSTO", 18, UI.GREEN if rev else UI.RED))
+		top.add_child(UI.lbl("Visibile" if rev else "Nascosto", 18, UI.GREEN if rev else UI.MAGIC))
 		top.add_child(UI.spacer())
 		top.add_child(UI.lbl("CA %d" % int(m.ac), 24))
 		var hp_txt := "PF %d/%d" % [int(m.hp), int(m.hp_max)]
@@ -124,23 +124,24 @@ func refresh() -> void:
 		if str(m.notes) != "":
 			v.add_child(UI.wrap_lbl("Note: %s" % m.notes, 17, UI.DIM))
 		if Rules.defenses_text(m) != "":
-			v.add_child(UI.wrap_lbl(Rules.defenses_text(m), 18, Color(0.95, 0.75, 0.45)))
+			v.add_child(UI.wrap_lbl(Rules.defenses_text(m), 18, UI.WARN))
 		if str(m.get("conditions", "")).strip_edges() != "":
-			v.add_child(UI.wrap_lbl("Condizioni: " + str(m.conditions), 18, Color(0.85, 0.6, 0.95)))
+			v.add_child(UI.wrap_lbl("Condizioni: " + str(m.conditions), 18, UI.MAGIC))
 		var amt := UI.spin(1, 999, int(amounts.get(id, 5)), func(x): amounts[id] = x, 100)
 		v.add_child(UI.flow([
 			UI.btn("Nascondi" if rev else "Rivela", func(): st.update_monster(id, {"revealed": not rev}), 48),
+			UI.btn("Fallo nemico" if bool(m.get("ally", false)) else "Fallo alleato", func(): st.update_monster(id, {"ally": not bool(m.get("ally", false))}), 48),
 			UI.btn("Duplica", func(): st.duplicate_monster(id, 1), 48),
 			UI.btn("Già in combattimento" if st.in_combat(id) else "Metti in combattimento", func(): st.combat_add(id), 48),
 			amt,
 			CombatUI.damage_btn(app, id, func(): return UI.spin_value(amt), 48),
-			UI.color_btn("Cura", Color(0.18, 0.48, 0.25), func(): st.change_hp(id, UI.spin_value(amt)), 48),
+			UI.color_btn("Cura", UI.GREEN, func(): st.change_hp(id, UI.spin_value(amt)), 48),
 			UI.btn("PF temp.", func(): st.give_temp_hp(id, UI.spin_value(amt)), 48),
 			app.tab_players._cond_menu(m),
 			UI.btn("Modifica", _edit.bind(id), 48),
-			UI.color_btn("Elimina", Color(0.35, 0.12, 0.1), func(): app.confirm("Eliminare %s?" % m.name, func(): st.delete_monster(id)), 48),
+			UI.color_btn("Elimina", UI.RED, func(): app.confirm("Eliminare %s?" % m.name, func(): st.delete_monster(id)), 48),
 		]))
-		list.add_child(UI.card(v, UI.PANEL if rev else Color(0.14, 0.11, 0.12), 12))
+		list.add_child(UI.card(v, UI.PANEL if rev else UI.BG, 12))
 
 
 func _edit(id: String) -> void:
@@ -188,13 +189,13 @@ func _edit(id: String) -> void:
 	for pair in [["Nome", n], ["Tipo", kind], ["Taglia sulla mappa", big], ["CA", ac], ["PF attuali", hp], ["PF massimi", hpm], ["PF temporanei", tmp], ["Mod. iniziativa", ini], ["Grado di sfida", cr]]:
 		g.add_child(UI.lbl(pair[0], 20, UI.DIM))
 		g.add_child(pair[1])
-	var box := UI.vbox([g, rev, UI.lbl("Resistenze, vulnerabilità e immunità ai danni", 20, UI.GOLD), dg, UI.lbl("Note private del master", 20, UI.GOLD), notes], 10)
+	var box := UI.vbox([g, rev, UI.lbl("Resistenze, vulnerabilità e immunità ai danni", 20, UI.HEAD), dg, UI.lbl("Note private del master", 20, UI.HEAD), notes], 10)
 	app.show_modal("Modifica %s" % m.name, box, [
 		["Annulla", app.close_modal],
 		["Salva", func():
 			if not app.state.set_space(id, big.selected + 1):
 				app.toast("Non c'è posto sulla mappa per una pedina così grande")
-			_save(id, n, kind, ac, hp, hpm, ini, rev, notes, tmp, defs, cr), Color(0.18, 0.48, 0.25)],
+			_save(id, n, kind, ac, hp, hpm, ini, rev, notes, tmp, defs, cr), UI.ACCENT],
 	])
 
 

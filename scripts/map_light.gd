@@ -49,6 +49,14 @@ static func darkvision(e: Dictionary) -> int:
 	return best
 
 
+## Darkvision with the spells on the creature.
+static func night_eyes(st, ref: String) -> int:
+	var best := darkvision(st.find_entity(ref))
+	for m in Marks.of(st, ref):
+		best = maxi(best, int(m.get("night", 0)))
+	return best
+
+
 static func carried(e: Dictionary) -> Array:
 	for c in CARRIED:
 		if c[0] == str(e.get("light", "")):
@@ -188,7 +196,7 @@ static func sight(st, mp: Dictionary, ref: String) -> PackedByteArray:
 	var last := me.end - Vector2i.ONE
 	if not Actions.has_cond(e, "Accecato"):
 		var lv := levels(st, mp)
-		var dv := darkvision(e) / 1.5
+		var dv := night_eyes(st, ref) / 1.5
 		for i in out.size():
 			if f[i] == 1:
 				var v := lv[i]
@@ -351,7 +359,7 @@ static func blind_to(st, ref: String, target: String) -> bool:
 	var b := _rect(st, mp, target)
 	if a.position.x < 0 or b.position.x < 0:
 		return false
-	var dv := darkvision(st.find_entity(ref)) / 1.5
+	var dv := night_eyes(st, ref) / 1.5
 	var lv := levels(st, mp)
 	var w := GameState.map_size(mp).x
 	# it takes one square of the target in the light, or within darkvision

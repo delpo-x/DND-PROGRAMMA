@@ -70,7 +70,7 @@ static func ready(st, ref: String) -> bool:
 	if not st.is_pc(ref) or not st.in_combat(ref) or not bool(st.ini().active):
 		return false
 	var e: Dictionary = st.find_entity(ref)
-	if e.is_empty() or int(e.get("hp", 0)) <= 0 or st.turn_flag("reacted", ref) or not Marks.can_react(st, ref):
+	if e.is_empty() or int(e.get("hp", 0)) <= 0 or Marks.absent(st, ref) or st.turn_flag("reacted", ref) or not Marks.can_react(st, ref):
 		return false
 	if st.ai_master and not st.online_chars.has(ref):
 		return false
@@ -166,7 +166,7 @@ static func _run(st, it: Dictionary) -> void:
 			return
 	if not it.has("dice"):
 		it["dice"] = st.rng.state
-	if not st.is_pc(str(it.actor)) and bool(st.ini().active) and _question(st, it):
+	if st.side(str(it.actor)) == "foe" and bool(st.ini().active) and _question(st, it):
 		return
 	if bool(it.get("stopped", false)):
 		_tell(st, it, it.pre)
@@ -185,7 +185,7 @@ static func _run(st, it: Dictionary) -> void:
 	res.lines = it.pre + res.lines
 	_tell(st, it, res.lines)
 	it.done.call(res)
-	if not st.is_pc(str(it.actor)):
+	if st.side(str(it.actor)) == "foe":
 		_rebukes(st, it, before)
 
 

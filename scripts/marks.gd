@@ -31,6 +31,19 @@ class_name Marks
 ##   conc           spell the maker must keep concentrating on
 ##   until          [creature, "start" or "end", n]: ends at the nth such moment
 ##   again          {slot, cast}: the spell can be used again without a slot
+##   check, skill, check_adv, floor   dice added to ability checks, {skill: n},
+##                  abilities with advantage, {ability: lowest die}
+##   less, less_out dice taken from the damage it suffers of type "types" (once
+##                  a turn) / from the damage of its weapons
+##   dot            {dmg, type, when, n, save, dc}: damage turn after turn
+##   heal, temp     hit points / temporary ones at the start of its turns
+##   thorns         "5 Freddo": damage to whoever hits it from close by
+##   hold           "temp": gone with the temporary hit points
+##   images, sanct  copies left / DC of the save to be able to strike it
+##   undying        the first time it falls it stays at 1 hit point
+##   near           own_rider counts only within so many squares
+##   noact          no actions; ctrl: it fights for the maker
+##   quick, blink, away, confuse, club, quiver, lv   see where they are read
 
 ## What a spell leaves on its targets, by the name written in its flags.
 const KINDS := {
@@ -51,6 +64,20 @@ const KINDS := {
 	"weapon1": {"atk": "1", "own_rider": "1"}, "faith": {"vs": -1},
 	"beacon": {"save_adv": "SAG"}, "dance": {"vs": 1, "own": -1, "save_dis": "DES"},
 	"ward": {"ward": "-1d4"}, "sliver": {"save": "-1d4", "for": "mine"}, "static": {"atk": "-1d6"},
+	"guide": {"check": "1d4"}, "less": {"less": "1d4"}, "club": {"club": true}, "nocure": {"nocure": true, "for": "mine"},
+	"agathys": {"thorns": "5 Freddo", "hold": "temp"}, "hero": {"temp": 0}, "quick": {"quick": true}, "jump": {},
+	"sanct": {"sanct": 13, "fragile": true}, "images": {"images": 3}, "grow": {}, "pwt": {"skill": {"furtivita": 10}},
+	"enhance": {"check_adv": ""}, "antitoxin": {"resist": "Veleno"}, "weak": {"less_out": "1d8", "save_dis": "FOR"},
+	"seeinv": {"seeinv": true}, "night": {"night": 45}, "float": {"speed": -30}, "elemweapon": {"atk": "1"}, "order": {"for": "its"},
+	"gas": {"resist": "Contundente, Perforante, Tagliente", "save_adv": "FOR DES COS"}, "blink": {"blink": true},
+	"energy": {}, "curse": {}, "scared": {}, "fly": {"fly": 18}, "terror": {"own": -1}, "confuse": {"confuse": true, "noreact": true},
+	"purity": {"resist": "Veleno", "save_adv": "FOR DES COS INT SAG CAR"}, "life": {"resist": "Necrotico", "life": true},
+	"minor": {"own_rider": "2d8 Fuoco", "near": 3}, "deathward": {"undying": true}, "freedom": {"free": true}, "form": {},
+	"fireshield": {"thorns": "2d8 Fuoco"}, "moon": {"resist": "Radioso", "own_rider": "2d6 Radioso"},
+	"power": {"save_adv": "FOR DES COS INT SAG CAR"}, "quiver": {"quiver": true}, "glib": {"floor": {"CAR": 15}},
+	"mindblank": {"resist": "Psichico"}, "regen": {"heal": 1}, "swift": {"own": 1}, "stunned_half": {"half": true, "vs": 1, "once": true, "for": "start"},
+	"steady": {"own": 1, "once": true, "for": "mine"}, "reckless": {"own": 1, "strong_only": true, "for": "start"}, "exposed": {"vs": 1, "for": "start"},
+	"innate": {"own": 1, "spell_only": true, "dc": 1}, "inspired": {"insp": "1d6"}, "turned": {"noact": false, "for": "mine"},
 	"duel": {"own": -1, "except": true}, "bond": {"ac": 1, "save": "1", "resist": "Acido Contundente Forza Freddo Fulmine Fuoco Necrotico Perforante Psichico Radioso Tagliente Tuono Veleno"}, "crusade": {"own_rider": "1d4 Radioso"}}
 
 
@@ -81,11 +108,13 @@ static func until(st, by: String, on: String, when: String) -> Array:
 
 
 ## A mark of KINDS put on `on` by `by`.
-static func put(st, kind: String, by: String, on: String, spell: String, conc := false) -> void:
+## `more`: the choice made while casting (pick), the slot (lv), dc and mod.
+static func put(st, kind: String, by: String, on: String, spell: String, conc := false, more := {}) -> void:
 	if not KINDS.has(kind):
 		return
-	var m: Dictionary = KINDS[kind].duplicate()
+	var m: Dictionary = KINDS[kind].duplicate(true)
 	m.merge({"on": on, "by": by, "name": spell})
+	_suit(st, m, kind, str(more.get("pick", "")), int(more.get("lv", 0)), more)
 	if kind == "mage":
 		m.ac_min = 13 + Rules.mod(st.find_entity(on).get("ab", {}).get("DES", 10))
 	if kind == "rage":
@@ -96,6 +125,60 @@ static func put(st, kind: String, by: String, on: String, spell: String, conc :=
 	elif conc:
 		m["conc"] = spell
 	add(st, m)
+
+
+## What depends on the choice, the slot or the caster.
+static func _suit(st, m: Dictionary, kind: String, pick: String, lv: int, more: Dictionary) -> void:
+	if lv > 0:
+		m["lv"] = lv
+	match kind:
+		"less", "energy":
+			m["types" if kind == "less" else "resist"] = pick
+			m.name = "%s (%s)" % [m.name, pick.to_lower()]
+		"agathys":
+			m.thorns = "%d Freddo" % (5 * maxi(1, lv))
+		"hero":
+			m.temp = maxi(1, int(more.get("mod", 1)))
+		"sanct":
+			m.sanct = int(more.get("dc", 13))
+		"enhance":
+			m.check_adv = pick
+			m.name = "%s (%s)" % [m.name, Actions.ABILITY_NAMES.get(pick, pick)]
+		"hex":
+			m["check_dis"] = pick
+		"grow":
+			if pick == "small":
+				m.merge({"less_out": "1d4", "save_dis": "FOR"})
+			else:
+				m.merge({"own_rider": "1d4", "save_adv": "FOR"})
+		"elemweapon":
+			var n := 1 + int(lv >= 5) + int(lv >= 7)
+			m.atk = str(n)
+			m["own_rider"] = "%dd4 %s" % [n, pick]
+		"minor":
+			m.own_rider = "%dd8 Fuoco" % (2 + maxi(0, lv - 4))
+		"fireshield":
+			m.thorns = "2d8 " + pick
+			m["resist"] = "Freddo" if pick == "Fuoco" else "Fuoco"
+		"order":
+			m.name = "Comando: %s" % {"flee": "fuggi", "halt": "fermo", "prone": "a terra", "come": "avvicinati", "drop": "lascia cadere"}.get(pick, pick)
+			if pick in ["halt", "prone", "drop"]:
+				m["noact"] = pick != "drop"
+				m["speed"] = -90 if pick == "halt" else 0
+			elif pick == "flee":
+				m["noact"] = true
+		"curse":
+			match pick:
+				"foe":
+					m.merge({"own": -1, "only": str(m.by)})
+				"necro":
+					m["rider"] = "1d8 Necrotico"
+				"skip":
+					m["daze"] = {"dc": int(more.get("dc", 13))}
+				_:
+					m["save_dis"] = pick
+		"inspired":
+			m.insp = str(more.get("die", "1d6"))
 
 
 ## Takes marks away, and the conditions that came with them.
@@ -135,6 +218,8 @@ static func sweep(st) -> void:
 				return true
 		if m.has("conc") and str(by.get("concentration", "")) != str(m.conc):
 			return true
+		if str(m.get("hold", "")) == "temp" and int(st.find_entity(str(m.on)).get("hp_temp", 0)) <= 0 and st.busy == 0:
+			return true
 		return m.has("until") and bool(st.ini().active) and not st.in_combat(str(m.until[0])))
 	drop(st, gone)
 
@@ -149,13 +234,17 @@ static func lasting(st) -> Array:
 # ------------------------------------------------------------------- rolls
 ## Marks that change an attack of `a` on `t`: [advantage reasons, disadvantage
 ## reasons, the marks used up by it].
-static func on_attack(st, a: String, t: String) -> Array:
+static func on_attack(st, a: String, t: String, act := {}) -> Array:
 	var adv: Array = []
 	var dis: Array = []
 	var used: Array = []
 	for m in all(st):
 		var v := 0
-		if bool(m.get("allies", false)) and (a == str(m.by) or st.is_pc(a) != st.is_pc(str(m.by))):
+		if bool(m.get("spell_only", false)) and str(act.get("group", "")) != "Incantesimi":
+			continue
+		if bool(m.get("strong_only", false)) and not Actions.uses_strength(st.find_entity(a), act):
+			continue
+		if bool(m.get("allies", false)) and (a == str(m.by) or not st.friends(a, str(m.by))):
 			continue
 		if str(m.on) == t and m.has("vs") and str(m.get("only", a)) == a:
 			v = int(m.vs)
@@ -207,10 +296,50 @@ static func ac(st, ref: String, base: int) -> int:
 	return low + plus
 
 
+## What the effects add to a roll made on a phone: {n, text}. It may add a die
+## to `dice` (advantage) or raise a low one.
+static func on_roll(st, ref: String, kind: String, msg: Dictionary, dice: Array) -> Dictionary:
+	var out := {"n": 0, "text": ""}
+	if of(st, ref).is_empty() or not kind in ["Prova", "Tiro salvezza"]:
+		return out
+	if kind == "Tiro salvezza":
+		var b := bonus(st, ref, "save")
+		return {"n": int(b[0]), "text": str(b[1])}
+	var what := str(msg.get("reason", ""))
+	var skill := []
+	for s in Rules.SKILLS:
+		if what.containsn(str(s[1])):
+			skill = s
+	var ab := str(skill[2]) if not skill.is_empty() else ""
+	for k in Actions.ABILITY_NAMES:
+		if ab == "" and what.contains(Actions.ABILITY_NAMES[k]):
+			ab = k
+	var c := bonus(st, ref, "check")
+	out.n = int(c[0])
+	out.text = str(c[1])
+	for m in of(st, ref):
+		if not skill.is_empty() and m.get("skill", {}).has(skill[0]):
+			out.n += int(m.skill[skill[0]])
+			out.text += " +%d %s" % [int(m.skill[skill[0]]), m.name]
+		var d20 := dice.filter(func(d): return int(d.s) == 20)
+		if ab != "" and str(m.get("check_adv", "")) == ab and d20.size() == 1:
+			var v: int = st.rng.randi_range(1, 20)
+			dice.append({"s": 20, "v": v, "drop": v <= int(d20[0].v)})
+			d20[0].drop = v > int(d20[0].v)
+			out.text += ", vantaggio (%s)" % m.name
+		if ab != "" and m.get("floor", {}).has(ab):
+			for d in d20:
+				d.v = maxi(int(d.v), int(m.floor[ab]))
+	return out
+
+
 ## Speed in squares after the marks on it.
 static func speed(st, ref: String, squares: int) -> int:
 	var s := float(squares)
 	var minus := 0.0
+	for m in of(st, ref):
+		if squares > 0 and int(m.get("fly", 0)) > 0:
+			s = maxf(s, float(m.fly) / 1.5)
 	for m in of(st, ref):
 		var v := float(m.get("speed", 0)) / 1.5
 		if v < 0:
@@ -225,7 +354,24 @@ static func speed(st, ref: String, squares: int) -> int:
 
 
 static func can_react(st, ref: String) -> bool:
-	return not of(st, ref).any(func(m): return bool(m.get("noreact", false)))
+	return not of(st, ref).any(func(m): return bool(m.get("noreact", false)) or bool(m.get("noact", false)) or bool(m.get("away", false)))
+
+
+## The effect that keeps a creature from acting in its turn, "" when none.
+static func stuck(st, ref: String) -> String:
+	for m in of(st, ref):
+		if bool(m.get("noact", false)):
+			return str(m.name)
+	return ""
+
+
+## Away from the board: banished, in a maze, blinked out.
+static func absent(st, ref: String) -> bool:
+	return of(st, ref).any(func(m): return bool(m.get("gone", false)) or bool(m.get("away", false)))
+
+
+static func has(st, ref: String, key: String) -> bool:
+	return of(st, ref).any(func(m): return m.has(key) and str(m[key]) != "false")
 
 
 ## Extra damage of a hit (own_rider only for weapons): [[formula, type, name]].
@@ -235,7 +381,9 @@ static func riders(st, a: String, t: String, weapon: bool, strong := false) -> A
 		var r := ""
 		if str(m.on) == t and str(m.by) == a:
 			r = str(m.get("rider", ""))
-		if weapon and str(m.on) == a and m.has("own_rider") and (strong or not bool(m.get("strong", false))):
+		if m.has("near") and st.map_dist_m(a, t) > 1.5 * float(m.near) + 0.01:
+			continue
+		if (weapon or m.has("near")) and str(m.on) == a and m.has("own_rider") and (strong or not bool(m.get("strong", false))):
 			r = str(m.own_rider)
 		if r != "":
 			out.append([r.get_slice(" ", 0), r.get_slice(" ", 1) if r.contains(" ") else "", str(m.name)])
@@ -268,7 +416,68 @@ static func take_soft(st, ref: String) -> Dictionary:
 
 # ------------------------------------------------------------------- turns
 static func turn_start(st, ref: String) -> Array:
-	return _tick(st, ref, "start")
+	var lines := _tick(st, ref, "start")
+	var e: Dictionary = st.find_entity(ref)
+	if e.is_empty():
+		return lines
+	for m in of(st, ref):
+		if bool(m.get("away", false)):
+			m.erase("away")
+			lines.append("%s riappare (%s)" % [e.name, m.name])
+		if bool(m.get("life", false)) and int(e.hp) <= 0 and not st.is_dead(e):
+			st.change_hp(ref, 1)
+			lines.append("%s torna a 1 PF (%s)" % [e.name, m.name])
+		if int(e.hp) <= 0:
+			continue
+		if int(m.get("heal", 0)) > 0 and int(e.hp) < int(e.hp_max):
+			st.change_hp(ref, int(m.heal))
+			lines.append("%s recupera %d PF (%s)" % [e.name, int(m.heal), m.name])
+		if int(m.get("temp", 0)) > int(e.get("hp_temp", 0)):
+			st.give_temp_hp(ref, int(m.temp))
+			lines.append("%s ha %d PF temporanei (%s)" % [e.name, int(m.temp), m.name])
+		if m.has("daze"):
+			lines.append("%s, inizio del turno:" % m.name)
+			m["noact"] = not Actions._save(st, ref, "SAG", int(m.daze.dc), "", false, "", str(m.name), lines, 0)
+			if bool(m.noact):
+				lines.append("   %s spreca l'azione" % e.name)
+		if bool(m.get("confuse", false)):
+			var d: int = st.rng.randi_range(1, 10)
+			m["noact"] = d <= 6
+			lines.append("%s è confuso (d10: %d): %s" % [e.name, d, "vaga a caso e non agisce" if d == 1 else (
+				"non si muove e non agisce" if d <= 6 else ("attacca una creatura a caso vicino a sé" if d <= 8 else "agisce normalmente"))])
+	return lines + _dots(st, ref, "start")
+
+
+## Burning, poison and the like: damage at the right moment, then the save
+## that may stop it.
+static func _dots(st, ref: String, when: String) -> Array:
+	var lines: Array = []
+	for m in all(st).duplicate():
+		if not m.has("dot") or not all(st).has(m):
+			continue
+		var d: Dictionary = m.dot
+		if not ((str(m.on) == ref and str(d.when) == when) or (str(d.when) == "mine" and when == "start" and str(m.by) == ref)):
+			continue
+		var on := str(m.on)
+		var e: Dictionary = st.find_entity(on)
+		if e.is_empty() or (int(e.hp) <= 0 and not st.is_pc(on)):
+			continue
+		# one that began during this very turn waits for the next
+		if bool(d.get("fresh", false)):
+			d.fresh = false
+			if when == "end":
+				continue
+		var r := Actions.roll(st.rng, str(d.dmg))
+		lines.append("%s:" % m.name)
+		Actions._apply_damage(st, on, int(r.total), str(d.type), lines, str(d.dmg))
+		var over := int(d.n) == 1
+		d.n = maxi(0, int(d.n) - 1)
+		if not over and str(d.save) != "":
+			over = Actions._save(st, on, str(d.save), int(d.dc), "", false, "", str(m.name), lines, 0)
+		if over:
+			drop(st, of(st, on).filter(func(x): return str(x.by) == str(m.by) and str(x.name) == str(m.name)))
+			lines.append("   %s: finito" % m.name)
+	return lines
 
 
 ## End of a creature's turn: new saving throws, then what runs out.
@@ -289,7 +498,11 @@ static func turn_end(st, ref: String) -> Array:
 		if Actions._save(st, ref, str(rep.save), int(rep.dc), "", false, "", str(m.name), lines, 0):
 			drop(st, same)
 			lines.append("   %s si libera: %s" % [e.name, m.name])
-		elif str(rep.get("then", "")) != "":
+			continue
+		if str(rep.get("fail", "")) != "":
+			var hurts := str(rep.fail).split(":")
+			Actions._apply_damage(st, ref, int(Actions.roll(st.rng, hurts[0]).total), hurts[1], lines, hurts[0])
+		if str(rep.get("then", "")) != "":
 			var worse: Dictionary = m.duplicate()
 			worse.erase("rep")
 			worse.cond = str(rep.then)
@@ -298,7 +511,11 @@ static func turn_end(st, ref: String) -> Array:
 				st.toggle_condition(ref, worse.cond)
 				lines.append("   %s ora è %s" % [e.name, str(worse.cond).to_lower()])
 				add(st, worse)
-	return lines + _tick(st, ref, "end")
+	for m in of(st, ref):
+		if bool(m.get("blink", false)) and st.rng.randi_range(1, 6) >= 4:
+			m["away"] = true
+			lines.append("%s svanisce fino al suo prossimo turno (%s)" % [e.get("name", "?"), m.name])
+	return lines + _dots(st, ref, "end") + _tick(st, ref, "end")
 
 
 static func _tick(st, ref: String, when: String) -> Array:

@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<rect width="128" height="128" rx="20" fill="#2a1c14"/>
-<polygon points="64,10 112,38 112,90 64,118 16,90 16,38" fill="#b3202a" stroke="#e6c06a" stroke-width="5"/>
-<polygon points="64,30 94,80 34,80" fill="#d23a3a" stroke="#e6c06a" stroke-width="3"/>
-<text x="64" y="72" font-family="Georgia,serif" font-weight="bold" font-size="26" fill="#f6e2a8" text-anchor="middle">20</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><rect width="256" height="256" rx="56" fill="#171d24"/><g transform="translate(26 26) scale(.8)"><g stroke="#0e1217" stroke-width="5" stroke-linejoin="round"><path d="M128 22 220 75 128 82z" fill="#ff9a6b"/><path d="M128 22 36 75 128 82z" fill="#ffb491"/><path d="M36 75 128 82 62 180z" fill="#ff8a58"/><path d="M220 75 128 82 194 180z" fill="#f0662f"/><path d="M36 75 62 180 36 181z" fill="#e85f2a"/><path d="M220 75 194 180 220 181z" fill="#b8441a"/><path d="M36 181 62 180 128 234z" fill="#cf5120"/><path d="M220 181 194 180 128 234z" fill="#a33b14"/><path d="M62 180 194 180 128 234z" fill="#dd5a26"/><path d="M128 82 194 180 62 180z" fill="#ff7a45"/></g></g></svg>

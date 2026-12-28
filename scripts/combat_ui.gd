@@ -8,7 +8,7 @@ extends RefCounted
 static func damage_btn(app, id: String, amount: Callable, h := 52) -> Button:
 	var e: Dictionary = app.state.find_entity(id)
 	var has_def := Rules.defenses_text(e) != ""
-	var b := UI.color_btn("Danno ▾" if has_def else "Danno", Color(0.6, 0.15, 0.12), Callable(), h)
+	var b := UI.color_btn("Danno ▾" if has_def else "Danno", UI.RED, Callable(), h)
 	if not has_def:
 		b.pressed.connect(func(): app.state.change_hp(id, -int(amount.call())))
 		return b
@@ -66,5 +66,5 @@ static func defenses_dialog(app, id: String) -> void:
 				app.state.update_character(id, f)
 			else:
 				app.state.update_monster(id, f)
-			app.close_modal(), Color(0.18, 0.48, 0.25)],
+			app.close_modal(), UI.ACCENT],
 	])

@@ -1,7 +1,7 @@
 extends HBoxContainer
 ## Sheets shown to the players and private messages (Papers).
 
-const SHOWN := Color(0.18, 0.42, 0.25)
+const SHOWN := UI.ACCENT
 
 var app
 var sheets: VBoxContainer
@@ -96,8 +96,8 @@ func _refresh_sheets() -> void:
 		if shown:
 			row.add_child(UI.btn("Ritira", func(): Papers.show_to(st, id, []), 46))
 		row.add_child(UI.btn("Modifica", _form.bind(id), 46))
-		row.add_child(UI.color_btn("Elimina", Color(0.35, 0.12, 0.1), func(): app.confirm("Eliminare il foglio \"%s\"? Sparisce anche dai telefoni e non si può annullare." % h.title, func(): Papers.remove(st, id)), 46))
-		sheets.add_child(UI.card(UI.vbox([top, row], 8), Color(0.16, 0.13, 0.1), 10))
+		row.add_child(UI.color_btn("Elimina", UI.RED, func(): app.confirm("Eliminare il foglio \"%s\"? Sparisce anche dai telefoni e non si può annullare." % h.title, func(): Papers.remove(st, id)), 46))
+		sheets.add_child(UI.card(UI.vbox([top, row], 8), UI.PANEL, 10))
 
 
 func _picture(file: String) -> Control:
@@ -206,7 +206,7 @@ func _refresh_talk() -> void:
 		var n := int(Papers.thread(st, id).master)
 		var txt := str(c.name) + (" (%d)" % n if n > 0 else "")
 		var pick := func(): _open(id)
-		people.add_child(UI.color_btn(txt, Color(0.42, 0.31, 0.1), pick, 46) if id == who else UI.btn(txt, pick, 46))
+		people.add_child(UI.color_btn(txt, UI.ACCENT, pick, 46) if id == who else UI.btn(txt, pick, 46))
 	UI.clear(talk)
 	write_edit.editable = who != ""
 	send_btn.disabled = who == ""
@@ -219,7 +219,7 @@ func _refresh_talk() -> void:
 	for e in w.l:
 		var mine := bool(e.m)
 		var box := UI.card(UI.vbox([UI.lbl("%s, %s" % ["Tu" if mine else nm, e.t], 14, UI.DIM), UI.wrap_lbl(str(e.x), 19)], 2),
-			Color(0.24, 0.18, 0.09) if mine else Color(0.12, 0.17, 0.25), 8)
+			UI.PANEL2 if mine else UI.PANEL.lerp(UI.INFO, 0.14), 8)
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(60, 0)

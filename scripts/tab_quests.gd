@@ -18,7 +18,7 @@ func setup(a) -> void:
 	q_desc = UI.edit("", "Descrizione")
 	q_hidden = UI.check("Nascosta ai giocatori", false)
 	add_child(UI.card(UI.vbox([UI.title("Nuova missione"), UI.hbox([q_title, q_desc]),
-		UI.hbox([q_hidden, UI.spacer(), UI.color_btn("Crea missione", Color(0.18, 0.42, 0.25), _add, 52)])]), UI.PANEL, 12))
+		UI.hbox([q_hidden, UI.spacer(), UI.color_btn("Crea missione", UI.ACCENT, _add, 52)])]), UI.PANEL, 12))
 	list = UI.vbox([], 10)
 	add_child(UI.scroll(list))
 
@@ -41,17 +41,17 @@ func refresh() -> void:
 		var status_opt := UI.option(STATUS_NAMES, STATUSES.find(q.status), _set_status.bind(q), 170)
 		v.add_child(UI.hbox([
 			UI.lbl(str(q.title), 26, Color.WHITE),
-			UI.lbl("NASCOSTA" if hid else "VISIBILE", 18, UI.RED if hid else UI.GREEN),
+			UI.lbl("Nascosta" if hid else "Visibile", 18, UI.MAGIC if hid else UI.GREEN),
 			UI.spacer(), status_opt,
 			UI.btn("Rivela" if hid else "Nascondi", _toggle_hidden.bind(q), 48),
-			UI.color_btn("Elimina", Color(0.35, 0.12, 0.1), func(): app.confirm("Eliminare la missione?", func(): st.delete_quest(qid)), 48),
+			UI.color_btn("Elimina", UI.RED, func(): app.confirm("Eliminare la missione?", func(): st.delete_quest(qid)), 48),
 		]))
 		if str(q.desc) != "":
 			v.add_child(UI.wrap_lbl(str(q.desc), 18, UI.DIM))
 		for c in q.checks:
 			v.add_child(_check_row(q, c))
 		v.add_child(_add_check_row(qid))
-		list.add_child(UI.card(v, Color(0.14, 0.11, 0.12) if hid else UI.PANEL, 12))
+		list.add_child(UI.card(v, UI.BG if hid else UI.PANEL, 12))
 
 
 func _check_row(q: Dictionary, c: Dictionary) -> Control:
@@ -80,7 +80,7 @@ func _check_row(q: Dictionary, c: Dictionary) -> Control:
 	if tries.size() > 0:
 		row.add_child(UI.lbl("[%s]" % ", ".join(tries), 16, UI.DIM))
 	row.add_child(UI.spacer())
-	row.add_child(UI.color_btn("Richiedi tiro", Color(0.2, 0.36, 0.6), _request.bind(qid, cid), 44))
+	row.add_child(UI.color_btn("Richiedi tiro", UI.INFO, _request.bind(qid, cid), 44))
 	row.add_child(UI.btn("Riuscita", _set_result.bind(c, "success"), 44))
 	row.add_child(UI.btn("Fallita", _set_result.bind(c, "fail"), 44))
 	row.add_child(UI.btn("Azzera", _set_result.bind(c, ""), 44))

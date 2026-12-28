@@ -92,9 +92,9 @@
     var port = Number(location.port || 443) + 1;
     var d = document.createElement('div');
     d.id = 'certHelp';
-    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#2a2418;color:#f3e6c4;border:1px solid #c9a44c;border-radius:10px;padding:12px;font-size:16px';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#222a33;color:#e6ebf0;border:1px solid #5b6b7b;border-radius:10px;padding:12px;font-size:16px';
     var a = document.createElement('a');
-    a.style.color = '#e8c45c';
+    a.style.color = '#ff9a6b';
     a.href = 'https://' + location.hostname + ':' + port + '/';
     a.textContent = 'Tocca qui';
     d.append('Non riesco a collegarmi al tavolo in modo sicuro. ', a, ', accetta l\'avviso del browser (Avanzate, Procedi), poi torna indietro e ricarica la pagina.');

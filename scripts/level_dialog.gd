@@ -26,7 +26,7 @@ static func open(main, char_id: String) -> void:
 	d._fill()
 	main.show_modal("Passaggio di livello: %s" % ch.name, d, [
 		["Annulla", main.close_modal],
-		["Sali di livello", d._finish, Color(0.18, 0.48, 0.25)],
+		["Sali di livello", d._finish, UI.ACCENT],
 	], 1000)
 	d.custom_minimum_size = Vector2.ZERO
 
@@ -38,7 +38,7 @@ func _fill() -> void:
 	var ch: Dictionary = app.state.find_entity(id)
 	var p := LevelUp.plan(ch, cls, picks)
 	if not p.ok:
-		add_child(UI.wrap_lbl(p.error, 20, Color(1, 0.6, 0.5)))
+		add_child(UI.wrap_lbl(p.error, 20, UI.RED))
 		return
 	cls = p.cls
 	var names: Array = []
@@ -54,9 +54,9 @@ func _fill() -> void:
 	for a in p.asks:
 		picks[a.key] = a.sel
 		add_child(_question(a))
-	add_child(UI.lbl("Cosa cambia nella scheda", 22, UI.GOLD))
+	add_child(UI.lbl("Cosa cambia nella scheda", 22, UI.HEAD))
 	if not p.missing.is_empty():
-		add_child(UI.wrap_lbl("Manca ancora: %s" % ", ".join(p.missing), 18, Color(1, 0.7, 0.5)))
+		add_child(UI.wrap_lbl("Manca ancora: %s" % ", ".join(p.missing), 18, UI.WARN))
 	add_child(UI.wrap_lbl("• " + "\n• ".join(p.lines), 18))
 	_gained(self, p.gained)
 	if outer:
@@ -71,7 +71,7 @@ func _later() -> void:
 static func _gained(box: Container, list: Array) -> void:
 	if list.is_empty():
 		return
-	box.add_child(UI.lbl("Privilegi nuovi", 20, UI.GOLD))
+	box.add_child(UI.lbl("Privilegi nuovi", 20, UI.HEAD))
 	for g in list:
 		box.add_child(UI.wrap_lbl("%s%s" % [g.n, ": " + str(g.t) if str(g.t) != "" else ""], 17))
 
@@ -82,7 +82,7 @@ func _question(a: Dictionary) -> Control:
 		head += "  (%d di %d)" % [a.sel.size(), a.n]
 	elif a.sel.is_empty() and int(a.min) > 0:
 		head += "  (da scegliere)"
-	var box := UI.vbox([UI.lbl(head, 20, UI.GOLD if a.sel.size() >= int(a.min) else Color(1, 0.7, 0.5))], 4)
+	var box := UI.vbox([UI.lbl(head, 20, UI.ACCENT if a.sel.size() >= int(a.min) else UI.WARN)], 4)
 	if str(a.note) != "":
 		box.add_child(UI.wrap_lbl(a.note, 16, UI.DIM))
 	var rows: Container = UI.vbox([], 2)
@@ -116,7 +116,7 @@ func _options(rows: Container, a: Dictionary) -> void:
 			continue
 		if str(o[4]) != group:
 			group = str(o[4])
-			rows.add_child(UI.lbl(group, 17, UI.GOLD))
+			rows.add_child(UI.lbl(group, 17, UI.HEAD))
 		var v := str(o[0])
 		var txt := str(o[1])
 		var why := str(o[3]) if str(o[3]) != "" else str(o[2])
@@ -154,7 +154,7 @@ func _finish() -> void:
 	var who := id
 	var buttons: Array = [["Chiudi", main.close_modal]]
 	if int(ch.level) < 20:
-		buttons.append(["Un altro livello", func(): LevelDialog.open(main, who), Color(0.45, 0.33, 0.1)])
+		buttons.append(["Un altro livello", func(): LevelDialog.open(main, who), UI.PANEL2])
 	main.show_modal("%s è al %d° livello" % [ch.name, int(ch.level)], box, buttons, 900)
 
 
@@ -184,7 +184,7 @@ static func group(main, target := 0) -> void:
 				if rows[cid][0].button_pressed:
 					names.append_array(st.grant_level([cid], UI.spin_value(rows[cid][1])))
 			main.close_modal()
-			main.toast("Possono salire di livello: %s" % ", ".join(names) if not names.is_empty() else "Nessuno scelto"), Color(0.18, 0.48, 0.25)],
+			main.toast("Possono salire di livello: %s" % ", ".join(names) if not names.is_empty() else "Nessuno scelto"), UI.ACCENT],
 	], 760)
 
 

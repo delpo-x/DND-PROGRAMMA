@@ -93,13 +93,14 @@ static func file_texture(fname: String) -> Texture2D:
 
 
 ## Small framed picture (gold rim) for lists; empty spacer if there is none.
-static func avatar(key: String, size := 56) -> Control:
+## `who`: shown by its first letters when there is no portrait.
+static func avatar(key: String, size := 56, who := "") -> Control:
 	var tex := texture(key)
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(size, size)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.035, 0.03)
-	sb.border_color = UI.GOLD_DIM
+	sb.bg_color = UI.FIELD
+	sb.border_color = UI.LINE
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(2)
@@ -111,6 +112,11 @@ static func avatar(key: String, size := 56) -> Control:
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		tr.custom_minimum_size = Vector2(size - 4, size - 4)
 		frame.add_child(tr)
+	elif who != "":
+		var l := UI.engrave(UI.lbl(who.left(2).capitalize(), int(size * 0.42), UI.DIM))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		frame.add_child(l)
 	else:
 		frame.modulate.a = 0.0
 	return frame

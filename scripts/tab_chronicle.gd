@@ -17,11 +17,11 @@ var list: VBoxContainer
 var info_lbl: Label
 const SHOW_MAX := 400
 const CAT_COLORS := {
-	"sessione": Color(0.86, 0.69, 0.38), "combattimento": Color(0.8, 0.32, 0.25), "sconfitta": Color(0.62, 0.2, 0.2),
-	"personaggio": Color(0.35, 0.6, 0.85), "mostro": Color(0.6, 0.45, 0.75), "missione": Color(0.4, 0.7, 0.4),
-	"tiro": Color(0.95, 0.8, 0.35), "riposo": Color(0.45, 0.65, 0.7), "xp": Color(0.9, 0.6, 0.2),
-	"storia": Color(0.7, 0.6, 0.45), "salvataggio": Color(0.55, 0.55, 0.55), "evento": Color(0.92, 0.88, 0.76),
-	"png": Color(0.75, 0.55, 0.85), "luogo": Color(0.45, 0.75, 0.6), "bottino": Color(0.95, 0.75, 0.3), "nota": Color(0.7, 0.64, 0.56),
+	"sessione": UI.HEAD, "combattimento": UI.RED, "sconfitta": UI.RED,
+	"personaggio": UI.INFO, "mostro": UI.RED, "missione": UI.GREEN,
+	"tiro": UI.WARN, "riposo": UI.INFO, "xp": UI.WARN,
+	"storia": UI.TEXT, "salvataggio": UI.DIM, "evento": UI.TEXT,
+	"png": UI.MAGIC, "luogo": UI.GREEN, "bottino": UI.WARN, "nota": UI.DIM,
 }
 
 
@@ -41,7 +41,7 @@ func setup(a) -> void:
 	var form := UI.vbox([
 		UI.title("Scrivi nella cronaca"),
 		UI.hbox([UI.vbox([cat_add, pub_add], 6), text_add,
-			UI.color_btn("Aggiungi", Color(0.45, 0.3, 0.1), _add, 74)], 10),
+			UI.color_btn("Aggiungi", UI.PANEL2, _add, 74)], 10),
 	], 6)
 	add_child(UI.card(form, UI.PANEL, 12))
 	search = UI.edit("", "Cerca nella cronaca...", func(_t): refresh())
@@ -147,7 +147,7 @@ func _row(e: Dictionary) -> Control:
 	var id: String = e.id
 	row.add_child(UI.btn("Mostra" if not bool(e.get("public", true)) else "Nascondi", func(): app.state.chronicle_update(id, {"public": not bool(e.get("public", true))}), 40))
 	row.add_child(UI.btn("Modifica", _edit.bind(e), 40))
-	var c := UI.card(row, Color(col.r * 0.12 + 0.1, col.g * 0.08 + 0.07, col.b * 0.06 + 0.055), 8)
+	var c := UI.card(row, UI.PANEL.lerp(col, 0.06), 8)
 	return c
 
 

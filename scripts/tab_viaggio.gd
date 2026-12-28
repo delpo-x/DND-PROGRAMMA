@@ -153,9 +153,9 @@ func _panel(st: GameState, v: Dictionary) -> void:
 	panel.add_child(UI.title(str(ev.get("titolo", ""))))
 	var row := UI.flow([], 8)
 	if not here:
-		row.add_child(UI.color_btn("Il gruppo va qui", Color(0.18, 0.42, 0.25), func(): Viaggio.move_to(st, cell), 48))
+		row.add_child(UI.color_btn("Il gruppo va qui", UI.ACCENT, func(): Viaggio.move_to(st, cell), 48))
 	if not done:
-		row.add_child(UI.color_btn("Chiudi evento (+%s)" % Viaggio.tappe_txt(float(ev.get("tappe", 0))), Color(0.45, 0.3, 0.1), func(): _close(cell), 48))
+		row.add_child(UI.color_btn("Chiudi evento (+%s)" % Viaggio.tappe_txt(float(ev.get("tappe", 0))), UI.PANEL2, func(): _close(cell), 48))
 	if not str(v.casella).is_empty() and not here:
 		row.add_child(UI.btn("Torna alla casella attuale", func(): Viaggio.open_cell(st, str(v.casella)), 48))
 	panel.add_child(row)
@@ -169,10 +169,10 @@ func _panel(st: GameState, v: Dictionary) -> void:
 		_links(st, JSON.stringify(box))
 	var checks: Array = ev.get("prove", [])
 	if not checks.is_empty():
-		var cb := UI.flow([UI.lbl("Prove ai telefoni:", 17, UI.GOLD)], 8)
+		var cb := UI.flow([UI.lbl("Prove ai telefoni:", 17, UI.HEAD)], 8)
 		for p in checks:
 			var pp: Dictionary = p
-			cb.add_child(UI.color_btn("%s CD %d" % [str(pp.get("nome", pp.get("param", ""))), Viaggio.dc(st, int(pp.get("cd", 10)))], Color(0.2, 0.36, 0.6),
+			cb.add_child(UI.color_btn("%s CD %d" % [str(pp.get("nome", pp.get("param", ""))), Viaggio.dc(st, int(pp.get("cd", 10)))], UI.INFO,
 				func(): app.toast(Viaggio.send_check(st, pp)), 48))
 		panel.add_child(cb)
 	var th := Viaggio.threats(st, ev)
@@ -180,7 +180,7 @@ func _panel(st: GameState, v: Dictionary) -> void:
 		var lines: Array = []
 		for t in th:
 			lines.append("[b]%s:[/b] %s" % [t.name, t.line if t.line != "" else "nessuna per questo scaglione"])
-		panel.add_child(UI.lbl("Minacce (scaglione %s)" % str(Viaggio.tier(st).get("nome", "I")), 18, UI.GOLD))
+		panel.add_child(UI.lbl("Minacce (scaglione %s)" % str(Viaggio.tier(st).get("nome", "I")), 18, UI.HEAD))
 		panel.add_child(_rich("\n".join(lines)))
 	var maps := Viaggio.fights(st, ev)
 	if maps.is_empty() and not th.is_empty():
@@ -189,8 +189,8 @@ func _panel(st: GameState, v: Dictionary) -> void:
 		var fd: Dictionary = f
 		var moment := str(fd.get("titolo", ""))
 		if not fd.is_empty():
-			panel.add_child(UI.lbl("Mappa: %s%s" % [str(fd.get("sottotitolo", "")), " (%s)" % moment.to_lower() if moment != "" else ""], 18, UI.GOLD))
-		panel.add_child(UI.flow([UI.color_btn("Prepara scontro" if moment == "" else "Prepara: %s" % moment.to_lower(), Color(0.5, 0.15, 0.12), func(): _fight(ev, fd), 48)]))
+			panel.add_child(UI.lbl("Mappa: %s%s" % [str(fd.get("sottotitolo", "")), " (%s)" % moment.to_lower() if moment != "" else ""], 18, UI.ACCENT))
+		panel.add_child(UI.flow([UI.color_btn("Prepara scontro" if moment == "" else "Prepara: %s" % moment.to_lower(), UI.RED, func(): _fight(ev, fd), 48)]))
 		for t in fd.get("note", []):
 			panel.add_child(_rich("•  " + _bb(str(t))))
 	var showing: Dictionary = st.data.get("viaggio_lettura", {})
@@ -204,7 +204,7 @@ func _panel(st: GameState, v: Dictionary) -> void:
 		if cell in pz.get("caselle", []):
 			tracks.append(pz)
 	for pz in tracks:
-		panel.add_child(UI.lbl("Pista: %s" % str(pz.get("pista", "")), 18, UI.GOLD))
+		panel.add_child(UI.lbl("Pista: %s" % str(pz.get("pista", "")), 18, UI.ACCENT))
 		var fl := UI.flow([], 6)
 		for c in pz.get("caselle", []):
 			var cc := str(c)
@@ -224,14 +224,14 @@ func _tappe_txt(n: float) -> String:
 func _block(st: GameState, ev: Dictionary, b: Dictionary) -> void:
 	match str(b.get("tipo", "")):
 		"titolo":
-			panel.add_child(UI.lbl(str(b.get("testo", "")), 20 if int(b.get("livello", 1)) <= 1 else 18, UI.GOLD))
+			panel.add_child(UI.lbl(str(b.get("testo", "")), 20 if int(b.get("livello", 1)) <= 1 else 18, UI.ACCENT))
 		"leggere":
 			var paras: Array = b.get("paragrafi", [])
 			var txt := "\n\n".join(paras.map(func(x): return _bb(str(x))))
 			var plain := "\n\n".join(paras.map(func(x): return str(x).replace("**", "")))
 			var box := UI.vbox([_rich("[i]%s[/i]" % txt),
-				UI.flow([UI.color_btn("Leggi allo schermo", Color(0.36, 0.25, 0.1), func(): Viaggio.read_to_screen(st, str(ev.get("titolo", "")), plain), 44)])], 6)
-			panel.add_child(UI.card(box, Color(0.25, 0.2, 0.12), 12))
+				UI.flow([UI.color_btn("Leggi allo schermo", UI.PANEL2, func(): Viaggio.read_to_screen(st, str(ev.get("titolo", "")), plain), 44)])], 6)
+			panel.add_child(UI.card(box, UI.PANEL2, 12))
 		"testo":
 			_text_with_links(st, str(b.get("testo", "")))
 		"elenco":

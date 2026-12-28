@@ -59,10 +59,11 @@ static func fearless(m: Dictionary) -> bool:
 
 
 ## Characters the monster can fight: in combat and still standing.
-static func foes(st) -> Array:
+static func foes(st, mid := "") -> Array:
 	var out: Array = []
+	var side: String = "foe" if mid == "" else st.side(mid)
 	for c in st.ini().combatants:
-		if c.type != "pc":
+		if st.side(str(c.ref)) == side or Marks.absent(st, str(c.ref)):
 			continue
 		var e: Dictionary = st.find_entity(str(c.ref))
 		if not e.is_empty() and int(e.hp) > 0:
@@ -74,7 +75,7 @@ static func foes(st) -> Array:
 static func allies_up(st) -> int:
 	var n := 0
 	for c in st.ini().combatants:
-		if c.type == "monster":
+		if st.side(str(c.ref)) == "foe":
 			var e: Dictionary = st.find_entity(str(c.ref))
 			if not e.is_empty() and int(e.hp) > 0:
 				n += 1
@@ -129,7 +130,7 @@ static func crowd(st, mid: String, id: String) -> int:
 	var n := 0
 	for c in st.ini().combatants:
 		var ref := str(c.ref)
-		if c.type == "monster" and ref != mid and str(focus.get(ref, "")) == id and int(st.find_entity(ref).get("hp", 0)) > 0:
+		if ref != mid and st.friends(ref, mid) and str(focus.get(ref, "")) == id and int(st.find_entity(ref).get("hp", 0)) > 0:
 			n += 1
 	return n
 
@@ -191,7 +192,7 @@ static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 	for c in SKIP_CONDS:
 		if Actions.has_cond(m, c):
 			return {"kind": "skip", "why": c.to_lower()}
-	var ids := foes(st)
+	var ids := foes(st, mid)
 	if ids.is_empty():
 		return {"kind": "skip", "why": "nessun nemico in piedi"}
 	# recharge rolls at the start of the turn (d6)
@@ -220,9 +221,16 @@ static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 	var best: Dictionary = {}
 	var best_t: Array = []
 	var best_v := -1.0
+	var shape := {}
 	for a in acts:
 		var t: Array
-		if str(a.mode) == "save" and int(a.targets) == 0:
+		var place := {}
+		if AreaAim.wanted(st, mid, a):  # on the map the area goes where it takes most
+			place = AreaAim.best(st, mid, a)
+			t = place.get("targets", [])
+			if t.is_empty() or not ids.has(t[0]) and not t.any(func(x): return ids.has(x)):
+				continue
+		elif str(a.mode) == "save" and int(a.targets) == 0:
 			# area: the characters are assumed close together, up to three caught
 			var cov := Actions.area_cover(st, mid, a, order)
 			var open := order.filter(func(x): return int(cov.get(x, 0)) != MapSight.TOTAL)
@@ -244,6 +252,10 @@ static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 			best_v = v
 			best = a
 			best_t = t
+			shape = place.get("shape", {})
+	if best.is_empty():  # nothing to throw an area at: whatever is left
+		best = fallback_attack(m)
+		best_t = melee.slice(0, 1)
 	if recharge_min(best) > 0:
 		spent[mid + "|" + str(best.name)] = true
 	focus[mid] = str(best_t[0])
@@ -253,8 +265,62 @@ static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 		if not others.is_empty() and (close.has(best_t[0]) or not _is_melee(best) or st.map_dist_m(mid, best_t[0]) < 0) and rng.randf() < SPLIT:
 			best_t = [best_t[0], rank_targets(st, rng, others, mid)[0]]
 	var why := "sceglie un avversario" if best_t.size() == 1 else "prende più bersagli possibile"
-	return {"kind": "act", "action": best, "targets": best_t, "why": why}
+	return {"kind": "act", "action": best, "targets": best_t, "why": why, "shape": shape}
 
 
 static func _is_melee(a: Dictionary) -> bool:
 	return str(a.get("mode", "")) == "attack" and not bool(a.get("ranged", false))
+
+
+## On the map in play a monster first walks toward its target until its
+## attack reaches. When even running (Scatto) is not enough it only runs.
+## Returns {line, dash}.
+static func approach(st, ref: String, a: Dictionary, targets: Array) -> Dictionary:
+	var none := {"line": "", "dash": false}
+	if targets.is_empty() or (str(a.get("mode", "")) != "attack" and int(a.get("targets", 1)) == 0):
+		return none  # areas: where they land is up to the story
+	var tid := str(targets[0])
+	var d0: float = st.map_dist_m(ref, tid)
+	if d0 < 0:
+		return none
+	var ranged := bool(a.get("ranged", false)) or str(a.get("mode", "")) != "attack"
+	var want := 0
+	if ranged:
+		var r := Actions.range_of(a)
+		want = maxi(1, int(float(r[0]) / 1.5)) if r.size() == 2 else 16
+	else:
+		want = 2 if Actions.is_reach(a) else 1
+	if d0 <= want * 1.5 + 0.01 and st.sees(ref, tid):
+		return none
+	var m: Dictionary = st.find_entity(ref)
+	var tname := str(st.find_entity(tid).get("name", "?"))
+	var walked: int = st.monster_approach(ref, tid, want)
+	if not st.sees(ref, tid) or (not ranged and st.map_dist_m(ref, tid) > want * 1.5 + 0.01):
+		st.set_turn_flag("dash", ref)
+		walked += st.monster_approach(ref, tid, want)
+		return {"line": "%s corre verso %s (Scatto, %s m)." % [m.name, tname, GameState._m(1.5 * walked)], "dash": true}
+	if walked == 0:
+		return none
+	return {"line": "%s si avvicina a %s (%s m)." % [m.name, tname, GameState._m(1.5 * walked)], "dash": false}
+
+
+## A whole turn at the press of one button: it chooses, walks, strikes.
+## `done` gets [title, lines] once the characters have decided their reactions.
+static func play(st, ref: String, rng: RandomNumberGenerator, done: Callable) -> void:
+	var m: Dictionary = st.find_entity(ref)
+	var title := "Round %d - %s" % [int(st.ini().round), m.get("name", "?")]
+	var d := choose(st, ref, rng)
+	match str(d.kind):
+		"skip":
+			done.call(title, ["%s non può agire (%s)" % [m.get("name", "?"), d.why]])
+		"flee":
+			st.set_turn_flag("disengage", ref)
+			done.call(title, ["%s vuole fuggire (%s): spostalo o toglilo dal combattimento" % [m.name, d.why]])
+		"act":
+			var mv := approach(st, ref, d.action, d.targets)
+			var lines: Array = [] if str(mv.line) == "" else [str(mv.line)]
+			if bool(mv.dash):
+				done.call(title, lines)
+				return
+			Reactions.act(st, ref, d.action, d.targets, {"adv": "auto", "live": true, "shape": d.get("shape", {})}, func(res):
+				done.call("%s: %s" % [title, d.action.name], lines + (res.lines if res.ok else ["%s esita (%s)" % [m.name, res.error]])))

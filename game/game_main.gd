@@ -314,8 +314,8 @@ func _open_story() -> void:
 func _background() -> void:
 	var bg := TextureRect.new()
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.13, 0.1, 0.12))
-	grad.set_color(1, Color(0.03, 0.025, 0.035))
+	grad.set_color(0, UI.PANEL)
+	grad.set_color(1, UI.BG)
 	var gt := GradientTexture2D.new()
 	gt.gradient = grad
 	gt.fill = GradientTexture2D.FILL_RADIAL
@@ -339,7 +339,7 @@ func _build_ui() -> void:
 	var root := UI.vbox([], 12)
 	margin.add_child(root)
 	# top bar
-	var title := UI.lbl("DND THE GAME", 30, UI.GOLD)
+	var title := UI.lbl("DND THE GAME", 30, UI.HEAD)
 	title.add_theme_font_override("font", UI.display_font())
 	lbl_campaign = UI.lbl("", 20, UI.DIM)
 	lbl_campaign.clip_text = true
@@ -368,7 +368,7 @@ func _build_ui() -> void:
 	feed_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	feed_scroll = UI.scroll(feed_box)
 	feed_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var feed_card := UI.card(feed_scroll, Color(0.09, 0.07, 0.07, 0.92), 18)
+	var feed_card := UI.card(feed_scroll, Color(UI.PANEL, 0.94), 18)
 	feed_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	feed_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mid.add_child(feed_card)
@@ -389,10 +389,10 @@ func _build_ui() -> void:
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	input.custom_minimum_size = Vector2(0, 54)
 	input.text_submitted.connect(func(_t): _send_input())
-	root.add_child(UI.hbox([input, UI.color_btn("Invia", Color(0.18, 0.42, 0.25), _send_input, 54),
+	root.add_child(UI.hbox([input, UI.color_btn("Invia", UI.ACCENT, _send_input, 54),
 		UI.btn("Continua", func(): _event("Continua la storia."), 54),
 		_make_start_btn(), _make_read_btn(),
-		UI.color_btn("Fine capitolo", UI.WINE, _ask_close_chapter, 54)], 10))
+		UI.color_btn("Fine capitolo", UI.PANEL2, _ask_close_chapter, 54)], 10))
 	# overlays
 	toast_box = UI.vbox([], 8)
 	toast_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -427,7 +427,7 @@ func _toggle_ambience(on: bool) -> void:
 func toast(text: String) -> void:
 	UI.announce(sr, text)
 	var l := UI.lbl(text, 20, Color.WHITE)
-	var c := UI.card(l, Color(0.25, 0.17, 0.08, 0.95), 10)
+	var c := UI.card(l, Color(UI.PANEL2, 0.97), 10)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_box.add_child(c)
 	toast_box.position.x = (size.x - 600) / 2.0
@@ -637,7 +637,7 @@ func _show_settings() -> void:
 		box.add_child(UI.lbl("Voce del master", 20, UI.DIM))
 		box.add_child(UI.hbox([UI.expand(opt), listen], 8))
 	var save := func(): _apply_settings(model, opt, vlist, tone, pinned, factions, npcs, gem)
-	box.add_child(UI.color_btn("Salva", Color(0.18, 0.42, 0.25), save, 50))
+	box.add_child(UI.color_btn("Salva", UI.ACCENT, save, 50))
 	_modal("Impostazioni", box, 640, save)  # Chiudi saves too: keys are never lost
 
 
@@ -693,7 +693,7 @@ func _apply_settings(model: LineEdit, opt: OptionButton, vlist: Array, tone: Lin
 
 # ---------------------------------------------------------------------- feed
 func add_feed(who: String, text: String, kind := "player") -> Dictionary:
-	var col: Color = {"master": UI.GOLD, "player": Color(0.55, 0.75, 0.95), "combat": Color(0.9, 0.55, 0.45), "info": UI.DIM}.get(kind, UI.TEXT)
+	var col: Color = {"master": UI.ACCENT, "player": UI.INFO, "combat": UI.RED, "info": UI.DIM}.get(kind, UI.TEXT)
 	var head := UI.lbl(who.to_upper() if kind == "master" else who, 16, col)
 	var body := UI.wrap_lbl(text, 25 if kind == "master" else 21, UI.TEXT if kind != "info" else UI.DIM)
 	var box := UI.vbox([head, body], 2)
@@ -1645,7 +1645,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _make_start_btn() -> Button:
-	btn_start = UI.color_btn("Inizia l'avventura", Color(0.55, 0.4, 0.12), begin_game, 54)
+	btn_start = UI.color_btn("Inizia l'avventura", UI.ACCENT, begin_game, 54)
 	btn_start.visible = false
 	return btn_start
 
@@ -2104,6 +2104,12 @@ func _turn_start(cur: Dictionary) -> void:
 	if e.is_empty():
 		state.next_turn()
 		return
+	var boss: String = state.holder(ref)
+	if boss != "" and state.online_chars.has(boss):
+		var ask2 := "Tocca a %s: lo guida %s dal telefono." % [e.name, state.find_entity(boss).name]
+		add_feed("Tavolo", ask2, "info")
+		voice.say(ask2)
+		return
 	if cur.type == "monster":
 		if int(e.hp) <= 0:
 			state.next_turn()
@@ -2206,12 +2212,12 @@ func monster_turn(ref: String) -> void:
 			state.combat_remove(str(cur.id))
 			_check_end()
 		"act":
-			var mv := _monster_move(ref, d.action, d.targets)
+			var mv := MonsterAI.approach(state, ref, d.action, d.targets)
 			if str(mv.line) != "":
 				add_feed(str(m.name), str(mv.line), "combat")
 				voice.say(str(mv.line))
 			if not bool(mv.dash):
-				Reactions.act(state, ref, d.action, d.targets, {"adv": "auto", "live": true}, func(res): _monster_acted(str(m.name), res))
+				Reactions.act(state, ref, d.action, d.targets, {"adv": "auto", "live": true, "shape": d.get("shape", {})}, func(res): _monster_acted(str(m.name), res))
 			# the turn ends once the characters have decided their reactions
 			Reactions.after(state, func():
 				if not _check_end():
@@ -2250,38 +2256,6 @@ func _on_react() -> void:
 	get_tree().create_timer(state.REACT_SECONDS).timeout.connect(func():
 		if int(state.react_ask.get("id", -1)) == id:
 			Reactions.answer(state, ""))
-
-
-## On the map in play a monster first walks toward its target until its
-## attack reaches. When even running (Scatto) is not enough it only runs.
-## Returns {line, dash}.
-func _monster_move(ref: String, a: Dictionary, targets: Array) -> Dictionary:
-	var none := {"line": "", "dash": false}
-	if targets.is_empty() or (str(a.get("mode", "")) != "attack" and int(a.get("targets", 1)) == 0):
-		return none  # areas: where they land is up to the story
-	var tid := str(targets[0])
-	var d0 := state.map_dist_m(ref, tid)
-	if d0 < 0:
-		return none
-	var ranged := bool(a.get("ranged", false)) or str(a.get("mode", "")) != "attack"
-	var want := 0
-	if ranged:
-		var r := Actions.range_of(a)
-		want = maxi(1, int(float(r[0]) / 1.5)) if r.size() == 2 else 16
-	else:
-		want = 2 if Actions.is_reach(a) else 1
-	if d0 <= want * 1.5 + 0.01 and state.sees(ref, tid):
-		return none
-	var m: Dictionary = state.find_entity(ref)
-	var tname := str(state.find_entity(tid).get("name", "?"))
-	var spent := state.monster_approach(ref, tid, want)
-	if not state.sees(ref, tid) or (not ranged and state.map_dist_m(ref, tid) > want * 1.5 + 0.01):
-		state.set_turn_flag("dash", ref)
-		spent += state.monster_approach(ref, tid, want)
-		return {"line": "%s corre verso %s (Scatto, %s m)." % [m.name, tname, GameState._m(1.5 * spent)], "dash": true}
-	if spent == 0:
-		return none
-	return {"line": "%s si avvicina a %s (%s m)." % [m.name, tname, GameState._m(1.5 * spent)], "dash": false}
 
 
 ## Dnd The Game has no map tab: every fight gets a plain battle grid on the
@@ -2381,7 +2355,7 @@ func _check_end() -> bool:
 		var e: Dictionary = state.find_entity(str(c.ref))
 		if e.is_empty() or int(e.hp) <= 0:
 			continue
-		if c.type == "monster":
+		if state.side(str(c.ref)) == "foe":
 			mons_up += 1
 		else:
 			pcs_up += 1
@@ -2461,10 +2435,10 @@ func _refresh_side() -> void:
 		var is_cur: bool = not cur.is_empty() and c.id == cur.id
 		var down := int(e.hp) <= 0
 		var txt := "%s %s  %s" % ["▶" if is_cur else "  ", c.name, (state.status_of(e) if not down else (state.death_text(e) if c.type == "pc" else "a terra"))]
-		combat_box.add_child(UI.lbl(txt, 19, UI.GOLD if is_cur else (UI.DIM if down else UI.TEXT)))
+		combat_box.add_child(UI.lbl(txt, 19, UI.ACCENT if is_cur else (UI.DIM if down else UI.TEXT)))
 	if not cur.is_empty() and cur.type == "pc":
 		var cid := str(cur.ref)
-		combat_box.add_child(UI.color_btn(("Tira contro la morte per %s" if state.ai_death == cid else "Fine turno di %s") % cur.name, Color(0.18, 0.42, 0.25), func(): _end_pc_turn(cid), 48))
+		combat_box.add_child(UI.color_btn(("Tira contro la morte per %s" if state.ai_death == cid else "Fine turno di %s") % cur.name, UI.ACCENT, func(): _end_pc_turn(cid), 48))
 	combat_box.add_child(_clock_row(true))
 	combat_box.add_child(UI.btn("Ferma il combattimento", _stop_combat, 40))
 

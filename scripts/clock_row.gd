@@ -23,7 +23,7 @@ func setup(st: GameState, small := false) -> void:
 		chk = UI.check("Allo scadere passa il turno", state.turn_auto(), func(_on): _set_timer())
 		add_child(UI.named(UI.hbox([UI.lbl("Timer del turno", 20, UI.DIM), opt], 8), "Timer del turno"))
 		add_child(chk)
-	lbl = UI.lbl("", 26, UI.GOLD)
+	lbl = UI.lbl("", 26, UI.ACCENT)
 	btn_pause = UI.btn("Pausa", func(): state.clock_pause(not state.clock_paused), 44)
 	btn_more = UI.btn("+30 secondi", func(): state.clock_add(30), 44)
 	for c in [lbl, btn_pause, btn_more]:
@@ -65,7 +65,7 @@ func _process(_delta: float) -> void:
 		txt += "  in pausa"
 	if lbl.text != txt:
 		lbl.text = txt
-		lbl.add_theme_color_override("font_color", UI.RED if float(v.left) <= state.CLOCK_WARN else UI.GOLD)
+		lbl.add_theme_color_override("font_color", UI.RED if float(v.left) <= state.CLOCK_WARN else UI.ACCENT)
 	var b := "Riprendi" if state.clock_paused else "Pausa"
 	if btn_pause.text != b:
 		btn_pause.text = b

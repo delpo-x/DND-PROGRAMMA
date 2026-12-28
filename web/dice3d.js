@@ -147,7 +147,7 @@
 
   var SIZE = { 4: 1.25, 6: 0.95, 8: 1.05, 10: 1.05, 12: 1.1, 20: 1.15 };
   var FONT = { 4: 0.3, 6: 0.62, 8: 0.42, 10: 0.38, 12: 0.42, 20: 0.32 };
-  var COLORS = { d4: '#2e8b57', d6: '#ece4d4', d8: '#3b6fd1', d10: '#8a3fc7', d12: '#d07a1e', d20: '#b3202a', d100t: '#3d3d44', d100u: '#6a6a72' };
+  var COLORS = { d4: '#1f9d6b', d6: '#e8edf2', d8: '#2a86d8', d10: '#7a5cf0', d12: '#d9489a', d20: '#f0602a', d100t: '#3a4653', d100u: '#66788a' };
 
   function sidesOf(type) { return type.indexOf('d100') === 0 ? 10 : parseInt(type.slice(1), 10); }
 
@@ -168,7 +168,7 @@
     else { for (i = 0; i < g.faces.length; i++) labels.push(labelFor(type, g.values[i])); }
     return {
       type: type, sides: sides, g: g, R: SIZE[sides], labels: labels, rgb: hexRgb(COLORS[type] || '#888888'),
-      ink: type === 'd6' ? '#1a120c' : '#fff1c8', p: [0, 0, 0], q: [1, 0, 0, 0], v: [0, 0, 0], w: [0, 0, 0], floor: false
+      ink: type === 'd6' ? '#10151b' : '#ffffff', p: [0, 0, 0], q: [1, 0, 0, 0], v: [0, 0, 0], w: [0, 0, 0], floor: false
     };
   }
 
@@ -474,7 +474,7 @@
       var cam = this.camera();
       for (var i = 0; i < 90; i++) {
         var a = Math.random() * Math.PI * 2, s = rnd(2, 9) * (this.canvas.width / 600);
-        this.particles.push({ x: cam.cx, y: cam.cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 2, life: rnd(0.8, 1.6), c: Math.random() < 0.5 ? '#ffd76a' : '#fff3c0' });
+        this.particles.push({ x: cam.cx, y: cam.cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 2, life: rnd(0.8, 1.6), c: Math.random() < 0.5 ? '#ff7a45' : '#ffc24b' });
       }
     }
     this._loop();
@@ -518,15 +518,15 @@
     }
     // fondo
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#1c120c';
+    ctx.fillStyle = '#0a0d11';
     ctx.fillRect(0, 0, cw, ch);
     var W = this.W, H = this.H;
     var corners = [[-W - 0.9, -H - 0.9, 0], [W + 0.9, -H - 0.9, 0], [W + 0.9, H + 0.9, 0], [-W - 0.9, H + 0.9, 0]].map(function (p) { return project(cam, p); });
-    poly(ctx, corners); ctx.fillStyle = '#5a3418'; ctx.fill();
+    poly(ctx, corners); ctx.fillStyle = '#2a333d'; ctx.fill();
     var inner = [[-W, -H, 0], [W, -H, 0], [W, H, 0], [-W, H, 0]].map(function (p) { return project(cam, p); });
     var cc = project(cam, [0, 0, 0]);
     var grad = ctx.createRadialGradient(cc[0], cc[1], 10, cc[0], cc[1], Math.max(cw, ch) * 0.7);
-    grad.addColorStop(0, '#2f6b45'); grad.addColorStop(1, '#173a26');
+    grad.addColorStop(0, '#26303a'); grad.addColorStop(1, '#1a2129');
     poly(ctx, inner); ctx.fillStyle = grad; ctx.fill();
     ctx.lineWidth = Math.max(2, cw / 300); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
     if (!this.dice.length && this.hint) {
@@ -558,7 +558,7 @@
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(20,12,8,0.85)'; ctx.fill();
-        ctx.lineWidth = 2; ctx.strokeStyle = '#e6c06a'; ctx.stroke();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#ff7a45'; ctx.stroke();
         ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(r * 1.05) + 'px Georgia, serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         var lab = self.results[i].value;
@@ -597,7 +597,7 @@
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = fs / 8; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
       ctx.strokeText(title, cw / 2 + shake, ch * 0.2);
-      ctx.fillStyle = this.effect.kind === 'crit' ? '#ffd76a' : '#ff5a4a';
+      ctx.fillStyle = this.effect.kind === 'crit' ? '#ffc24b' : '#ff5470';
       ctx.fillText(title, cw / 2 + shake, ch * 0.2);
       ctx.globalAlpha = 1;
       if (t < 3) busy = true; else this.effect = null;

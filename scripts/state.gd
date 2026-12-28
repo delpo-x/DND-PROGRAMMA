@@ -90,11 +90,43 @@ func new_id(prefix: String) -> String:
 	return "%s%d" % [prefix, n]
 
 
+## The side a creature fights on: "pc" for the characters, their summoned
+## creatures and the allies the master marks; whoever is dominated fights for
+## the one who holds the spell.
+func side(ref: String) -> String:
+	for m in ini().get("marks", []):
+		if m.has("ctrl") and str(m.on) == ref and str(m.by) != ref:
+			return "pc" if is_pc(str(m.by)) or bool(find_entity(str(m.by)).get("ally", false)) else "foe"
+	return "pc" if is_pc(ref) or bool(find_entity(ref).get("ally", false)) else "foe"
+
+
+func friends(a: String, b: String) -> bool:
+	return side(a) == side(b)
+
+
+## Whose piece a player is playing now: a creature they summoned, during its
+## turn, otherwise their own character.
+func hand(char_id: String) -> String:
+	var cur := str(current_combatant().get("ref", ""))
+	return cur if cur != char_id and char_id != "" and bool(ini().active) and holder(cur) == char_id else char_id
+
+
+## Who plays a creature that is not a character: who summoned or dominates it.
+func holder(ref: String) -> String:
+	for m in ini().get("marks", []):
+		if m.has("ctrl") and str(m.on) == ref and is_pc(str(m.by)):
+			return str(m.by)
+	return str(find_entity(ref).get("owner", ""))
+
+
 var look := {}  # what the characters see on the map in play (MapLight)
+var busy := 0  # a rule is being resolved: areas and summons are swept later
 
 
 func touch() -> void:
 	Marks.sweep(self)
+	Zones.sweep(self)
+	Summons.sweep(self)
 	MapLight.look(self)
 	_undo_track()
 	save_pending = true
@@ -951,6 +983,9 @@ func add_monster(m: Dictionary) -> Dictionary:
 	}
 	if mon.name == "":
 		mon.name = "Mostro"
+	for k in ["ally", "owner", "summon", "speed", "saves"]:
+		if m.has(k):
+			mon[k] = m[k]
 	data.monsters.append(mon)
 	touch()
 	return mon
@@ -970,6 +1005,8 @@ func update_monster(id: String, fields: Dictionary) -> void:
 		if bool(fields.revealed) and not bool(m.get("revealed", false)):
 			chronicle_add("mostro", "Appare %s" % m.name)
 		m.revealed = bool(fields.revealed)
+	if fields.has("ally"):
+		m.ally = bool(fields.ally)
 	if fields.has("xp"):
 		m.xp = maxi(0, int(fields.xp))
 	m.hp_max = maxi(1, int(m.hp_max))
@@ -1161,7 +1198,7 @@ func _hp_events(e: Dictionary, id: String, before: int) -> void:
 		else:
 			var r: int = int(ini().get("round", 1))
 			chronicle_add("sconfitta", ("%s viene sconfitto" % e.name) + ((" al round %d" % int(r)) if ini().active else ""), shown(e))
-			if ini().active:
+			if ini().active and not bool(e.get("ally", false)):
 				if not ini().has("defeated"):
 					ini()["defeated"] = []
 				if not ini().defeated.has(id):
@@ -1248,6 +1285,10 @@ func rest(long: bool) -> void:
 			ch.death_ko = 0
 			ch.slots_used = [0, 0, 0, 0, 0, 0, 0, 0, 0]
 			ch.res_used = {}  # every class resource back
+			ch.hp_max = maxi(1, int(ch.hp_max) - int(ch.get("aid", 0)))
+			ch.hp = mini(int(ch.hp), int(ch.hp_max))
+			ch.erase("aid")
+			ch.erase("berries")
 			ch.hd_used = 0  # PHB 2024: all hit dice back
 			if Rules.exhaustion(ch) > 0:
 				exhaustion_add(str(ch.id), -1)
@@ -1270,6 +1311,9 @@ func rest(long: bool) -> void:
 				elif r.reset == "short1" and int(r.used) > 0:
 					used[r.key] = int(r.used) - 1
 			ch.res_used = used
+			for l in ClassActs.short_rest(self, ch):
+				chronicle_add("riposo", l)
+				notice.emit(l)
 		chronicle_add("riposo", "Il gruppo fa un riposo breve")
 	touch()
 
@@ -1528,7 +1572,7 @@ func in_combat(id: String) -> bool:
 
 
 func combat_start(refs: Array) -> void:
-	data.initiative = {"active": true, "round": 1, "current": "", "combatants": [], "defeated": [], "marks": Marks.lasting(self)}
+	data.initiative = {"active": true, "round": 1, "current": "", "combatants": [], "defeated": [], "marks": Marks.lasting(self), "zones": Zones.lasting(self), "zone_n": int(ini().get("zone_n", 0))}
 	for r in refs:
 		_combat_add(str(r))
 	sort_combatants()
@@ -1596,16 +1640,17 @@ func roll_d20() -> int:
 
 
 ## Automatic initiative for every monster in combat (secret rolls).
-func roll_monster_initiative(only_missing := true) -> void:
+## `players`: also the characters whose player has not answered.
+func roll_monster_initiative(only_missing := true, players := false) -> void:
 	for c in ini().combatants:
-		if c.type != "monster":
+		if c.type != "monster" and not players:
 			continue
 		if only_missing and int(c.score) != Rules.NO_SCORE:
 			continue
 		var d := roll_d20()
 		var e := find_entity(c.ref)
 		var entry := add_roll({
-			"who": e.get("name", c.name), "who_id": c.ref, "who_type": "monster", "kind": "Iniziativa",
+			"who": e.get("name", c.name), "who_id": c.ref, "who_type": str(c.type), "kind": "Iniziativa",
 			"dice": [{"s": 20, "v": d, "drop": false}], "mod": int(c.mod), "adv": "none",
 			"reason": "Iniziativa", "secret": false, "formula": "1d20%s" % _mod_suffix(int(c.mod)),
 		}, false)
@@ -1643,11 +1688,17 @@ func next_turn() -> void:
 	if idx < 0:
 		ini().current = list[0].id
 	else:
-		ended = Marks.turn_end(self, str(list[idx].ref))
-		idx += 1
-		if idx >= list.size():
-			idx = 0
-			ini().round = int(ini().round) + 1
+		var was := str(list[idx].ref)
+		ended = Zones.turn(self, was, "end") + Marks.turn_end(self, was)
+		ended.append_array(ClassActs.turn_end(self, was))
+		for hop in list.size():
+			idx += 1
+			if idx >= list.size():
+				idx = 0
+				ini().round = int(ini().round) + 1
+			var next := str(list[idx].ref)
+			if is_pc(next) or int(find_entity(next).get("hp", 0)) > 0:
+				break  # defeated monsters have no turn
 		ini().current = list[idx].id
 	# a new turn: movement, Scatto and Disimpegno start again; the creature
 	# whose turn it is gets its reaction back
@@ -1657,10 +1708,14 @@ func next_turn() -> void:
 	ini()["disengage"] = {}
 	ini()["sneak"] = {}  # Attacco furtivo and Falciare: once in every turn
 	ini()["cleave"] = {}
+	for once in ["less", "tele", "steady", "stun", "quickened", "smite"]:
+		ini()[once] = {}
 	var reacted: Dictionary = ini().get("reacted", {})
 	reacted.erase(str(current_combatant().get("ref", "")))
 	ini()["reacted"] = reacted
-	ended.append_array(Marks.turn_start(self, str(current_combatant().get("ref", ""))))
+	var now := str(current_combatant().get("ref", ""))
+	ended.append_array(Marks.turn_start(self, now) + Zones.turn(self, now, "start"))
+	ended.append_array(ClassActs.turn_start(self, now))
 	touch()
 	if not ended.is_empty():
 		map_event.emit("Fine del turno", Actions.public_lines(self, ended))
@@ -1811,7 +1866,7 @@ func combat_end() -> void:
 		chronicle_add("combattimento", txt)
 		if xp > 0:
 			award_xp(xp, "combattimento")
-	data.initiative = {"active": false, "round": 1, "current": "", "combatants": [], "defeated": [], "marks": Marks.lasting(self)}
+	data.initiative = {"active": false, "round": 1, "current": "", "combatants": [], "defeated": [], "marks": Marks.lasting(self), "zones": Zones.lasting(self), "zone_n": int(ini().get("zone_n", 0))}
 	for r in data.requests.duplicate():
 		if r.type == "init":
 			data.requests.erase(r)
@@ -2044,10 +2099,11 @@ func player_roll(char_id: String, msg: Dictionary) -> Dictionary:
 	var kind := str(msg.get("kind", "Libero"))
 	if not Rules.KINDS.has(kind):
 		kind = "Libero"
+	var plus := Marks.on_roll(self, char_id, kind, msg, dice)
 	var info := {"who": ch.name, "who_id": char_id, "who_type": "pc", "kind": kind, "dice": dice,
-		"mod": clampi(int(msg.get("mod", 0)), -50, 50), "adv": str(msg.get("adv", "none")).left(8),
+		"mod": clampi(int(msg.get("mod", 0)), -50, 50) + int(plus.n), "adv": str(msg.get("adv", "none")).left(8),
 		"reason": str(msg.get("reason", "")).left(120), "secret": false,
-		"formula": str(msg.get("formula", "")).left(80), "manual": bool(msg.get("manual", false)), "phone": true}
+		"formula": str(msg.get("formula", "")).left(80) + plus.text, "manual": bool(msg.get("manual", false)), "phone": true}
 	# advantage paid with inspiration (the phone rolled 2d20)
 	if bool(msg.get("insp", false)) and info.adv == "adv" and use_inspiration(char_id):
 		info.reason = (str(info.reason) + " (ispirazione)").strip_edges()
@@ -2068,6 +2124,8 @@ func player_roll(char_id: String, msg: Dictionary) -> Dictionary:
 		req.done.append(char_id)
 		if req.type == "init":
 			set_score_for_ref(char_id, int(entry.total))
+			if not ai_master and str(ini().current) == "" and ini().combatants.all(func(c): return int(c.score) != Rules.NO_SCORE):
+				next_turn.call_deferred()  # everybody has rolled: the first turn begins
 		if not check.is_empty():
 			check.attempts.append({"who": ch.name, "total": entry.total, "ok": entry.outcome == "success"})
 			if entry.outcome == "success":
@@ -2533,6 +2591,9 @@ func speed_squares(e: Dictionary) -> int:
 	for c in ["Afferrato", "Trattenuto"] + INCAPACITATING:
 		if Actions.has_cond(e, c):
 			return 0
+	if Zones.slowed(self, str(e.get("id", ""))):
+		@warning_ignore("integer_division")
+		return Marks.speed(self, str(e.id), maxi(0, int(float(e.get("speed", 9)) / 1.5) - Rules.exhaustion(e))) / 2
 	return Marks.speed(self, str(e.get("id", "")), maxi(0, int(float(e.get("speed", 9)) / 1.5) - Rules.exhaustion(e)))
 
 
@@ -2678,6 +2739,9 @@ func move_reach(ref: String) -> Array:
 	var me := find_entity(ref)
 	if ai_master and fallen(me) != "":
 		return []
+	var jump := float(ini().get("tele", {}).get(ref, 0.0))
+	if jump > 0.0:
+		return _landing(mp, p0, MapPiece.space(me), int(jump / 1.5))
 	@warning_ignore("integer_division")
 	var left := move_left(ref) / (2 if Actions.has_cond(me, "Prono") else 1)
 	var s := MapPiece.space(me)
@@ -2695,6 +2759,17 @@ func move_reach(ref: String) -> Array:
 	for q in best:
 		if not shut.has(q):  # a big creature squeezes through, but does not stop there
 			out.append(_sq_key(q.x, q.y))
+	return out
+
+
+## Free squares within a jump that ignores what is in between.
+func _landing(mp: Dictionary, p0: Vector2i, s: int, far: int) -> Array:
+	var n := map_size(mp)
+	var out: Array = []
+	for y in range(maxi(0, p0.y - far), mini(n.y, p0.y + far + 1)):
+		for x in range(maxi(0, p0.x - far), mini(n.x, p0.x + far + 1)):
+			if Vector2i(x, y) != p0 and _fits(mp, Rect2i(x, y, s, s), []):
+				out.append(_sq_key(x, y))
 	return out
 
 
@@ -2718,6 +2793,7 @@ func _fighting(ref: String) -> bool:
 ## (difficult terrain and crawling while prone cost double), and leaving an
 ## enemy's reach provokes its attack of opportunity.
 func player_move(char_id: String, x: int, y: int) -> String:
+	char_id = hand(char_id)
 	var mp := find_map(str(data.get("map_active", "")))
 	if mp.is_empty():
 		return "Nessuna mappa in gioco"
@@ -2733,6 +2809,14 @@ func player_move(char_id: String, x: int, y: int) -> String:
 	var there := Rect2i(x, y, s, s)
 	if MapPiece.cells(there).any(func(q): return MapLight.code_at(mp, view, q.x, q.y) == MapLight.NEVER):
 		return "Non hai ancora visto quella casella: avvicinati un po' alla volta"
+	var jump := float(ini().get("tele", {}).get(char_id, 0.0))
+	if jump > 0.0 and MapPiece.gap(Rect2i(from, there.size), there) * 1.5 <= jump + 0.01:
+		if not _fits(mp, there, []) or not place_token(mp.id, char_id, x, y):
+			return "Lì non puoi apparire: scegli una casella libera"
+		ini().tele.erase(char_id)
+		_crossed(char_id, from, true)
+		touch()
+		return ""
 	if not _fits(mp, there, []):
 		return "Lì c'è un ostacolo: scegli una casella libera" if s == 1 else "Lì non ci stai: ti servono %d × %d caselle libere" % [s, s]
 	var cost := path_cost(mp, from, Vector2i(x, y), s)
@@ -2752,7 +2836,16 @@ func player_move(char_id: String, x: int, y: int) -> String:
 		_spend_move(char_id, cost)
 		touch()
 		_opportunity_attacks(char_id, from)
+	_crossed(char_id, from)
 	return ""
+
+
+## Tells what the areas on the map did to a creature that moved.
+func _crossed(ref: String, from: Vector2i, jump := false) -> void:
+	var lines := Zones.walked(self, ref, from, jump)
+	if not lines.is_empty():
+		touch()
+		map_event.emit("Area sulla mappa", Actions.public_lines(self, lines))
 
 
 ## First melee attack of a creature: a character's weapon ({} when none), a
@@ -2773,7 +2866,7 @@ func reach_squares(ref: String) -> int:
 ## PHB: a character leaving the reach of a monster that can still react takes
 ## one attack from it, unless they took the Disimpegno action this turn.
 func _opportunity_attacks(ref: String, from: Vector2i) -> void:
-	if not is_pc(ref):
+	if side(ref) != "pc":
 		Reactions.leaves(self, ref, from)
 		return
 	if turn_flag("disengage", ref):
@@ -2784,7 +2877,7 @@ func _opportunity_attacks(ref: String, from: Vector2i) -> void:
 	for tok in mp.get("tokens", []).duplicate():
 		var oref := str(tok.ref)
 		var o := find_entity(oref)
-		if o.is_empty() or is_pc(oref) or int(o.get("hp", 0)) <= 0 or not _fighting(oref) or turn_flag("reacted", oref) or not Marks.can_react(self, oref):
+		if o.is_empty() or friends(oref, ref) or int(o.get("hp", 0)) <= 0 or not _fighting(oref) or turn_flag("reacted", oref) or not Marks.can_react(self, oref):
 			continue
 		var free := true
 		for c in INCAPACITATING:
@@ -2814,6 +2907,7 @@ func _opportunity_attacks(ref: String, from: Vector2i) -> void:
 ## movement, Disimpegno (Disengage) avoids attacks of opportunity, Rialzati
 ## (stand up from prone) costs half the speed. Returns {ok, error, line}.
 func maneuver(ref: String, kind: String) -> Dictionary:
+	ref = hand(ref)
 	var e := find_entity(ref)
 	if e.is_empty():
 		return {"ok": false, "error": "Personaggio non trovato"}
@@ -2830,7 +2924,8 @@ func maneuver(ref: String, kind: String) -> Dictionary:
 			# and the monk (Passo del vento) may use the bonus action instead
 			var ec := Actions.economy(self, ref)
 			var cost := "action" if not ec.action else ""
-			if cost == "" and not ec.bonus and Actions._has_cls(e, ["ladr", "rogue", "monac", "monk"], 2):
+			# whoever may do it with the bonus action keeps the action for the rest
+			if not ec.bonus and (Actions._has_cls(e, ["ladr", "rogue", "monac", "monk"], 2) or (kind == "dash" and Marks.of(self, ref).any(func(m): return bool(m.get("quick", false))))):
 				cost = "bonus"
 			if cost == "":
 				return {"ok": false, "error": "Hai già usato la tua azione in questo turno"}
@@ -2865,14 +2960,13 @@ func walk_map(ref: String) -> Dictionary:
 		return {}
 	var s := map_rect(ref).size.x
 	var n := map_size(mp) - Vector2i.ONE * (s - 1)
-	var pc := is_pc(ref)
-	var friends := {}
+	var pals := {}
 	var walls := {}
 	for t in mp.tokens:
 		if t.ref != ref:
 			var r := MapPiece.rect(self, t)
 			for q in MapPiece.cells(Rect2i(r.position - Vector2i.ONE * (s - 1), r.size + Vector2i.ONE * (s - 1))):
-				(friends if is_pc(str(t.ref)) == pc else walls)[q] = true
+				(pals if friends(str(t.ref), ref) else walls)[q] = true
 	var g := MapPiece.ground(mp, s)
 	var best := {from: [0, from]}
 	var rings := {0: [from]}  # squares waiting, by cost
@@ -2890,7 +2984,7 @@ func walk_map(ref: String) -> Dictionary:
 					var pay := MapPiece.step(g, p, q, s)
 					if pay == 0:
 						continue
-					var c := cost + (maxi(2, pay) if friends.has(q) else pay)
+					var c := cost + (maxi(2, pay) if pals.has(q) else pay)
 					if not best.has(q) or c < int(best[q][0]):
 						best[q] = [c, p]
 						if not rings.has(c):
@@ -2899,7 +2993,7 @@ func walk_map(ref: String) -> Dictionary:
 						last = maxi(last, c)
 		cost += 1
 	for q in best:
-		if q != from and (friends.has(q) or g.tight.has(q)):
+		if q != from and (pals.has(q) or g.tight.has(q)):
 			best[q].append(true)  # can be crossed, not a place to stop
 	return best
 
@@ -2966,6 +3060,7 @@ func monster_approach(ref: String, tid: String, want: int) -> int:
 	touch()
 	if _fighting(ref):
 		_opportunity_attacks(ref, p)
+	_crossed(ref, p)
 	return spent
 
 
@@ -2977,6 +3072,9 @@ func drag_token(map_id: String, ref: String, x: int, y: int) -> bool:
 		return false
 	if not is_pc(ref) and _fighting(ref) and str(current_combatant().get("ref", "")) == ref and map_id == str(data.get("map_active", "")):
 		_opportunity_attacks(ref, from)
+		_crossed(ref, from)
+	elif map_id == str(data.get("map_active", "")):
+		_crossed(ref, from, true)
 	return true
 
 
@@ -2987,13 +3085,14 @@ func monster_auto_move(ref: String) -> String:
 		return "Il mostro non è sulla mappa in gioco"
 	var best := ""
 	var bd := INF
-	for c in characters():
-		var d := map_dist_m(ref, str(c.id))
-		if d >= 0 and int(c.hp) > 0 and d < bd:
+	for c in ini().combatants:
+		var id := str(c.ref)
+		var d := map_dist_m(ref, id)
+		if d >= 0 and not friends(ref, id) and int(find_entity(id).get("hp", 0)) > 0 and d < bd:
 			bd = d
-			best = str(c.id)
+			best = id
 	if best == "":
-		return "Nessun personaggio sulla mappa"
+		return "Nessun avversario sulla mappa"
 	var spent := monster_approach(ref, best, reach_squares(ref))
 	if spent == 0:
 		return "%s non si sposta (già vicino o senza movimento)" % e.name
@@ -3013,6 +3112,7 @@ func _public_map(char_id: String) -> Variant:
 		cur_ref = str(current_combatant().get("ref", ""))
 	var mine := map_rect(char_id)
 	var view := MapLight.codes(self, char_id)
+	var played := hand(char_id) if char_id != "" else ""
 	var toks: Array = []
 	for t in mp.tokens:
 		var e := find_entity(t.ref)
@@ -3024,10 +3124,10 @@ func _public_map(char_id: String) -> Variant:
 			continue
 		toks.append({"ref": t.ref, "x": int(t.x), "y": int(t.y), "s": r.size.x, "name": e.name, "kind": "pc" if pc else "monster",
 			"img": Art.key_for(e, "pc" if pc else "monster"), "status": status_of(e),
-			"me": t.ref == char_id, "cur": t.ref == cur_ref,
+			"me": t.ref == played, "ally": pc or friends(str(t.ref), char_id) if char_id != "" else side(str(t.ref)) == "pc", "away": Marks.absent(self, str(t.ref)), "cur": t.ref == cur_ref,
 			"cover": MapPiece.cover(mp, mine, r) if mine.position.x >= 0 else 0})
 	var n := map_size(mp)
-	var reach: Array = MapLight.explored(mp, view, move_reach(char_id)) if char_id != "" else []
+	var reach: Array = MapLight.explored(mp, view, move_reach(played)) if char_id != "" else []
 	if mine.size.x > 1 and view != "":
 		# a big piece needs to have seen the whole place it is going to
 		reach = reach.filter(func(k):
@@ -3039,7 +3139,7 @@ func _public_map(char_id: String) -> Variant:
 		"walls": MapLight.explored(mp, view, mp.get("walls", [])), "low": MapLight.explored(mp, view, mp.get("low", [])),
 		"tall": MapLight.explored(mp, view, mp.get("tall", [])), "gaps": MapLight.explored(mp, view, MapSight.gaps(mp)),
 		"doors": MapDoor.for_players(mp, view), "tint": MapInk.tint(self, char_id),
-		"reach": reach,
+		"reach": reach, "zones": Zones.public(self, mp, view), "jump": float(ini().get("tele", {}).get(played, 0.0)) > 0.0,
 		"fog": view, "dark": str(mp.get("ambient", "")) if view != "" else "",
 		"light": str(find_entity(char_id).get("light", "")) if char_id != "" else ""}
 

@@ -40,11 +40,11 @@ func setup(a) -> void:
 	show_btn = UI.btn("Mostra ai giocatori", _toggle_show, 48)
 	add_child(UI.flow([
 		map_opt,
-		UI.color_btn("Da PDF…", Color(0.36, 0.25, 0.1), _import_pdf, 48),
-		UI.color_btn("Da immagine…", Color(0.36, 0.25, 0.1), _import_image, 48),
+		UI.color_btn("Da PDF…", UI.PANEL2, _import_pdf, 48),
+		UI.color_btn("Da immagine…", UI.PANEL2, _import_image, 48),
 		show_btn,
 		UI.btn("Rinomina", _rename, 48),
-		UI.color_btn("Elimina", Color(0.35, 0.12, 0.1), _delete, 48),
+		UI.color_btn("Elimina", UI.RED, _delete, 48),
 	]))
 	cell_spin = _fspin(4, 1000, 0.25, func(v): _set_grid("cell", v))
 	ox_spin = _fspin(-1000, 1000, 0.5, func(v): _set_grid("ox", v))
@@ -53,7 +53,7 @@ func setup(a) -> void:
 	tool_opt = UI.option(["Sposta pedine", "Righello", "Cono", "Cerchio", "Quadrato", "Linea (1,5 m)", "Segnala un punto", "Disegna a mano", "Gomma"], 0, _on_tool, 200)
 	tool_opt.accessibility_name = "Strumento sulla mappa"
 	share_chk = UI.check("Visibile ai giocatori", true, func(_on): _share())
-	measure_lbl = UI.lbl("", 18, UI.GOLD)
+	measure_lbl = UI.lbl("", 18, UI.ACCENT)
 	ink_opt = UI.option(MapInk.TINT_NAMES.map(func(n): return "Colore: " + n.to_lower()), 0, func(i): view.ink_tint = i, 190)
 	ink_opt.accessibility_name = "Colore del disegno"
 	ink_clear = UI.btn("Cancella tutti i disegni", func():
@@ -240,7 +240,7 @@ func _refresh_side(mp: Dictionary) -> void:
 	UI.clear(side)
 	if mp.is_empty():
 		return
-	side.add_child(UI.lbl("Pedine", 22, UI.GOLD))
+	side.add_child(UI.lbl("Pedine", 22, UI.HEAD))
 	side.add_child(UI.wrap_lbl("Trascina le pedine sulle caselle. Rotellina o +/− per lo zoom, trascina il vuoto per spostare la mappa. Tasto destro su una pedina = togli. Clic su una porta = apri o chiudi. Tieni premuto un punto per segnalarlo a tutti.", 15, UI.DIM))
 	if not st.characters().is_empty():
 		side.add_child(UI.btn("Metti tutto il gruppo", _place_party, 44))
@@ -250,7 +250,7 @@ func _refresh_side(mp: Dictionary) -> void:
 		var nm := str(e.name)
 		if not pc and not bool(e.get("revealed", false)):
 			nm += " (nascosto)"
-		var l := UI.lbl(nm, 18, Color(0.6, 0.75, 1.0) if pc else Color(1.0, 0.6, 0.55))
+		var l := UI.lbl(nm, 18, UI.INFO if st.side(ref) == "pc" else UI.RED)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.clip_text = true
 		var b: Button
@@ -269,7 +269,7 @@ func _refresh_side(mp: Dictionary) -> void:
 				var lo := UI.option(MapLight.CARRIED.map(func(c): return c[1]), maxi(0, held), func(i): st.set_light(ref, MapLight.CARRIED[i][0]), 240)
 				lo.accessibility_name = "Luce portata da " + str(e.name)
 				box.add_child(lo)
-			side.add_child(UI.card(box, Color(0.3, 0.24, 0.1), 4))
+			side.add_child(UI.card(box, UI.PANEL2, 4))
 		else:
 			side.add_child(row)
 
@@ -345,7 +345,7 @@ func _rename() -> void:
 		["Annulla", app.close_modal],
 		["Salva", func():
 			app.state.update_map(cur_id, {"name": e.text})
-			app.close_modal(), Color(0.18, 0.48, 0.25)],
+			app.close_modal(), UI.ACCENT],
 	])
 
 
@@ -760,7 +760,7 @@ class MapView extends Control:
 		return MapPiece.anchor(board_at(p), MapPiece.space(app.state.find_entity(ref)))
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.07, 0.05, 0.04))
+		draw_rect(Rect2(Vector2.ZERO, size), UI.FIELD)
 		if mp.is_empty() or tex == null:
 			return
 		draw_texture_rect(tex, Rect2(pan, Vector2(float(mp.w), float(mp.h)) * zoom), false)
@@ -787,6 +787,7 @@ class MapView extends Control:
 				draw_rect(wr, Color(kind[1], 0.9 if paint != "" else 0.35), false, 2.0)
 		for k in mp.get("doors", {}):
 			_draw_door(MapDoor.square(k), str(mp.doors[k]), c)
+		_draw_zones(mp, o, c)
 		for k in mp.get("difficult", []):
 			var q := str(k).split(",")
 			var r0 := Rect2(o + Vector2(int(q[0]), int(q[1])) * c, Vector2(c, c))
@@ -833,26 +834,57 @@ class MapView extends Control:
 			if t.ref == drag_ref:
 				# where it will land, and the piece under the finger
 				if Rect2i(Vector2i.ZERO, n).encloses(Rect2i(to.x, to.y, s, s)):
-					draw_rect(Rect2(o + Vector2(to) * c, Vector2(c, c) * s), Color(1, 0.85, 0.3, 0.35))
+					draw_rect(Rect2(o + Vector2(to) * c, Vector2(c, c) * s), Color(UI.ACCENT, 0.32))
 				p = drag_pos
-			_draw_token(e, st.is_pc(t.ref), p, c * (0.5 * s - 0.08), t.ref == cur_ref, t.ref == selected)
+			_draw_token(e, st.side(str(t.ref)) == "pc", p, c * (0.5 * s - 0.08), t.ref == cur_ref, t.ref == selected)
 			if t.ref == drag_ref:
 				var far := maxi(absi(to.x - int(t.x)), absi(to.y - int(t.y)))
 				if far > 0:
-					_draw_measure({"k": "line", "x0": int(t.x) + half.x, "y0": int(t.y) + half.y, "x1": to.x + half.x, "y1": to.y + half.y}, Color(1, 0.85, 0.3), "")
+					_draw_measure({"k": "line", "x0": int(t.x) + half.x, "y0": int(t.y) + half.y, "x1": to.x + half.x, "y1": to.y + half.y}, UI.ACCENT, "")
 		if str(mp.id) == str(st.data.get("map_active", "")):
 			for id in remote.keys():
 				if Time.get_ticks_msec() > int(remote[id].until):
 					remote.erase(id)
 				else:
-					_draw_measure(remote[id].m, Color(0.4, 0.8, 1.0), remote[id].who)
+					_draw_measure(remote[id].m, UI.INFO, remote[id].who)
 		if not measure.is_empty():
-			_draw_measure(measure, Color(1, 0.8, 0.25), "")
+			_draw_measure(measure, UI.WARN, "")
 		fx.draw(self, _to_screen, c)
 		_draw_marks(c)
 
+	## What the spells left on the ground, with an edge and the name.
+	func _draw_zones(mp: Dictionary, o: Vector2, c: float) -> void:
+		for z in Zones.all(app.state):
+			if str(z.map) != str(mp.id) or z.cells.is_empty():
+				continue
+			var col := UI.MAGIC
+			if z.has("fog"):
+				col = Color(0.76, 0.81, 0.85)
+			elif z.has("silence"):
+				col = UI.INFO
+			elif z.has("solid"):
+				col = UI.WARN
+			elif str(z.act.get("type", "")) == "Fuoco":
+				col = UI.ACCENT
+			var on := {}
+			for k in z.cells:
+				on[Zones.square(str(k))] = true
+			var top := Vector2(INF, INF)
+			for q: Vector2i in on:
+				var p := o + Vector2(q) * c
+				draw_rect(Rect2(p, Vector2(c, c)), Color(col, 0.26))
+				for e in [[Vector2i.UP, Vector2.ZERO, Vector2(c, 0)], [Vector2i.DOWN, Vector2(0, c), Vector2(c, c)], [Vector2i.LEFT, Vector2.ZERO, Vector2(0, c)], [Vector2i.RIGHT, Vector2(c, 0), Vector2(c, c)]]:
+					if not on.has(q + e[0]):
+						draw_line(p + e[1], p + e[2], col, 2.0)
+				if p.y < top.y or (p.y == top.y and p.x < top.x):
+					top = p
+			var f := UI.display_font()
+			var w := f.get_string_size(str(z.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+			draw_rect(Rect2(top - Vector2(0, 22), Vector2(w + 10, 21)), Color(UI.BG, 0.88))
+			draw_string(f, top + Vector2(5, -6), str(z.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UI.HEAD)
+
 	func _draw_token(e: Dictionary, pc: bool, p: Vector2, r: float, cur: bool, sel: bool) -> void:
-		var fill := Color(0.18, 0.38, 0.78) if pc else Color(0.72, 0.16, 0.13)
+		var fill := UI.INFO.darkened(0.45) if pc else UI.RED.darkened(0.45)
 		var down := int(e.get("hp", 1)) <= 0
 		if down:
 			fill = Color(0.3, 0.3, 0.3)
@@ -871,9 +903,9 @@ class MapView extends Control:
 			var txt := _initials(str(e.name))
 			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(font, p + Vector2(-tw / 2.0, fs * 0.35), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
-		draw_arc(p, r, 0, TAU, 32, Color(0.95, 0.8, 0.4) if pc else Color(0.2, 0.05, 0.04), maxf(2.0, r * 0.1), true)
+		draw_arc(p, r, 0, TAU, 32, UI.INFO if pc else UI.RED, maxf(2.0, r * 0.1), true)
 		if cur:
-			draw_arc(p, r * 1.18, 0, TAU, 40, Color(1, 0.85, 0.2), maxf(2.5, r * 0.12), true)
+			draw_arc(p, r * 1.18, 0, TAU, 40, UI.ACCENT, maxf(2.5, r * 0.12), true)
 		if sel:
 			draw_arc(p, r * 1.32, 0, TAU, 40, Color.WHITE, 2.0, true)
 		if down:

@@ -62,10 +62,10 @@ func setup(a) -> void:
 	tray_holder.add_child(badges)
 	flash = ColorRect.new()
 	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
-	flash.color = Color(1, 0.8, 0.3, 0)
+	flash.color = Color(UI.WARN, 0)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tray_holder.add_child(flash)
-	crit_lbl = UI.lbl("", 64, UI.GOLD)
+	crit_lbl = UI.lbl("", 64, UI.ACCENT)
 	crit_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	crit_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	crit_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -73,7 +73,7 @@ func setup(a) -> void:
 	crit_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	crit_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tray_holder.add_child(crit_lbl)
-	var res_panel := UI.card(UI.vbox(), Color(0, 0, 0, 0.6), 10)
+	var res_panel := UI.card(UI.vbox(), Color(UI.BG, 0.85), 10)
 	res_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	res_panel.offset_top = -86
 	res_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -111,9 +111,9 @@ func setup(a) -> void:
 		b.add_theme_font_size_override("font_size", 22)
 		dice_btns[s] = b
 		grid.add_child(b)
-	grid.add_child(UI.color_btn("Azzera", Color(0.35, 0.25, 0.2), _clear_dice, 64))
+	grid.add_child(UI.color_btn("Azzera", UI.PANEL2, _clear_dice, 64))
 	col.add_child(grid)
-	formula_lbl = UI.lbl("", 26, UI.GOLD)
+	formula_lbl = UI.lbl("", 26, UI.ACCENT)
 	formula_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(formula_lbl)
 	mod_lbl = UI.lbl("+0", 28)
@@ -130,7 +130,7 @@ func setup(a) -> void:
 		adv_btns[pair[0]] = b
 		adv_row.add_child(b)
 	col.add_child(adv_row)
-	roll_btn = UI.color_btn("LANCIA", Color(0.55, 0.1, 0.1), roll_now, 96)
+	roll_btn = UI.color_btn("LANCIA", UI.ACCENT, roll_now, 96)
 	UI.engrave(roll_btn)
 	roll_btn.add_theme_font_size_override("font_size", 40)
 	col.add_child(roll_btn)
@@ -200,13 +200,9 @@ func set_secret(v: bool) -> void:
 
 
 func _update_controls() -> void:
-	secret_btn.text = "TIRO SEGRETO" if secret else "TIRO PUBBLICO"
-	var col := Color(0.34, 0.14, 0.42) if secret else Color(0.16, 0.38, 0.23)
-	for st in ["normal", "hover", "pressed"]:
-		var sb: StyleBoxFlat = secret_btn.get_theme_stylebox(st).duplicate()
-		sb.bg_color = col if st == "normal" else (col.lightened(0.1) if st == "hover" else col.darkened(0.2))
-		sb.border_color = col.lerp(UI.GOLD, 0.45)
-		secret_btn.add_theme_stylebox_override(st, sb)
+	secret_btn.text = "Tiro segreto" if secret else "Tiro pubblico"
+	var col := UI.MAGIC if secret else UI.GREEN
+	UI.paint(secret_btn, col)
 	for s in dice_btns:
 		var n := int(counts.get(s, 0))
 		dice_btns[s].text = ("%dd%d" % [n, s]) if n > 0 else "d%d" % s
@@ -215,12 +211,9 @@ func _update_controls() -> void:
 	mod_lbl.text = Rules.fmt_mod(mod)
 	formula_lbl.text = formula_text()
 	manual_btn.text = "DADI VERI: inserisci a mano" if manual else "Dadi dell'app (tocca per i dadi veri)"
-	var mcol := Color(0.55, 0.42, 0.12) if manual else UI.PANEL2
-	for st in ["normal", "hover", "pressed"]:
-		var msb: StyleBoxFlat = manual_btn.get_theme_stylebox(st).duplicate()
-		msb.bg_color = mcol if st == "normal" else (mcol.lightened(0.1) if st == "hover" else mcol.darkened(0.2))
-		manual_btn.add_theme_stylebox_override(st, msb)
-	roll_btn.text = "INSERISCI TIRO" if manual else "LANCIA"
+	var mcol := UI.WARN if manual else UI.PANEL2
+	UI.paint(manual_btn, mcol)
+	roll_btn.text = "Inserisci tiro" if manual else "Lancia"
 
 
 func formula_text() -> String:
@@ -358,10 +351,10 @@ func _show_result(entry: Dictionary, results: Array) -> void:
 		badges.add_child(b)
 	if int(entry.nat) == 20:
 		Sfx.play(self, "crit", 0.9)
-		_crit("20 NATURALE!", UI.GOLD, Color(1, 0.85, 0.3, 0.45))
+		_crit("20 NATURALE!", UI.ACCENT, Color(UI.WARN, 0.4))
 	elif int(entry.nat) == 1:
 		Sfx.play(self, "fumble", 0.9)
-		_crit("1 NATURALE...", Color(1, 0.3, 0.25), Color(0.8, 0.05, 0.05, 0.45))
+		_crit("1 NATURALE...", UI.RED, Color(UI.RED, 0.35))
 
 
 func _crit(text: String, col: Color, flash_col: Color) -> void:
@@ -453,7 +446,7 @@ func _render_pick() -> void:
 				q = "Primo d20 (%s)" % how
 		for v in range(1, int(st.s) + 1):
 			opts.append(v)
-	pick_box.add_child(UI.lbl(q, 24, UI.GOLD))
+	pick_box.add_child(UI.lbl(q, 24, UI.HEAD))
 	var g := GridContainer.new()
 	g.columns = 5 if int(st.s) in [10, 20, 100] else (3 if int(st.s) == 6 else 4)
 	g.add_theme_constant_override("h_separation", 8)
@@ -462,9 +455,9 @@ func _render_pick() -> void:
 		var label := "00" if st.part == "tens" and int(v) == 0 else str(v)
 		var b: Button
 		if int(st.s) == 20 and int(v) == 20:
-			b = UI.color_btn(label, Color(0.5, 0.38, 0.08), _pick.bind(int(v)), 66)
+			b = UI.color_btn(label, UI.WARN, _pick.bind(int(v)), 66)
 		elif int(st.s) == 20 and int(v) == 1:
-			b = UI.color_btn(label, Color(0.45, 0.12, 0.1), _pick.bind(int(v)), 66)
+			b = UI.color_btn(label, UI.RED, _pick.bind(int(v)), 66)
 		else:
 			b = UI.btn(label, _pick.bind(int(v)), 66)
 		b.add_theme_font_size_override("font_size", 28)

@@ -174,7 +174,7 @@
       var r = canvas.getBoundingClientRect();
       self.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
-    window.addEventListener('resize', function () { self.resize(); });
+    window.addEventListener('resize', function () { self.resize(); if (!self.opts.onMove) self.fit(); });
   }
 
   MapView.prototype.set = function (map) {
@@ -592,6 +592,7 @@
     // a tap on a piece: who it is and how far; on a door: open or shut
     var tapped = this.tap && Math.hypot(p.x - this.tap.x, p.y - this.tap.y) < 8;
     if (tapped) this.drag = null;  // the own piece may be under the finger too: it stays where it is
+    if (!this.tool && tapped && this.opts.onPoint && this.opts.onPoint(this._board(p))) { this.drag = null; this.draw(); return; }
     if (!this.tool && this.opts.onTap && tapped) {
       var hit = this._square(p.x, p.y);
       var on = (this.map.tokens || []).filter(function (o) { return gap(o, hit) === 0; })[0];
@@ -625,12 +626,12 @@
   MapView.prototype.draw = function () {
     var ctx = this.ctx, dpr = window.devicePixelRatio || 1, W = this.c.width / dpr, H = this.c.height / dpr, m = this.map;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#120c08';
+    ctx.fillStyle = '#0a0d11';
     ctx.fillRect(0, 0, W, H);
     if (!m) return;
     var z = this.zoom, c = m.cell * z, ox = this.pan.x + m.ox * z, oy = this.pan.y + m.oy * z;
     if (this.img) ctx.drawImage(this.img, this.pan.x, this.pan.y, m.w * z, m.h * z);
-    else { ctx.fillStyle = '#b3a48e'; ctx.font = '16px sans-serif'; ctx.fillText('Carico la mappa...', 16, 28); }
+    else { ctx.fillStyle = '#9aabbb'; ctx.font = '16px sans-serif'; ctx.fillText('Carico la mappa...', 16, 28); }
     if (m.grid) {
       ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1;
       ctx.beginPath();
@@ -654,6 +655,7 @@
       for (var s2 = 1; s2 < 3; s2++) { ctx.moveTo(X + c, Y + s2 * c / 3); ctx.lineTo(X + s2 * c / 3, Y + c); }
       ctx.stroke();
     });
+    this._zones(c);
     this._fog(ox, oy, c);
     this._ink(c);
     var self = this, ts = (m.tokens || []).slice();
@@ -678,7 +680,7 @@
       if (self.drag && self.drag.ref === t.ref) {
         var sq = self._drop(t, self.drag);
         if (onBoard(m, sq)) {
-          ctx.fillStyle = 'rgba(255,215,80,0.35)';
+          ctx.fillStyle = 'rgba(255,122,69,0.4)';
           ctx.fillRect(ox + sq.x * c, oy + sq.y * c, c * n, c * n);
         }
         // lifted above the finger so it stays visible
@@ -687,7 +689,7 @@
       self._piece(t, p.x, p.y, Math.max(6, c * (n / 2 - 0.08)));
       if (self.drag && self.drag.ref === t.ref && (sq.x !== t.x || sq.y !== t.y)) {
         var far = (m.reach || []).length && !reach[sq.x + ',' + sq.y];
-        self._shape({ k: 'line', x0: t.x + n / 2, y0: t.y + n / 2, x1: sq.x + n / 2, y1: sq.y + n / 2 }, far ? '#ff5a46' : '#ffd84a', far ? 'Troppo lontano' : '', 46);
+        self._shape({ k: 'line', x0: t.x + n / 2, y0: t.y + n / 2, x1: sq.x + n / 2, y1: sq.y + n / 2 }, far ? '#ff5470' : '#ff7a45', far ? 'Troppo lontano' : '', 46);
       }
     });
     Object.keys(this.remote).forEach(function (id) {
@@ -695,7 +697,7 @@
       if (Date.now() > r.until) delete self.remote[id];
       else self._shape(r.m, '#66ccff', r.who, 0);
     });
-    if (this.measure) this._shape(this.measure, '#ffc940', '', this.drawing ? 34 : 0);
+    if (this.measure) this._shape(this.measure, '#ff7a45', '', this.drawing ? 34 : 0);
     if (this.fx.length) this._effects(c);
     if (this.marks.length) this._marks(c);
   };
@@ -746,7 +748,7 @@
     }
     ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 6; ctx.stroke();
     ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
-    ctx.strokeStyle = '#ff5a1a'; ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ff5470'; ctx.lineWidth = 4;
     (m.tokens || []).forEach(function (t) {
       if (!takes(ar.cells, t)) return;
       var p = self._mid(t);
@@ -761,11 +763,46 @@
     ctx.restore();
   };
 
+  // What a spell left on the ground: its squares, an edge around them all, its name.
+  var KINDS = { dark: '#7d5cff', fog: '#c3ced9', silence: '#58b4ff', wall: '#ffc24b' };
+  MapView.prototype._zones = function (c) {
+    var ctx = this.ctx, self = this;
+    (this.map.zones || []).forEach(function (z) {
+      var on = {}, col = KINDS[z.k] || COLORS[z.t] || '#a994ff', top = null;
+      z.cells.forEach(function (k) { on[k] = 1; });
+      ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.max(2, c * 0.05);
+      ctx.globalAlpha = z.k === 'fog' ? 0.5 : (z.k === 'dark' ? 0.45 : 0.26);
+      z.cells.forEach(function (k) { var q = k.split(','), p = self._px({ x: +q[0], y: +q[1] }); ctx.fillRect(p.x, p.y, c, c); if (!top || p.y < top.y || (p.y === top.y && p.x < top.x)) top = p; });
+      ctx.globalAlpha = 0.95; ctx.beginPath();
+      z.cells.forEach(function (k) {
+        var q = k.split(','), x = +q[0], y = +q[1], p = self._px({ x: x, y: y });
+        if (!on[x + ',' + (y - 1)]) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + c, p.y); }
+        if (!on[x + ',' + (y + 1)]) { ctx.moveTo(p.x, p.y + c); ctx.lineTo(p.x + c, p.y + c); }
+        if (!on[(x - 1) + ',' + y]) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y + c); }
+        if (!on[(x + 1) + ',' + y]) { ctx.moveTo(p.x + c, p.y); ctx.lineTo(p.x + c, p.y + c); }
+      });
+      ctx.stroke();
+      if (top && c > 14) {
+        ctx.font = '600 13px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        var w = ctx.measureText(z.name).width + 10;
+        ctx.fillStyle = 'rgba(10,13,17,0.85)'; ctx.fillRect(top.x, top.y - 20, w, 19);
+        ctx.fillStyle = '#fff'; ctx.fillText(z.name, top.x + 5, top.y - 10);
+      }
+      ctx.restore();
+    });
+  };
+
   MapView.prototype._piece = function (t, x, y, r) {
-    var ctx = this.ctx, pc = t.kind === 'pc', down = t.status === 'A terra' || t.status === 'Morto' || t.status === 'Sconfitto';
+    if (t.away) this.ctx.globalAlpha = 0.35;  // out of this world for now
+    this._disc(t, x, y, r);
+    this.ctx.globalAlpha = 1;
+  };
+
+  MapView.prototype._disc = function (t, x, y, r) {
+    var ctx = this.ctx, pc = t.kind === 'pc' || t.ally, down = t.status === 'A terra' || t.status === 'Morto' || t.status === 'Sconfitto';
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.beginPath(); ctx.arc(x + r * 0.08, y + r * 0.12, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = down ? '#4a4a4a' : (pc ? '#2e5fc4' : '#b3271e');
+    ctx.fillStyle = down ? '#3a4653' : (pc ? '#1f66a8' : '#a32a42');
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     var av = r >= 12 ? this._avatar(t.img) : null;
     if (av) {
@@ -780,12 +817,12 @@
       ctx.fillText(initials(t.name), x, y + 1);
     }
     ctx.lineWidth = Math.max(2, r * 0.1);
-    ctx.strokeStyle = pc ? '#f0cd6a' : '#3a0c08';
+    ctx.strokeStyle = down ? '#5b6b7b' : (pc ? '#58b4ff' : '#ff5470');
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
-    if (t.cur) { ctx.lineWidth = Math.max(2.5, r * 0.13); ctx.strokeStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(x, y, r * 1.2, 0, Math.PI * 2); ctx.stroke(); }
+    if (t.cur) { ctx.lineWidth = Math.max(2.5, r * 0.13); ctx.strokeStyle = '#ff7a45'; ctx.beginPath(); ctx.arc(x, y, r * 1.2, 0, Math.PI * 2); ctx.stroke(); }
     if (t.me) { ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.arc(x, y, r * 1.36, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
     if (down) {
-      ctx.strokeStyle = '#e02020'; ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ff5470'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(x - r * 0.6, y - r * 0.6); ctx.lineTo(x + r * 0.6, y + r * 0.6);
       ctx.moveTo(x - r * 0.6, y + r * 0.6); ctx.lineTo(x + r * 0.6, y - r * 0.6); ctx.stroke();
     }

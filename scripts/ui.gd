@@ -2,35 +2,50 @@ class_name UI
 extends RefCounted
 ## Small helpers to build big, touch-friendly controls in code.
 
-# "Candlelit tavern" palette: dark leather, antique gold, parchment text,
-# wine red for the big actions.
-const GOLD := Color(0.86, 0.69, 0.38)
-const GOLD_DIM := Color(0.52, 0.39, 0.2)
-const RED := Color(0.72, 0.2, 0.18)
-const WINE := Color(0.45, 0.09, 0.1)
-const GREEN := Color(0.33, 0.62, 0.36)
-const TEXT := Color(0.94, 0.88, 0.76)
+# Cool graphite, flat surfaces. Colour is information: ember is the main
+# action and whoever is acting, red the enemies and what removes, blue the
+# allies, green healing and "on", violet magic, yellow a warning.
+const ACCENT := Color("ff7a45")
+const ON_ACCENT := Color("1d0d05")  # text on a filled ember button
+const RED := Color("ff5470")
+const INFO := Color("58b4ff")
+const GREEN := Color("3ddc97")
+const MAGIC := Color("a994ff")
+const WARN := Color("ffc24b")
+const HEAD := Color("ffffff")
+const TEXT := Color("eaf0f5")
 # secondary text: at least 4.5:1 on every panel (WCAG AA)
-const DIM := Color(0.72, 0.655, 0.56)
+const DIM := Color("9fb0bf")
 # keyboard focus ring and field borders: at least 3:1 on the background
-const FOCUS := Color(1.0, 0.85, 0.5)
-const FIELD_LINE := Color(0.6, 0.46, 0.27)
-const BG := Color(0.075, 0.055, 0.045)
-const PANEL := Color(0.15, 0.105, 0.08)
-const PANEL2 := Color(0.21, 0.15, 0.11)
+const FOCUS := Color("ffd0b8")
+const FIELD_LINE := Color("647689")
+const LINE := Color("33404d")
+const BG := Color("0e1217")
+const FIELD := Color("0a0d11")
+const PANEL := Color("171d24")
+const PANEL2 := Color("222a33")
 
 static var _display: Font
+static var _body: Font
 
 
-## Engraved serif for titles, tabs and big buttons. Uses fonts already on the
-## device (Windows: Palatino / Book Antiqua / Georgia; Android: Noto Serif).
+## Narrow DIN-like face for titles, tabs, numbers and big buttons. Only fonts
+## already on the device (Windows: Bahnschrift; Android: Roboto Condensed).
 static func display_font() -> Font:
 	if _display == null:
 		var f := SystemFont.new()
-		f.font_names = PackedStringArray(["Cinzel", "Trajan Pro", "Palatino Linotype", "Book Antiqua", "Georgia", "Noto Serif", "serif"])
+		f.font_names = PackedStringArray(["Bahnschrift", "DIN Alternate", "Roboto Condensed", "sans-serif-condensed", "sans-serif"])
 		f.font_weight = 600
 		_display = f
 	return _display
+
+
+static func body_font() -> Font:
+	if _body == null:
+		var f := SystemFont.new()
+		f.font_names = PackedStringArray(["Segoe UI", "Roboto", "Noto Sans", "sans-serif"])
+		_body = f
+	return _body
 
 
 ## Gives a control the display font.
@@ -51,34 +66,47 @@ static func btn(text: String, cb: Callable = Callable(), min_h := 52, min_w := 0
 	return b
 
 
+## A button with a meaning. ACCENT is filled (the main action of a view);
+## any other colour only tints the surface, its edge and its text.
 static func color_btn(text: String, col: Color, cb: Callable = Callable(), min_h := 52) -> Button:
 	var b := btn(text, cb, min_h)
-	# mute bright colours so they sit in the candlelit palette
-	col = Color.from_hsv(col.h, col.s * 0.85, col.v * 0.82, col.a)
-	for st in ["normal", "hover", "pressed"]:
-		var sb := StyleBoxFlat.new()
-		var c := col
-		if st == "hover":
-			c = col.lightened(0.12)
-		elif st == "pressed":
-			c = col.darkened(0.2)
-		sb.bg_color = c
-		sb.set_corner_radius_all(6)
-		sb.border_color = c.lerp(GOLD, 0.45)
+	paint(b, col)
+	return b
+
+
+static func paint(b: Button, col: Color) -> void:
+	var main := col == ACCENT
+	var plain := col == PANEL2 or col == PANEL
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var c := col if main or plain else PANEL2.lerp(col, 0.2)
+		match st:
+			"hover":
+				c = c.lightened(0.12)
+			"pressed":
+				c = c.darkened(0.18)
+			"disabled":
+				c = PANEL
+		var sb := flat(c, 8)
+		sb.border_color = LINE if plain or st == "disabled" else (c if main else PANEL2.lerp(col, 0.55))
 		sb.set_border_width_all(1)
-		sb.border_width_bottom = 3 if st != "pressed" else 1
-		sb.shadow_color = Color(0, 0, 0, 0.35)
-		sb.shadow_size = 3 if st != "pressed" else 0
-		sb.shadow_offset = Vector2(0, 2)
-		sb.content_margin_left = 14
-		sb.content_margin_right = 14
+		sb.content_margin_left = 16
+		sb.content_margin_right = 16
 		sb.content_margin_top = 8
 		sb.content_margin_bottom = 8
 		b.add_theme_stylebox_override(st, sb)
-	b.add_theme_color_override("font_color", Color.WHITE)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_pressed_color", Color.WHITE)
-	return b
+	var ink := ON_ACCENT if main else (TEXT if plain else col.lerp(Color.WHITE, 0.62))
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, ink)
+	b.add_theme_color_override("font_disabled_color", Color(DIM, 0.6))
+	if main:
+		b.add_theme_font_override("font", display_font())
+
+
+static func flat(col: Color, radius := 8) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(radius)
+	return sb
 
 
 static func lbl(text: String, size := 0, color := Color(0, 0, 0, 0)) -> Label:
@@ -191,22 +219,23 @@ static func check(text: String, pressed := false, cb: Callable = Callable()) -> 
 	return c
 
 
-static func card(content: Control, col := PANEL, pad := 12) -> PanelContainer:
+static func card(content: Control, col := PANEL, pad := 14) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = col
-	sb.set_corner_radius_all(6)
-	sb.shadow_color = Color(0, 0, 0, 0.3)
-	sb.shadow_size = 4
-	sb.shadow_offset = Vector2(0, 2)
-	sb.content_margin_left = pad
-	sb.content_margin_right = pad
-	sb.content_margin_top = pad
-	sb.content_margin_bottom = pad
-	sb.border_color = Color(GOLD_DIM, 0.55)
+	var sb := flat(col, 10)
+	sb.set_content_margin_all(pad)
+	sb.border_color = LINE if col == PANEL else col.lightened(0.12)
 	sb.set_border_width_all(1)
 	p.add_theme_stylebox_override("panel", sb)
 	p.add_child(content)
+	return p
+
+
+## Colours the edge of a card: it says what the card is about.
+static func edge(p: PanelContainer, col: Color, width := 2) -> PanelContainer:
+	var sb: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	sb.border_color = col
+	sb.set_border_width_all(width)
+	p.add_theme_stylebox_override("panel", sb)
 	return p
 
 
@@ -226,21 +255,14 @@ static func clear(node: Node) -> void:
 		c.queue_free()
 
 
-## Section heading: engraved gold capitals over a thin gold rule.
+## Section heading.
 static func title(text: String) -> Label:
-	var l := lbl(text.to_upper(), 23, GOLD)
+	var l := lbl(text, 25, HEAD)
 	engrave(l)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0, 0, 0, 0)
-	sb.border_color = Color(GOLD_DIM, 0.8)
-	sb.border_width_bottom = 1
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 4
-	l.add_theme_stylebox_override("normal", sb)
 	return l
 
 
-## Keyboard focus: a bright gold outline drawn over the control (WCAG 2.4.7).
+## Keyboard focus: a bright outline drawn over the control (WCAG 2.4.7).
 static func focus_ring() -> StyleBoxFlat:
 	var f := StyleBoxFlat.new()
 	f.draw_center = false
@@ -256,30 +278,24 @@ static func focus_ring() -> StyleBoxFlat:
 
 static func make_theme() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 20
-	var sb_n := StyleBoxFlat.new()
-	sb_n.bg_color = PANEL2
-	sb_n.set_corner_radius_all(6)
-	sb_n.border_color = GOLD_DIM
+	t.default_font = body_font()
+	t.default_font_size = 19
+	var sb_n := flat(PANEL2, 8)
+	sb_n.border_color = LINE
 	sb_n.set_border_width_all(1)
-	sb_n.border_width_bottom = 3
-	sb_n.shadow_color = Color(0, 0, 0, 0.3)
-	sb_n.shadow_size = 2
-	sb_n.shadow_offset = Vector2(0, 2)
-	sb_n.content_margin_left = 14
-	sb_n.content_margin_right = 14
+	sb_n.content_margin_left = 16
+	sb_n.content_margin_right = 16
 	sb_n.content_margin_top = 8
 	sb_n.content_margin_bottom = 8
 	var sb_h: StyleBoxFlat = sb_n.duplicate()
-	sb_h.bg_color = PANEL2.lightened(0.1)
+	sb_h.bg_color = PANEL2.lightened(0.08)
+	sb_h.border_color = LINE.lightened(0.2)
 	var sb_p: StyleBoxFlat = sb_n.duplicate()
-	sb_p.bg_color = Color(0.4, 0.27, 0.12)
-	sb_p.border_color = GOLD
-	sb_p.border_width_bottom = 1
-	sb_p.shadow_size = 0
+	sb_p.bg_color = PANEL2.lerp(ACCENT, 0.22)
+	sb_p.border_color = ACCENT
 	var sb_d: StyleBoxFlat = sb_n.duplicate()
-	sb_d.bg_color = PANEL2.darkened(0.3)
-	for cls in ["Button", "OptionButton"]:
+	sb_d.bg_color = PANEL
+	for cls in ["Button", "OptionButton", "MenuButton"]:
 		t.set_stylebox("normal", cls, sb_n)
 		t.set_stylebox("hover", cls, sb_h)
 		t.set_stylebox("pressed", cls, sb_p)
@@ -287,97 +303,91 @@ static func make_theme() -> Theme:
 		t.set_stylebox("disabled", cls, sb_d)
 		t.set_stylebox("focus", cls, focus_ring())
 		t.set_color("font_color", cls, TEXT)
-		t.set_color("font_hover_color", cls, TEXT)
+		t.set_color("font_hover_color", cls, Color.WHITE)
 		t.set_color("font_pressed_color", cls, Color.WHITE)
+		t.set_color("font_disabled_color", cls, Color(DIM, 0.6))
 	t.set_color("font_color", "Label", TEXT)
 	t.set_color("font_color", "CheckBox", TEXT)
-	t.set_color("font_hover_color", "CheckBox", TEXT)
-	t.set_color("font_pressed_color", "CheckBox", GOLD)
-	var le := StyleBoxFlat.new()
-	le.bg_color = Color(0.055, 0.04, 0.03)
-	le.set_corner_radius_all(4)
+	t.set_color("font_hover_color", "CheckBox", Color.WHITE)
+	t.set_color("font_pressed_color", "CheckBox", Color.WHITE)
+	t.set_color("font_hover_pressed_color", "CheckBox", Color.WHITE)
+	t.set_icon("checked", "CheckBox", _tick(true))
+	t.set_icon("unchecked", "CheckBox", _tick(false))
+	var le := flat(FIELD, 8)
 	le.border_color = FIELD_LINE
 	le.set_border_width_all(1)
-	le.content_margin_left = 10
-	le.content_margin_right = 10
+	le.content_margin_left = 12
+	le.content_margin_right = 12
 	le.content_margin_top = 6
 	le.content_margin_bottom = 6
 	var le_f: StyleBoxFlat = le.duplicate()
-	le_f.border_color = GOLD
-	t.set_stylebox("normal", "LineEdit", le)
-	t.set_stylebox("focus", "LineEdit", le_f)
-	t.set_color("caret_color", "LineEdit", GOLD)
-	t.set_color("selection_color", "LineEdit", Color(GOLD, 0.35))
-	t.set_color("font_placeholder_color", "LineEdit", Color(0.64, 0.58, 0.5))
-	t.set_color("font_placeholder_color", "TextEdit", Color(0.64, 0.58, 0.5))
+	le_f.border_color = ACCENT
+	for cls in ["LineEdit", "TextEdit"]:
+		t.set_stylebox("normal", cls, le)
+		t.set_stylebox("focus", cls, le_f)
+		t.set_color("caret_color", cls, ACCENT)
+		t.set_color("selection_color", cls, Color(ACCENT, 0.35))
+		t.set_color("font_placeholder_color", cls, Color("8494a3"))
+		t.set_color("font_color", cls, TEXT)
 	for cls in ["CheckBox", "TabContainer", "SpinBox", "ItemList", "Tree"]:
 		t.set_stylebox("focus", cls, focus_ring())
-	t.set_stylebox("normal", "TextEdit", le)
-	t.set_stylebox("focus", "TextEdit", le_f)
-	t.set_color("caret_color", "TextEdit", GOLD)
-	t.set_color("selection_color", "TextEdit", Color(GOLD, 0.35))
-	t.set_color("font_color", "LineEdit", TEXT)
-	t.set_color("font_color", "TextEdit", TEXT)
-	var tab_sel := StyleBoxFlat.new()
+	var tab_un := flat(Color(0, 0, 0, 0), 8)
+	tab_un.content_margin_left = 14
+	tab_un.content_margin_right = 14
+	tab_un.content_margin_top = 11
+	tab_un.content_margin_bottom = 11
+	var tab_sel: StyleBoxFlat = tab_un.duplicate()
 	tab_sel.bg_color = PANEL2
-	tab_sel.border_color = GOLD
-	tab_sel.border_width_bottom = 3
-	tab_sel.border_width_top = 1
-	tab_sel.border_width_left = 1
-	tab_sel.border_width_right = 1
-	tab_sel.corner_radius_top_left = 6
-	tab_sel.corner_radius_top_right = 6
-	tab_sel.content_margin_left = 14
-	tab_sel.content_margin_right = 14
-	tab_sel.content_margin_top = 12
-	tab_sel.content_margin_bottom = 12
-	var tab_un: StyleBoxFlat = tab_sel.duplicate()
-	tab_un.bg_color = Color(0, 0, 0, 0)
-	tab_un.set_border_width_all(0)
-	tab_un.border_width_bottom = 1
-	tab_un.border_color = Color(GOLD_DIM, 0.5)
 	var tab_hov: StyleBoxFlat = tab_un.duplicate()
-	tab_hov.bg_color = Color(PANEL2, 0.6)
+	tab_hov.bg_color = PANEL
 	t.set_stylebox("tab_selected", "TabContainer", tab_sel)
 	t.set_stylebox("tab_unselected", "TabContainer", tab_un)
 	t.set_stylebox("tab_hovered", "TabContainer", tab_hov)
-	var tpanel := StyleBoxFlat.new()
-	tpanel.bg_color = Color(0, 0, 0, 0)
-	tpanel.content_margin_left = 10
-	tpanel.content_margin_right = 10
-	tpanel.content_margin_top = 10
-	tpanel.content_margin_bottom = 10
+	var bar := flat(BG, 0)
+	bar.set_content_margin_all(6)
+	t.set_stylebox("tabbar_background", "TabContainer", bar)
+	var tpanel := flat(Color(0, 0, 0, 0), 0)
+	tpanel.set_content_margin_all(12)
 	t.set_stylebox("panel", "TabContainer", tpanel)
-	t.set_font_size("font_size", "TabContainer", 21)
+	t.set_font_size("font_size", "TabContainer", 20)
 	t.set_font("font", "TabContainer", display_font())
-	t.set_color("font_selected_color", "TabContainer", GOLD)
+	t.set_color("font_selected_color", "TabContainer", Color.WHITE)
 	t.set_color("font_unselected_color", "TabContainer", DIM)
 	t.set_color("font_hovered_color", "TabContainer", TEXT)
-	var sc := StyleBoxFlat.new()
-	sc.bg_color = Color(GOLD_DIM, 0.55)
-	sc.set_corner_radius_all(4)
-	var sc_bg := StyleBoxFlat.new()
-	sc_bg.bg_color = Color(0, 0, 0, 0.25)
-	sc_bg.set_corner_radius_all(4)
+	var sc := flat(LINE.lightened(0.12), 4)
+	var sc_bg := flat(Color(0, 0, 0, 0), 4)
+	sc_bg.set_content_margin_all(4)
 	for sb_cls in ["VScrollBar", "HScrollBar"]:
 		t.set_stylebox("grabber", sb_cls, sc)
-		t.set_stylebox("grabber_highlight", sb_cls, sc)
-		t.set_stylebox("grabber_pressed", sb_cls, sc)
+		t.set_stylebox("grabber_highlight", sb_cls, flat(DIM, 4))
+		t.set_stylebox("grabber_pressed", sb_cls, flat(DIM, 4))
 		t.set_stylebox("scroll", sb_cls, sc_bg)
-	var pop := StyleBoxFlat.new()
-	pop.bg_color = PANEL
-	pop.border_color = GOLD_DIM
+	var pop := flat(PANEL, 10)
+	pop.border_color = LINE
 	pop.set_border_width_all(1)
-	pop.set_corner_radius_all(6)
 	pop.set_content_margin_all(8)
-	t.set_stylebox("panel", "PopupMenu", pop)
-	t.set_stylebox("panel", "PopupPanel", pop)
-	t.set_stylebox("panel", "AcceptDialog", pop)
+	for cls in ["PopupMenu", "PopupPanel", "AcceptDialog"]:
+		t.set_stylebox("panel", cls, pop)
+	t.set_stylebox("hover", "PopupMenu", flat(PANEL2, 6))
 	t.set_color("font_color", "PopupMenu", TEXT)
-	t.set_color("font_hover_color", "PopupMenu", GOLD)
+	t.set_color("font_hover_color", "PopupMenu", Color.WHITE)
+	t.set_constant("v_separation", "PopupMenu", 10)
+	var tip := flat(PANEL2, 6)
+	tip.set_content_margin_all(8)
+	t.set_stylebox("panel", "TooltipPanel", tip)
 	t.set_constant("separation", "HBoxContainer", 8)
 	t.set_constant("separation", "VBoxContainer", 8)
 	return t
+
+
+## Check box of the theme: a square that fills with ember when it is on.
+static func _tick(on: bool) -> Texture2D:
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26"><rect x="2" y="2" width="22" height="22" rx="6" fill="%s" stroke="%s" stroke-width="2"/>%s</svg>' % [
+		"#ff7a45" if on else "#0a0d11", "#ff7a45" if on else "#647689",
+		'<path d="M7.5 13.5l4 4 7.5-8.5" fill="none" stroke="#1d0d05" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' if on else ""]
+	var img := Image.new()
+	img.load_svg_from_string(svg)
+	return ImageTexture.create_from_image(img)
 
 # ------------------------------------------------------------ screen readers
 # Godot 4.5 exposes controls to screen readers (AccessKit: NVDA, JAWS and
@@ -477,7 +487,7 @@ static func _label_before(c: Control, levels := 1) -> String:
 	return ""
 
 # ------------------------------------------------------ encounter difficulty
-const DIFFICULTY_COLORS: Array = [Color(0.45, 0.75, 0.45), Color(0.9, 0.75, 0.35), Color(0.95, 0.55, 0.25), Color(0.95, 0.35, 0.3)]
+const DIFFICULTY_COLORS: Array = [GREEN, WARN, ACCENT, RED]
 
 
 ## One line for the master: difficulty and monster XP against the party

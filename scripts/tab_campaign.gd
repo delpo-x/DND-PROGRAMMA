@@ -25,17 +25,17 @@ func refresh() -> void:
 	body.add_child(UI.title("Campagna attuale"))
 	name_edit = UI.edit(str(st.data.name), "Nome della campagna")
 	body.add_child(UI.hbox([name_edit, UI.btn("Rinomina", _rename, 52),
-		UI.lbl("Sessione %d" % int(st.data.session), 24, UI.GOLD),
-		UI.color_btn("Inizia nuova sessione", Color(0.66, 0.4, 0.1), func(): app.confirm("Iniziare la sessione %d?" % (int(st.data.session) + 1), func(): st.new_session()), 52)]))
+		UI.lbl("Sessione %d" % int(st.data.session), 24, UI.HEAD),
+		UI.color_btn("Inizia nuova sessione", UI.ACCENT, func(): app.confirm("Iniziare la sessione %d?" % (int(st.data.session) + 1), func(): st.new_session()), 52)]))
 	body.add_child(UI.wrap_lbl("Salvataggio automatico attivo: ogni modifica viene salvata sul dispositivo dopo un secondo. Ultimo salvataggio: %s" % st.data.get("updated", "-"), 17, UI.DIM))
-	body.add_child(UI.lbl("Note private della sessione %d (solo master)" % int(st.data.session), 22, UI.GOLD))
+	body.add_child(UI.lbl("Note private della sessione %d (solo master)" % int(st.data.session), 22, UI.HEAD))
 	notes_edit = TextEdit.new()
 	notes_edit.text = str(st.current_session().get("notes", ""))
 	notes_edit.custom_minimum_size = Vector2(0, 140)
 	notes_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	notes_edit.text_changed.connect(_session_notes_changed)
 	body.add_child(notes_edit)
-	body.add_child(UI.lbl("Note private della campagna (solo master)", 22, UI.GOLD))
+	body.add_child(UI.lbl("Note private della campagna (solo master)", 22, UI.HEAD))
 	camp_notes = TextEdit.new()
 	camp_notes.text = str(st.data.get("notes", ""))
 	camp_notes.custom_minimum_size = Vector2(0, 110)
@@ -50,22 +50,22 @@ func refresh() -> void:
 	_story_section(st)
 	body.add_child(UI.title("Tutte le campagne"))
 	new_name = UI.edit("", "Nome della nuova campagna")
-	body.add_child(UI.hbox([new_name, UI.color_btn("Crea nuova campagna", Color(0.18, 0.42, 0.25), _create, 52)]))
+	body.add_child(UI.hbox([new_name, UI.color_btn("Crea nuova campagna", UI.ACCENT, _create, 52)]))
 	for c in st.list_campaigns():
 		var id: String = c.id
 		var is_cur: bool = id == st.data.id
 		var row := UI.hbox([], 10)
-		row.add_child(UI.lbl(str(c.name), 24, UI.GOLD if is_cur else Color.WHITE))
+		row.add_child(UI.lbl(str(c.name), 24, UI.ACCENT if is_cur else Color.WHITE))
 		row.add_child(UI.lbl("%d personaggi - sessione %d - %s" % [int(c.chars), int(c.session), str(c.updated).replace("T", " ").left(16)], 17, UI.DIM))
 		row.add_child(UI.spacer())
 		if is_cur:
 			row.add_child(UI.lbl("IN USO", 18, UI.GREEN))
 		else:
-			row.add_child(UI.color_btn("Apri", Color(0.2, 0.36, 0.6), func(): _open(id), 48))
+			row.add_child(UI.color_btn("Apri", UI.INFO, func(): _open(id), 48))
 		row.add_child(UI.btn("Duplica", _duplicate.bind(id), 48))
 		if not is_cur:
-			row.add_child(UI.color_btn("Elimina", Color(0.35, 0.12, 0.1), _ask_delete.bind(id, str(c.name)), 48))
-		body.add_child(UI.card(row, Color(0.25, 0.18, 0.1) if is_cur else UI.PANEL, 10))
+			row.add_child(UI.color_btn("Elimina", UI.RED, _ask_delete.bind(id, str(c.name)), 48))
+		body.add_child(UI.card(row, UI.PANEL2 if is_cur else UI.PANEL, 10))
 
 
 func _duplicate(id: String) -> void:
@@ -116,7 +116,7 @@ func _save_section(st: GameState) -> void:
 	body.add_child(UI.title("Salvataggi e copie di sicurezza"))
 	body.add_child(UI.wrap_lbl("Ogni modifica viene salvata subito. In più l'app tiene dei punti di ripristino: uno ogni 10 minuti di gioco (gli ultimi 40) e uno all'inizio di ogni sessione (tenuti per sempre). Puoi anche esportare tutta la campagna in un file da conservare altrove.", 17, UI.DIM))
 	body.add_child(UI.flow([
-		UI.color_btn("Crea punto di ripristino", Color(0.18, 0.42, 0.25), func():
+		UI.color_btn("Crea punto di ripristino", UI.ACCENT, func():
 			st.backup_now("manuale")
 			app.toast("Punto di ripristino creato")
 			refresh(), 52),
@@ -176,14 +176,14 @@ func _import_campaign(txt: String) -> void:
 func _story_section(st: GameState) -> void:
 	body.add_child(UI.title("Storia della campagna (solo master)"))
 	var story: Dictionary = st.data.get("story", {})
-	var btns := UI.flow([UI.color_btn("Importa storia da PDF", Color(0.45, 0.3, 0.1), _import_story, 52)])
+	var btns := UI.flow([UI.color_btn("Importa storia da PDF", UI.PANEL2, _import_story, 52)])
 	if not story.is_empty():
 		btns.add_child(UI.btn("Apri tutti", func(): _toggle_all(true), 52))
 		btns.add_child(UI.btn("Chiudi tutti", func(): _toggle_all(false), 52))
 		var pcs: Array = story.get("pcs", [])
 		if pcs.size() > 0:
-			btns.add_child(UI.color_btn("Crea i PG pronti (%d)" % pcs.size(), Color(0.18, 0.42, 0.25), _create_pcs, 52))
-		btns.add_child(UI.color_btn("Rimuovi storia", Color(0.35, 0.12, 0.1), func(): app.confirm("Rimuovere la storia importata da questa campagna?", func(): st.set_story({})), 52))
+			btns.add_child(UI.color_btn("Crea i PG pronti (%d)" % pcs.size(), UI.ACCENT, _create_pcs, 52))
+		btns.add_child(UI.color_btn("Rimuovi storia", UI.RED, func(): app.confirm("Rimuovere la storia importata da questa campagna?", func(): st.set_story({})), 52))
 	body.add_child(btns)
 	body.add_child(_tone_row(st))
 	body.add_child(_lines_row(st, "Fatti fissati", "pinned", GameState.PINNED_MAX,
@@ -200,13 +200,13 @@ func _story_section(st: GameState) -> void:
 	body.add_child(UI.wrap_lbl("%s  -  %d capitoli  -  da %s, importata %s" % [story.get("title", ""), story.get("chapters", []).size(), story.get("source", ""), str(story.get("imported", "")).replace("T", " ").left(16)], 18, UI.DIM))
 	var problems := StoryImport.check(story, StoryImport.known_monsters(st))
 	if not problems.is_empty():
-		var pbox := UI.vbox([UI.lbl("Da sistemare per il narratore di Dnd The Game (%d capitoli)" % problems.size(), 19, UI.GOLD)], 4)
+		var pbox := UI.vbox([UI.lbl("Da sistemare per il narratore di Dnd The Game (%d capitoli)" % problems.size(), 19, UI.HEAD)], 4)
 		for pr in problems:
 			pbox.add_child(UI.wrap_lbl("Capitolo %d, %s:
 - %s" % [pr.chapter, pr.title, "
 - ".join(pr.issues)], 17, UI.DIM))
 		pbox.add_child(UI.wrap_lbl("Come scrivere la scheda di un capitolo: GUIDA_STORIE.md.", 16, UI.DIM))
-		body.add_child(UI.card(pbox, Color(0.2, 0.15, 0.08, 0.9), 10))
+		body.add_child(UI.card(pbox, UI.PANEL2, 10))
 	var chapters: Array = story.get("chapters", [])
 	for i in chapters.size():
 		var c: Dictionary = chapters[i]

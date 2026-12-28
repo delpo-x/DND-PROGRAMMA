@@ -30,7 +30,7 @@ func build(character: Dictionary) -> void:
 		fields[f[0]] = s
 		g.add_child(s)
 	add_child(g)
-	add_child(UI.lbl("Caratteristiche e tiri salvezza", 22, UI.GOLD))
+	add_child(UI.lbl("Caratteristiche e tiri salvezza", 22, UI.HEAD))
 	var ag := GridContainer.new()
 	ag.columns = 3
 	ag.add_theme_constant_override("h_separation", 16)
@@ -43,7 +43,7 @@ func build(character: Dictionary) -> void:
 		ag.add_child(s)
 		ag.add_child(c)
 	add_child(ag)
-	add_child(UI.lbl("Abilità", 22, UI.GOLD))
+	add_child(UI.lbl("Abilità", 22, UI.HEAD))
 	var sg := GridContainer.new()
 	sg.columns = 4
 	sg.add_theme_constant_override("h_separation", 12)
@@ -53,13 +53,13 @@ func build(character: Dictionary) -> void:
 		skill_opts[s[0]] = o
 		sg.add_child(o)
 	add_child(sg)
-	add_child(UI.lbl("Attacchi", 22, UI.GOLD))
+	add_child(UI.lbl("Attacchi", 22, UI.HEAD))
 	attacks_box = UI.vbox([], 6)
 	add_child(attacks_box)
 	for at in ch.attacks:
 		_attack_row(at)
 	add_child(UI.btn("+ Aggiungi attacco", func(): _attack_row({"name": "Attacco", "bonus": 0, "damage": "1d6"}), 48))
-	add_child(UI.lbl("Note", 22, UI.GOLD))
+	add_child(UI.lbl("Note", 22, UI.HEAD))
 	notes = TextEdit.new()
 	notes.text = str(ch.get("notes", ""))
 	notes.custom_minimum_size = Vector2(0, 110)

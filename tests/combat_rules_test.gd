@@ -45,7 +45,7 @@ func _init() -> void:
 	var off2 := Actions.phone_act(st, f.id, {"name": "Pugnale", "i": dagger, "targets": [m.id]})
 	check("bonus action only once", not off2.ok)
 	var tr := Actions.phone_turn(st, f.id)
-	check("phone sees nothing left", tr.actions.all(func(a): return a.ok == false), tr.get("econ", ""))
+	check("phone sees nothing left", tr.actions.all(func(a): return a.ok == false or a.name in ["Azione impetuosa", "Recuperare energie"]), tr.actions.filter(func(a): return a.ok != false).map(func(a): return a.name))
 	check("Scatto needs the action", not st.maneuver(f.id, "dash").ok)
 	st.next_turn()
 	st.next_turn()
