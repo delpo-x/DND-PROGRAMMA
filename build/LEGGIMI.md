@@ -191,6 +191,7 @@ si possono ritoccare se la "sensazione" non convince.
 1. Copia `DnD_Tavolo_Master.apk` sul tablet (cavo USB, Drive, e-mail…).
 2. Aprilo e consenti "Installa app sconosciute" quando Android lo chiede.
 3. Avvia **D&D Tavolo Master**.
+   Se Android rifiuta l'aggiornamento («app non installata» o «conflitto»), l'APK è firmato con una chiave diversa da quella dell'app già installata. Prima esporta ogni campagna (*Campagne*, «Esporta campagna su file») e controlla che i file siano fuori dall'app; poi disinstalla la vecchia, installa la nuova e reimporta. Disinstallare cancella i dati dell'app: immagini delle mappe e chiavi API vanno rimesse.
 4. La prima volta che premi un pulsante **Importa** (PDF, mappa, ritratto, campagna) Android chiede l'**accesso a tutti i file**: attivalo per D&D Tavolo Master, torna all'app e premi di nuovo il pulsante. Senza questo permesso l'app non riesce a leggere i file scelti.
 
 **PC Windows**
