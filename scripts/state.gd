@@ -8,6 +8,8 @@ signal roll_added(entry: Dictionary)
 signal request_added(req: Dictionary)
 signal notice(text: String)  # short message for the master (shown as a toast)
 signal map_event(title: String, lines: Array)  # attacks of opportunity, effects that end with a turn
+signal react_told(ref: String, title: String, lines: Array)  # the outcome, for the player who reacted
+signal react_changed  # a reaction is asked or decided (Reactions, react_ask)
 signal fx(ev: Dictionary)  # an action to animate on the maps (Actions._fx_event)
 
 const SAVE_DIR := "user://campagne"
@@ -29,6 +31,11 @@ const MAP_MAX_SIDE := 3072  # bigger pictures are scaled down (phones)
 
 var data: Dictionary = {}
 var persist := true
+const REACT_SECONDS := 20.0  # time to answer when the computer is the master
+var react_queue: Array = []  # see Reactions
+var react_ask: Dictionary = {}
+var react_busy := false
+var react_serial := 0
 var online_chars: Dictionary = {}  # char_id -> true (filled by the network server)
 var rng := RandomNumberGenerator.new()
 var save_pending := false
@@ -122,6 +129,7 @@ func can_undo() -> bool:
 func undo() -> bool:
 	if _undo.is_empty():
 		return false
+	Reactions.clear(self)
 	var claims = data.get("claims", {})
 	data = _undo.pop_back()
 	data["claims"] = claims
@@ -385,6 +393,7 @@ func load_campaign(id: String) -> bool:
 		return false
 	if not data.is_empty():
 		save_now()
+	Reactions.clear(self)
 	data = _normalize(j)
 	save_now()
 	undo_reset()
@@ -1544,6 +1553,7 @@ func current_combatant() -> Dictionary:
 
 
 func next_turn() -> void:
+	Reactions.flush(self)
 	var list: Array = ini().combatants
 	if list.is_empty():
 		return
@@ -1617,6 +1627,7 @@ func _remove_ref_from_combat(ref: String) -> void:
 
 
 func combat_end() -> void:
+	Reactions.clear(self)
 	if ini().active:
 		var defeated: Array = ini().get("defeated", [])
 		var names: Array = []
@@ -2031,6 +2042,7 @@ func player_view(char_id: String) -> Dictionary:
 		"map": _public_map(char_id), "sheet_locked": sheet_locked and not fresh_pcs.has(char_id),
 		"me_img": Art.key_for(me, "pc") if not me.is_empty() else "",
 		"turn": Actions.phone_turn(self, char_id) if not me.is_empty() else {},
+		"react": Reactions.view(self, char_id) if not me.is_empty() else {},
 		"ai": {"feed": ai_feed.slice(maxi(0, ai_feed.size() - 8)), "busy": ai_busy, "reading": ai_reading, "lobby": ai_lobby, "gather": ai_gather,
 			"secrets": ai_secrets.get(char_id, []), "fallen": fallen(me), "death_turn": ai_death != "" and ai_death == char_id} if ai_master else null,
 	}
@@ -2453,7 +2465,10 @@ func reach_squares(ref: String) -> int:
 ## PHB: a character leaving the reach of a monster that can still react takes
 ## one attack from it, unless they took the Disimpegno action this turn.
 func _opportunity_attacks(ref: String, from: Vector2i) -> void:
-	if turn_flag("disengage", ref) or not is_pc(ref):
+	if not is_pc(ref):
+		Reactions.leaves(self, ref, from)
+		return
+	if turn_flag("disengage", ref):
 		return
 	var mp := find_map(str(data.get("map_active", "")))
 	var to := map_pos(ref)
@@ -2479,13 +2494,11 @@ func _opportunity_attacks(ref: String, from: Vector2i) -> void:
 			continue
 		a = a.duplicate()
 		a["times"] = 1
-		set_turn_flag("reacted", oref)
-		var res: Dictionary = Actions.resolve(self, oref, a, [ref], {"adv": "auto"})
-		if bool(res.get("ok", false)):
-			map_event.emit("Attacco di opportunità",
-				["%s si allontana da %s: attacco di opportunità." % [find_entity(ref).get("name", "?"), o.name]] + Actions.public_lines(self, res.lines))
-		if int(find_entity(ref).get("hp", 0)) <= 0:
-			break
+		var foe := str(o.name)
+		Reactions.act(self, oref, a, [ref], {"adv": "auto", "opportunity": true}, func(res):
+			if bool(res.get("ok", false)):
+				map_event.emit("Attacco di opportunità",
+					["%s si allontana da %s: attacco di opportunità." % [find_entity(ref).get("name", "?"), foe]] + Actions.public_lines(self, res.lines)))
 
 
 ## Movement actions of a turn (PHB): Scatto (Dash) doubles this turn's
@@ -2634,7 +2647,20 @@ func monster_approach(ref: String, tid: String, want: int) -> int:
 	if _fighting(ref):
 		_spend_move(ref, spent)
 	touch()
+	if _fighting(ref):
+		_opportunity_attacks(ref, p)
 	return spent
+
+
+## The master drags a monster on the map: on its own turn it moves as in the
+## fight, otherwise it is only being put somewhere else.
+func drag_token(map_id: String, ref: String, x: int, y: int) -> bool:
+	var from := map_pos(ref)
+	if not place_token(map_id, ref, x, y):
+		return false
+	if not is_pc(ref) and _fighting(ref) and str(current_combatant().get("ref", "")) == ref and map_id == str(data.get("map_active", "")):
+		_opportunity_attacks(ref, from)
+	return true
 
 
 ## Master helper: the monster walks toward the nearest character standing.

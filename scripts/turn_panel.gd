@@ -48,7 +48,8 @@ func refresh(force := false) -> void:
 			still = true
 	if actor_id != p_actor or not still:
 		p_actor = actor_id
-		_choose(acts[0])
+		# a creature without attacks starts from the blank action, not from Dodge
+		_choose(acts[0] if str(acts[0].group) != "Azioni" else acts[-1])
 	var pc := st.is_pc(actor_id)
 	var box := UI.vbox([], 10)
 	box.add_child(_head(actor, pc))
@@ -60,6 +61,8 @@ func refresh(force := false) -> void:
 			col = Color(0.66, 0.4, 0.1)
 		elif a.group == "Incantesimi":
 			col = Color(0.2, 0.28, 0.45)
+		elif a.group == "Azioni":
+			col = Color(0.2, 0.3, 0.2)
 		elif a.group == "Speciali":
 			col = Color(0.42, 0.16, 0.14)
 		var b := UI.color_btn(_action_label(a), col, _pick.bind(a), 48)
@@ -154,7 +157,7 @@ func _choose(a: Dictionary) -> void:
 	p_targets = {}
 	var mode := str(a.mode)
 	var friendly := mode == "heal" or (mode == "effect" and str(a.cond) in ["", "Invisibile"])
-	if mode == "effect" and str(a.cond) == "" and str(a.name).to_lower().contains("anatema"):
+	if str(a.get("flags", "")).split(" ").has("foe"):
 		friendly = false
 	if int(a.targets) == 0 and not friendly:
 		for ref in app.tab_map.view.caught():
@@ -349,12 +352,18 @@ func _execute() -> void:
 		if p_targets.has(c.ref):
 			targets.append(c.ref)
 	var actor_name := str(st.find_entity(p_actor).get("name", "?"))
-	var res := Actions.resolve(st, p_actor, p_edit, targets, {"adv": p_adv, "slot": p_slot, "shape": app.tab_map.view.shape(), "push": p_push})
+	var title := "Round %d - %s: %s" % [int(st.ini().round), actor_name, p_name]
+	Reactions.act(st, p_actor, p_edit.duplicate(true), targets, {"adv": p_adv, "slot": p_slot, "shape": app.tab_map.view.shape(), "push": p_push},
+		func(res): _done(title, res))
+
+
+## The outcome, at once or after the reactions of the characters.
+func _done(title: String, res: Dictionary) -> void:
 	if not res.ok:
 		app.toast(str(res.error))
 		return
 	p_result = res.lines
-	p_result_title = "Round %d - %s: %s" % [int(st.ini().round), actor_name, p_name]
+	p_result_title = title
 	refresh(true)
 	# bring the outcome into view (the panel sits in the tab's scroll area)
 	await get_tree().process_frame

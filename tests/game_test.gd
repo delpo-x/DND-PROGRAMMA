@@ -128,6 +128,8 @@ func _init() -> void:
 	var pack: Array = st.ini().combatants.filter(func(c): return c.type == "monster").map(func(c): return str(c.ref))
 	var bmap := str(st.data.map_active)
 	for i in pack.size():
+		# the campaign's own goblin may still be hurt from the first fight, and flee
+		st.find_entity(pack[i]).hp = st.find_entity(pack[i]).hp_max
 		st.find_entity(pack[i]).notes = "Scimitarra +4, 1d6+2"
 		st.place_token(bmap, pack[i], 12, 5 + i)
 	st.place_token(bmap, pa, 9, 5)
@@ -162,6 +164,35 @@ func _init() -> void:
 	check("way round a wall is counted", st.walk_cost(pack[1], pa, 1) == 5, st.walk_cost(pack[1], pa, 1))
 	mp2.blocked.append("11,2")
 	check("no way through a closed wall", st.walk_cost(pack[1], pa, 1) == -1)
+	# a monster's blow waits for the reaction of a character with a phone
+	mp2["blocked"] = []
+	st.update_character(pa, {"cls": "Mago", "level": 5, "hp": 40, "hp_max": 40, "ac": 14, "spells": [{"name": "Scudo", "lvl": 1, "prep": true}]})
+	st.online_chars[pa] = true
+	st.find_entity(pa).conditions = ""  # it may have fallen in the first fight
+	for i in pack.size():
+		st.place_token(bmap, pack[i], 20, 1 + i)
+	st.place_token(bmap, pack[0], 10, 5)
+	st.place_token(bmap, pa, 9, 5)
+	var asked := false
+	for i in 60:
+		st.find_entity(pa).hp = 40
+		st.find_entity(pack[0]).hp = 10
+		st.ini()["reacted"] = {}
+		for c in st.ini().combatants:
+			if str(c.ref) == pack[0]:
+				st.ini().current = c.id
+		g._wait_call = Callable()
+		MonsterAI.reset()
+		g.monster_turn(pack[0])
+		if not st.react_ask.is_empty():
+			asked = true
+			break
+	check("monster turn waits for the reaction", asked and not g._wait_call.is_valid() and str(st.current_combatant().ref) == pack[0])
+	check("phone view has the question", not st.player_view(pa).react.is_empty() and st.player_view(pb).react.is_empty())
+	Reactions.answer(st, "shield")
+	check("then the turn goes on", int(st.find_entity(pa).hp) == 40 and g._wait_call.is_valid(), g.feed.back())
+	g._wait_call = Callable()
+	st.online_chars.erase(pa)
 	st.combat_end()
 	st.data.maps.erase(mp2)
 	for e in st.characters():

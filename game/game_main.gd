@@ -169,6 +169,7 @@ func _ready() -> void:
 	state.map_event.connect(func(title, lines):
 		add_feed(title, "\n".join(lines), "combat")
 		voice.say(spoken(lines)))
+	state.react_changed.connect(_on_react)
 	state.roll_added.connect(_on_roll)
 	net.clients_changed.connect(func():
 		_ui_dirty = true
@@ -2201,21 +2202,38 @@ func monster_turn(ref: String) -> void:
 			_check_end()
 		"act":
 			var mv := _monster_move(ref, d.action, d.targets)
-			if bool(mv.dash):
+			if str(mv.line) != "":
 				add_feed(str(m.name), str(mv.line), "combat")
 				voice.say(str(mv.line))
-				_after(0.4 if test_mode else 1.5, func(): state.next_turn())
-				return
-			var res := Actions.resolve(state, ref, d.action, d.targets, {"adv": "auto"})
-			var lines: Array = Actions.public_lines(state, res.get("lines", []))
-			if not res.ok:
-				lines = ["%s esita (%s)." % [m.name, res.error]]
-			if str(mv.line) != "":
-				lines.push_front(str(mv.line))
-			add_feed(str(m.name), "\n".join(lines), "combat")
-			voice.say(spoken(lines))
-			if not _check_end():
-				_after(0.4 if test_mode else 1.5, func(): state.next_turn())
+			if not bool(mv.dash):
+				Reactions.act(state, ref, d.action, d.targets, {"adv": "auto", "live": true}, func(res): _monster_acted(str(m.name), res))
+			# the turn ends once the characters have decided their reactions
+			Reactions.after(state, func():
+				if not _check_end():
+					_after(0.4 if test_mode else 1.5, func(): _next_if(ref)))
+
+
+func _monster_acted(who: String, res: Dictionary) -> void:
+	var lines: Array = Actions.public_lines(state, res.get("lines", []))
+	if not res.ok:
+		if bool(res.get("cancelled", false)):
+			return  # struck down by a reaction before it could act
+		lines = ["%s esita (%s)." % [who, res.error]]
+	add_feed(who, "\n".join(lines), "combat")
+	voice.say(spoken(lines))
+
+
+## A character may react: the phone asks, and after a while the game goes on.
+func _on_react() -> void:
+	_ui_dirty = true
+	var q: Dictionary = state.react_ask
+	if q.is_empty():
+		return
+	var id := int(q.id)
+	add_feed("Tavolo", "%s può reagire: la domanda è sul suo telefono." % state.find_entity(str(q.ref)).get("name", "?"), "info")
+	get_tree().create_timer(state.REACT_SECONDS).timeout.connect(func():
+		if int(state.react_ask.get("id", -1)) == id:
+			Reactions.answer(state, ""))
 
 
 ## On the map in play a monster first walks toward its target until its

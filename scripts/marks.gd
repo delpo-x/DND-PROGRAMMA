@@ -20,6 +20,11 @@ class_name Marks
 ##   resist         damage types halved
 ##   noreact        no reactions
 ##   cond           a condition that goes away with the mark
+##   allies         the vs part counts only for the maker's own side, not the maker
+##   strong         own_rider counts only for attacks made with Strength
+##   alert          gone when its creature falls or can't act ("still": or can't move)
+##   soft           "half" or a number: the next blow that hits hurts less
+##   darts          Magic Missile does nothing
 ##   rep            {save, dc, then}: tries again at the end of its turns;
 ##                  "then" replaces the condition at the second failure
 ##   wake           damage ends it
@@ -32,7 +37,10 @@ const KINDS := {
 	"bless": {"atk": "1d4", "save": "1d4"}, "bane": {"atk": "-1d4", "save": "-1d4"},
 	"glow": {"vs": 1, "once": true, "for": "mine"}, "fairy": {"vs": 1},
 	"mark": {"rider": "1d6 Forza"}, "hex": {"rider": "1d6 Necrotico"},
-	"shield": {"ac": 5, "for": "start"}, "ac2": {"ac": 2}, "bark": {"ac_min": 17}, "mage": {"ac_min": 13},
+	"shield": {"ac": 5, "darts": true, "for": "start"},
+	"dodge": {"vs": -1, "save_adv": "DES", "alert": true, "still": true, "for": "start"},
+	"help": {"vs": 1, "once": true, "allies": true, "for": "start"},
+	"rage": {"name": "Ira", "resist": "Contundente, Perforante, Tagliente", "save_adv": "FOR", "own_rider": "2", "strong": true, "alert": true, "for": "mine"}, "ac2": {"ac": 2}, "bark": {"ac_min": 17}, "mage": {"ac_min": 13},
 	"haste": {"ac": 2, "fast": true, "save_adv": "DES"},
 	"slow": {"ac": -2, "half": true, "noreact": true, "save_malus": "DES"},
 	"frost": {"speed": -3, "for": "start"}, "noreact": {"noreact": true, "for": "its_start"},
@@ -80,6 +88,8 @@ static func put(st, kind: String, by: String, on: String, spell: String, conc :=
 	m.merge({"on": on, "by": by, "name": spell})
 	if kind == "mage":
 		m.ac_min = 13 + Rules.mod(st.find_entity(on).get("ab", {}).get("DES", 10))
+	if kind == "rage":
+		m.own_rider = str(Actions.rage_damage(st.find_entity(on)))
 	if m.has("for"):
 		m["until"] = until(st, by, on, str(m["for"]))
 		m.erase("for")
@@ -117,6 +127,12 @@ static func sweep(st) -> void:
 		var by: Dictionary = st.find_entity(str(m.by))
 		if st.find_entity(str(m.on)).is_empty() or by.is_empty():
 			return true
+		if bool(m.get("alert", false)):
+			var on: Dictionary = st.find_entity(str(m.on))
+			if int(on.get("hp", 0)) <= 0 or GameState.INCAPACITATING.any(func(c): return Actions.has_cond(on, c)):
+				return true
+			if bool(m.get("still", false)) and (Actions.has_cond(on, "Afferrato") or Actions.has_cond(on, "Trattenuto")):
+				return true
 		if m.has("conc") and str(by.get("concentration", "")) != str(m.conc):
 			return true
 		return m.has("until") and bool(st.ini().active) and not st.in_combat(str(m.until[0])))
@@ -139,6 +155,8 @@ static func on_attack(st, a: String, t: String) -> Array:
 	var used: Array = []
 	for m in all(st):
 		var v := 0
+		if bool(m.get("allies", false)) and (a == str(m.by) or st.is_pc(a) != st.is_pc(str(m.by))):
+			continue
 		if str(m.on) == t and m.has("vs") and str(m.get("only", a)) == a:
 			v = int(m.vs)
 		elif str(m.on) == a and m.has("own") and str(m.get("only", t)) == t and not (m.has("except") and str(m.by) == t):
@@ -211,13 +229,13 @@ static func can_react(st, ref: String) -> bool:
 
 
 ## Extra damage of a hit (own_rider only for weapons): [[formula, type, name]].
-static func riders(st, a: String, t: String, weapon: bool) -> Array:
+static func riders(st, a: String, t: String, weapon: bool, strong := false) -> Array:
 	var out: Array = []
 	for m in all(st):
 		var r := ""
 		if str(m.on) == t and str(m.by) == a:
 			r = str(m.get("rider", ""))
-		if weapon and str(m.on) == a and m.has("own_rider"):
+		if weapon and str(m.on) == a and m.has("own_rider") and (strong or not bool(m.get("strong", false))):
 			r = str(m.own_rider)
 		if r != "":
 			out.append([r.get_slice(" ", 0), r.get_slice(" ", 1) if r.contains(" ") else "", str(m.name)])
@@ -226,6 +244,26 @@ static func riders(st, a: String, t: String, weapon: bool) -> Array:
 
 static func resists(st, ref: String, dtype: String) -> bool:
 	return dtype != "" and of(st, ref).any(func(m): return str(m.get("resist", "")).contains(dtype))
+
+
+static func raging(st, ref: String) -> bool:
+	return of(st, ref).any(func(m): return str(m.name) == "Ira" and bool(m.get("strong", false)))
+
+
+## Attacking an enemy keeps the Rage going until the end of the next turn.
+static func rage_on(st, ref: String) -> void:
+	for m in of(st, ref):
+		if str(m.name) == "Ira" and bool(m.get("strong", false)):
+			m["until"] = until(st, ref, ref, "mine")
+
+
+## Takes the mark that softens the next blow on `ref`, {} when there is none.
+static func take_soft(st, ref: String) -> Dictionary:
+	for m in of(st, ref):
+		if m.has("soft"):
+			drop(st, [m])
+			return m.duplicate()
+	return {}
 
 
 # ------------------------------------------------------------------- turns

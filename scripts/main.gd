@@ -32,6 +32,7 @@ var top_clients: Label
 var btn_undo: Button
 var modal_layer: Control
 var toast_box: VBoxContainer
+var _react_card: Control = null
 ## Screen-reader live region (Godot 4.5): toasts are read aloud
 var sr: Label
 var fx_layer: Control
@@ -116,6 +117,7 @@ func _ready() -> void:
 	state.notice.connect(toast)
 	state.map_event.connect(func(title, lines): toast(title + ": " + " ".join(lines)))
 	state.roll_added.connect(_on_roll_toast)
+	state.react_changed.connect(_react_bar)
 	state.fx.connect(func(ev): tab_map.view.animate(ev))
 	_refresh_all()
 	if selftest_path != "":
@@ -222,7 +224,11 @@ func _build_ui() -> void:
 	add_child(modal_layer)
 	toast_box = VBoxContainer.new()
 	toast_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	toast_box.position = Vector2(-300, -140)
+	toast_box.offset_left = -300
+	toast_box.offset_right = 300
+	toast_box.offset_top = -24
+	toast_box.offset_bottom = -24
+	toast_box.grow_vertical = Control.GROW_DIRECTION_BEGIN  # never off the bottom edge
 	toast_box.custom_minimum_size = Vector2(600, 0)
 	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_box.alignment = BoxContainer.ALIGNMENT_END
@@ -384,6 +390,31 @@ func toast(text: String) -> void:
 	tw.tween_interval(3.5)
 	tw.tween_property(c, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(c.queue_free)
+
+
+## The reaction a character is being asked, on every tab: the player answers
+## on the phone, or the master does it here.
+func _react_bar() -> void:
+	if is_instance_valid(_react_card):
+		_react_card.queue_free()
+	_react_card = null
+	var q := state.react_ask
+	if q.is_empty():
+		return
+	var who := str(state.find_entity(str(q.ref)).get("name", "?"))
+	var box := UI.vbox([UI.lbl("%s può reagire: %s" % [who, q.title], 22, UI.GOLD), UI.wrap_lbl(str(q.text), 18)], 6)
+	var row := UI.flow([], 8)
+	for o in q.options:
+		var b := UI.color_btn(str(o.name), Color(0.66, 0.4, 0.1), func(): Reactions.answer(state, str(o.key)), 52)
+		b.tooltip_text = str(o.info)
+		row.add_child(b)
+	row.add_child(UI.btn("Nessuna reazione", func(): Reactions.answer(state, ""), 52))
+	box.add_child(row)
+	if state.online_chars.has(str(q.ref)):
+		box.add_child(UI.lbl("La domanda è anche sul suo telefono.", 16, UI.DIM))
+	_react_card = UI.card(box, Color(0.2, 0.14, 0.09, 0.98), 14)
+	toast_box.add_child(_react_card)
+	UI.announce(sr, "%s può reagire: %s" % [who, q.title])
 
 
 # ------------------------------------------------------------------ modal

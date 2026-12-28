@@ -687,7 +687,7 @@ class MapView extends Control:
 						var ref := drag_ref
 						drag_ref = ""
 						selected = ref
-						if moved > 4.0 and not app.state.place_token(str(mp.id), ref, sq.x, sq.y):
+						if moved > 4.0 and not app.state.drag_token(str(mp.id), ref, sq.x, sq.y):
 							app.toast("Casella occupata o fuori dalla mappa")
 						app.ui_dirty = true
 					elif moved < 4.0 and selected != "":

@@ -492,6 +492,14 @@ static func _by_level(level: int, rows: Array) -> int:
 ## Limited-use class features of a single-class character (2024 rules, SRD
 ## 5.2): [{key, name, max, reset, note}], only those with max > 0.
 static func class_resources(cls: String, level: int, ab: Dictionary) -> Array:
+	if cls.contains("/"):  # "Guerriero 3 / Barbaro 2": each class at its own level
+		var all: Array = []
+		for part in cls.split("/", false):
+			var m := RegEx.create_from_string("^\\s*(.+?)\\s*(\\d+)\\s*$").search(part)
+			for r in class_resources(m.get_string(1) if m else part.strip_edges(), int(m.get_string(2)) if m else level, ab):
+				if not all.any(func(x): return x.key == r.key):
+					all.append(r)
+		return all
 	var c := cls.to_lower()
 	var lv := clampi(level, 1, 20)
 	var out: Array = []

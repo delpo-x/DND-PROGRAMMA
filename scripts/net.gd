@@ -73,6 +73,7 @@ func setup(s: GameState) -> void:
 	state.roll_added.connect(_on_roll_added)
 	state.fx.connect(_on_fx)
 	state.request_added.connect(_on_request_added)
+	state.react_told.connect(_on_react_told)
 
 
 func start(addr := "*") -> bool:
@@ -554,6 +555,13 @@ func _on_roll_added(entry: Dictionary) -> void:
 
 
 ## An action to animate, without what the players cannot see.
+## How a reaction went, on the phone of whoever used it.
+func _on_react_told(ref: String, title: String, lines: Array) -> void:
+	for id in clients:
+		if clients[id].open and clients[id].role == "player" and clients[id].char_id == ref:
+			send(id, {"t": "act_result", "title": title, "lines": lines})
+
+
 func _on_fx(ev: Dictionary) -> void:
 	var pub := Actions.public_fx(state, ev)
 	if pub.is_empty():
@@ -719,6 +727,11 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 					var title := "Round %d - %s: %s" % [int(state.ini().round), state.find_entity(c.char_id).get("name", "?"), str(msg.get("name", ""))]
 					send(id, {"t": "act_result", "title": title, "lines": Actions.public_lines(state, res.lines)})
 					player_action.emit(c.char_id, title, res.lines)
+		"react":
+			# the answer to a reaction asked on the phone ("" = no)
+			var q := state.react_ask
+			if c.role == "player" and c.char_id != "" and not q.is_empty() and str(q.ref) == c.char_id and int(msg.get("id", 0)) == int(q.id):
+				Reactions.answer(state, str(msg.get("k", "")))
 		"maneuver":
 			# Scatto, Disimpegno, Rialzati from the phone's turn panel
 			if c.role == "player" and c.char_id != "":

@@ -275,8 +275,61 @@ static func list_for(st, id: String) -> Array:
 		out.append_array(bare_hands(e))
 	else:
 		out.append_array(parse_monster(str(e.get("notes", ""))))
+	out.append_array(basic_actions(st, id))
 	out.append(blank_action())
 	return out
+
+
+## What anybody can do instead of attacking (PHB 2024): Dodge, Help, first aid
+## to a dying friend; and the barbarian's Rage.
+static func basic_actions(st, id: String) -> Array:
+	var e: Dictionary = st.find_entity(id)
+	var out: Array = []
+	var add := func(name: String, group: String, flags: String, note: String, more := {}):
+		var a := blank_action()
+		a.merge({"name": name, "group": group, "mode": "effect", "dmg": "", "half": false, "flags": flags, "note": note}, true)
+		a.merge(more, true)
+		out.append(a)
+	if st.is_pc(id):
+		if Marks.raging(st, id):
+			add.call("Ira: prolunga", "Speciali", "m=rage me", "Azione bonus. Se attacchi un nemico l'Ira si prolunga da sola", {"cast": "B"})
+		elif Rules.resources(e).any(func(r): return str(r.key) == "rage" and int(r.used) < int(r.max)):
+			add.call("Ira", "Speciali", "m=rage me", "La Furia del barbaro, azione bonus: metà danni contundenti, perforanti e taglienti, +%d ai danni con la Forza, vantaggio ai TS su Forza. Niente incantesimi. Non con un'armatura pesante. Dura fino alla fine del tuo prossimo turno, e si prolunga se attacchi un nemico" % rage_damage(e), {"cast": "B", "res": "rage"})
+	add.call("Schivata", "Azioni", "m=dodge me", "Fino al tuo prossimo turno chi ti attacca ha svantaggio e tu hai vantaggio ai TS su Destrezza"
+		+ (". Se hai già usato l'azione: azione bonus e 1 punto focus" if class_level(e, ["monac", "monk"]) >= 2 else ""))
+	add.call("Aiuto", "Azioni", "m=help foe", "Distrai un nemico entro 1,5 m: il prossimo attacco di un tuo compagno contro di lui ha vantaggio", {"near": true})
+	if st.is_pc(id) and st.characters().any(func(c): return str(c.id) != id and int(c.hp) <= 0 and not st.is_dead(c) and int(c.get("death_ok", 0)) < 3):
+		add.call("Soccorri", "Azioni", "medic", "Stabilizzi un compagno a terra entro 1,5 m: prova di Medicina CD 10", {"near": true})
+	return out
+
+
+static func rage_damage(e: Dictionary) -> int:
+	var lv := class_level(e, ["barbar"])
+	return 2 + int(lv >= 9) + int(lv >= 16)
+
+
+## Levels in a class, also in "Guerriero 3 / Ladro 2"; 0 without that class.
+static func class_level(e: Dictionary, words: Array) -> int:
+	var cls := norm(str(e.get("cls", "")))
+	for w in words:
+		if cls.contains(w):
+			var m := RegEx.create_from_string(w + "[a-z]*\\s*(\\d+)").search(cls)
+			return int(m.get_string(1)) if m else int(e.get("level", 1))
+	return 0
+
+
+## A weapon or unarmed attack made with Strength: Rage adds its damage. Left
+## alone when the sheet already has an entry for it ("Ascia (Ira)").
+static func uses_strength(e: Dictionary, a: Dictionary) -> bool:
+	if str(a.get("group", "")) != "Attacchi":
+		return false
+	for w in norm(str(a.name)).replace("(", " ").replace(")", " ").split(" ", false):
+		if w in ["ira", "furia", "rage"]:
+			return false
+	var ab: Dictionary = e.get("ab", {})
+	if str(a.get("props", "")).contains("finesse"):
+		return int(ab.get("FOR", 10)) >= int(ab.get("DES", 10))
+	return float(a.get("reach", 0.0)) > 0.0 or not bool(a.get("ranged", false))
 
 
 ## A spell the caster is holding becomes "use it again": no slot, its own
@@ -671,6 +724,10 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 	var mode := str(a.get("mode", "attack"))
 	var lines: Array = []
 	var aname := str(actor.name)
+	if (int(a.get("lvl", -1)) >= 0 or a.has("spell")) and Marks.raging(st, actor_id):
+		return {"ok": false, "error": "Durante l'Ira non si lanciano incantesimi", "lines": []}
+	if str(a.get("flags", "")).split(" ").has("me"):
+		tg = [actor_id]
 	var title := str(a.name)
 	var spell := str(a.get("spell", title))
 	var flags := str(a.get("flags", ""))
@@ -699,9 +756,11 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 	elif held and not a.range.is_empty() and float(a.range[0]) > 1.5:
 		for tid in tg:  # it strikes from where the spell is
 			checks[tid] = ["", [], 0, bool(a.ranged)]
-	elif mode == "attack" or lvl >= 0 or held or bool(a.get("contest", false)):
+	elif mode == "attack" or lvl >= 0 or held or bool(a.get("contest", false)) or bool(a.get("near", false)):
 		for tid in tg:
 			var mc := map_check(st, actor_id, a, tid)
+			if bool(opts.get("free", false)):  # it was in reach a moment ago
+				mc = ["", [], 0, false]
 			if str(mc[0]) != "":
 				return {"ok": false, "error": str(mc[0]), "lines": []}
 			checks[tid] = mc
@@ -709,6 +768,10 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 		for tid in checks:
 			checks[tid][2] = 0
 	var by_map: Dictionary = _area_shape(st, actor_id, a, tg, opts.get("shape", {}))
+	if str(a.get("res", "")) != "":
+		var paid: String = st.use_resource(actor_id, str(a.res), 1)
+		if paid == "":
+			return {"ok": false, "error": "%s: usi finiti, tornano con un riposo" % title, "lines": []}
 	# spell slot
 	var slot_used := lvl
 	if lvl >= 1 and st.is_pc(actor_id):
@@ -736,6 +799,7 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 		var again := Spells.flag(flags, "again")
 		if again != "" and lvl >= 1 and st.is_pc(actor_id):
 			Marks.add(st, {"on": actor_id, "by": actor_id, "name": spell, "conc": spell, "again": {"cast": again, "dmg": dmg}})
+	var failed: Array = []  # who failed the saving throw
 	var forced: int = int({"adv": 1, "dis": -1, "none": 0}.get(str(opts.get("adv", "auto")), 99))
 	match mode:
 		"attack":
@@ -792,10 +856,11 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 						_apply_damage(st, tid, weapon_mod(actor, a), str(a.get("type", "")), lines)
 					_blast(st, actor_id, tid, a, slot_used, lines)
 					continue
+				_soft = Marks.take_soft(st, tid)
 				var dealt := _deal(st, actor_id, tid, hit_dmg, str(a.get("type", "")), crit, lines, title)
 				if dmg2 != "":
 					dealt += _deal(st, actor_id, tid, dmg2, str(a.get("type2", "")), crit, lines, title)
-				for r2 in Marks.riders(st, actor_id, tid, weapon):
+				for r2 in Marks.riders(st, actor_id, tid, weapon, uses_strength(actor, a)):
 					lines.append("   " + str(r2[2]))
 					dealt += _deal(st, actor_id, tid, str(r2[0]), str(r2[1]) if str(r2[1]) != "" else str(a.get("type", "")), crit, lines, str(r2[2]))
 				var sneak := sneak_dice(st, actor_id, a, tid, bool(chk[3]), adv)
@@ -804,6 +869,7 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 					dealt += _deal(st, actor_id, tid, sneak, str(a.get("type", "")), crit, lines, "Attacco furtivo")
 					if bool(st.ini().active):
 						st.set_turn_flag("sneak", actor_id)
+				_soft = {}
 				_blast(st, actor_id, tid, a, slot_used, lines)
 				if mastery != "" and int(t.get("hp", 0)) > 0:
 					_mastery(st, actor_id, tid, a, mastery, dealt, bool(opts.get("push", false)), lines)
@@ -842,10 +908,16 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 				if not _save(st, tid, ab, int(a.dc), str(a.get("type", "")), bool(a.get("half", false)), "",
 						title, lines, int(shared.get("total", 0)), str(a.get("type2", "")), int(shared2.get("total", 0)),
 						int(checks[tid][2]) if ab == "DES" and checks.has(tid) else 0):
+					failed.append(tid)
 					_impose(st, actor_id, tid, a, str(a.get("cond", "")), spell, lines)
 		"auto":
+			var darts := Spells.find(spell) == Spells.find("Dardo incantato")
 			for i in times:
 				var tid: String = tg[i % tg.size()]
+				if darts and Marks.of(st, tid).any(func(m): return bool(m.get("darts", false))):
+					lines.append("   Lo Scudo di %s ferma il dardo" % st.find_entity(tid).name)
+					_show(st, tid, "miss")
+					continue
 				_deal(st, actor_id, tid, dmg, str(a.get("type", "")), false, lines, title + ((" #%d" % (i + 1)) if times > 1 else ""))
 				if dmg2 != "":
 					_deal(st, actor_id, tid, dmg2, str(a.get("type2", "")), false, lines, title)
@@ -880,16 +952,37 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 				_show(st, tid, "aura")
 				_impose(st, actor_id, tid, a, str(a.get("cond", "")), spell, lines)
 				_cure(st, tid, flags, lines)
+				if flags.split(" ").has("medic"):
+					_first_aid(st, actor_id, tid, lines)
 				if flags.split(" ").has("stable") and st.is_pc(tid) and int(e.hp) <= 0 and not st.is_dead(e):
 					e.death_ok = 3
 					lines.append("   %s è stabile" % e.name)
 	# whoever is invisible by a spell shows up by attacking or casting
 	lines.append_array(Marks.drop(st, Marks.of(st, actor_id).filter(func(m): return bool(m.get("fragile", false)) and str(m.name) != spell)))
-	if str(a.get("note", "")) != "":
+	if mode in ["attack", "save"] and tg.any(func(x): return st.is_pc(x) != st.is_pc(actor_id)):
+		Marks.rage_on(st, actor_id)
+	if str(a.get("note", "")) != "" and not str(a.get("group", "")) in ["Azioni", "Speciali"] or str(a.get("note", "")) != "" and not st.is_pc(actor_id):
 		lines.append("Nota: " + str(a.note))
 	st.touch()
 	st.fx.emit(_fx_event(st, actor_id, a, by_map))
-	return {"ok": true, "error": "", "lines": lines}
+	return {"ok": true, "error": "", "lines": lines, "failed": failed}
+
+
+## Help on a dying friend: a Wisdom (Medicine) check, DC 10.
+static func _first_aid(st, actor_id: String, tid: String, lines: Array) -> void:
+	var t: Dictionary = st.find_entity(tid)
+	if not st.is_pc(tid) or int(t.hp) > 0 or st.is_dead(t):
+		lines.append("   %s non ha bisogno di essere stabilizzato" % t.name)
+		return
+	var e: Dictionary = st.find_entity(actor_id)
+	var r := _d20(st.rng, 0)
+	var plus := Rules.skill_mod(e, "medicina")
+	var ok := int(r[0]) + plus >= 10
+	st.add_roll({"who": e.name, "who_id": actor_id, "who_type": _who_type(st, actor_id), "kind": "Prova", "dice": r[1], "mod": plus,
+		"dc": 10, "reason": "Medicina per stabilizzare %s" % t.name, "formula": "1d20%+d" % plus}, false)
+	lines.append("   Medicina: %d vs CD 10, %s" % [int(r[0]) + plus, "%s è stabile" % t.name if ok else "non basta"])
+	if ok:
+		t.death_ok = 3
 
 
 # --------------------------------------------------- weapons, sneak attack
@@ -941,9 +1034,7 @@ static func sneak_dice(st, actor_id: String, a: Dictionary, tid: String, _ranged
 			near = near or d < 0 or d <= 1.51  # without a map the friend is taken as close
 		if not near:
 			return ""
-	var m := RegEx.create_from_string("(?:ladr[oa]|rogue)\\s*(\\d+)").search(cls)  # "Guerriero 3 / Ladro 2"
-	var lv := int(m.get_string(1)) if m else int(e.get("level", 1))
-	return "%dd6" % ceili(lv / 2.0)
+	return "%dd6" % ceili(class_level(e, ["ladr", "rogue"]) / 2.0)
 
 
 static func _huge(e: Dictionary) -> bool:
@@ -1048,6 +1139,10 @@ static func _impose(st, actor_id: String, tid: String, a: Dictionary, conds: Str
 			tied = true
 	var kind := Spells.flag(flags, "m")
 	if kind != "":
+		if kind == "rage" and str(t.get("concentration", "")) != "":
+			lines.append("   %s smette di concentrarsi su %s" % [t.name, t.concentration])
+			lines.append_array(Marks.let_go(st, tid))
+			t.concentration = ""
 		Marks.put(st, kind, actor_id, tid, spell, bool(a.get("conc", false)))
 		if not _shown.any(func(h): return h.ref == tid and h.r in ["dmg", "crit"]):
 			_show(st, tid, "cond", 0, spell)  # the damage already says it
@@ -1222,6 +1317,23 @@ static func _save(st, tid: String, ab: String, dc: int, dtype: String, half: boo
 	return ok
 
 
+## The reaction that softens the blow being dealt (Marks.take_soft): half of
+## every part of it, or so many points less.
+static var _soft: Dictionary = {}
+
+
+static func _softened(n: int, lines: Array) -> int:
+	if _soft.is_empty() or n <= 0:
+		return n
+	var less := n - int(n / 2)
+	if str(_soft.soft) != "half":
+		less = mini(n, int(_soft.soft))
+		_soft.soft = str(int(_soft.soft) - less)
+	if less > 0:
+		lines.append("   %s: %d danni in meno" % [_soft.name, less])
+	return n - less
+
+
 ## Rolls and applies damage to one target. Returns the damage really dealt.
 static func _deal(st, actor_id: String, tid: String, formula: String, dtype: String, crit: bool, lines: Array, title: String) -> int:
 	if formula == "":
@@ -1231,7 +1343,10 @@ static func _deal(st, actor_id: String, tid: String, formula: String, dtype: Str
 	st.add_roll({"who": st.find_entity(actor_id).get("name", "?"), "who_id": actor_id, "who_type": _who_type(st, actor_id),
 		"kind": "Danni", "dice": r.dice, "mod": int(r.mod), "reason": "%s su %s%s" % [title, t.name, " (critico)" if crit else ""],
 		"formula": formula, "target": str(t.name)}, false)
-	return _apply_damage(st, tid, int(r.total), dtype, lines, formula + (", dadi raddoppiati" if crit else ""), crit)
+	var n := _softened(int(r.total), lines)
+	if n != int(r.total):
+		formula += " = %d, ridotti" % int(r.total)
+	return _apply_damage(st, tid, n, dtype, lines, formula + (", dadi raddoppiati" if crit else ""), crit)
 
 
 static func _apply_damage(st, tid: String, amount: int, dtype: String, lines: Array, formula := "", crit := false) -> int:
@@ -1320,7 +1435,7 @@ static func phone_turn(st, char_id: String) -> Dictionary:
 			"save": ABILITY_NAMES.get(str(a.save), str(a.save)), "dmg": a.dmg, "type": a.type, "dmg2": a.dmg2, "type2": a.type2,
 			"half": bool(a.half), "cond": a.cond, "times": int(a.times), "targets": int(a.targets), "lvl": int(a.lvl),
 			"conc": bool(a.conc), "ranged": bool(a.ranged), "note": a.note, "rng": range_text(a), "area": a.mode == "save" and int(a.targets) == 0, "upcast": a.upcast, "up_times": bool(a.up_times),
-			"ok": action_cost(st, char_id, a) != "", "cast": a.cast, "mastery": a.mastery,
+			"ok": action_cost(st, char_id, a) != "", "cast": a.cast, "mastery": a.mastery, "me": str(a.flags).split(" ").has("me"), "near": bool(a.get("near", false)),
 			"mast": ": ".join(Weapons.MASTERY.get(a.mastery, [])),
 			"friendly": a.mode == "heal" or (a.mode == "effect" and str(a.cond) in ["", "Invisibile"] and not str(a.flags).split(" ").has("foe"))})
 	var targets: Array = []
@@ -1399,6 +1514,8 @@ static func economy(st, ref: String) -> Dictionary:
 
 
 static func _is_bonus(a: Dictionary) -> bool:
+	if str(a.get("cast", "")) == "B":
+		return true
 	if str(a.get("group", "")) != "Incantesimi":
 		return norm(str(a.get("name", ""))).contains("azione bonus")
 	return str(a.get("cast", "")) == "B"
@@ -1421,6 +1538,8 @@ static func off_hand(e: Dictionary, a: Dictionary) -> Dictionary:
 static func action_cost(st, ref: String, a: Dictionary) -> String:
 	var ec := economy(st, ref)
 	var e: Dictionary = st.find_entity(ref)
+	if str(a.get("group", "")) == "Incantesimi" and Marks.raging(st, ref):
+		return ""
 	if str(a.get("cast", "")) == "R":
 		return "" if st.turn_flag("reacted", ref) else "react"
 	if str(a.get("cast", "")) == "0":
@@ -1454,7 +1573,14 @@ static func action_cost(st, ref: String, a: Dictionary) -> String:
 		if ec.attacks > 0 and not ec.bonus and _has_cls(e, ["monac", "monk"]) and unarmed:
 			return "bonus"
 		return ""
+	if ec.action and _monk_dodge(st, ref, a) and not ec.bonus:
+		return "bonus"
 	return "" if ec.action else "action"
+
+
+## Patient Defense: a monk dodges with the bonus action for a focus point.
+static func _monk_dodge(st, ref: String, a: Dictionary) -> bool:
+	return str(a.get("name", "")) == "Schivata" and Rules.resources(st.find_entity(ref)).any(func(r): return str(r.key) == "focus" and int(r.used) < int(r.max))
 
 
 static func spend(st, ref: String, cost: String, a := {}) -> void:
@@ -1470,6 +1596,8 @@ static func spend(st, ref: String, cost: String, a := {}) -> void:
 			ec["action"] = true
 		"bonus":
 			ec["bonus"] = true
+			if _monk_dodge(st, ref, a):
+				st.use_resource(ref, "focus", 1)
 			if str(a.get("group", "")) == "Attacchi" and str(a.get("props", "")).contains("light"):
 				ec["off"] = true
 		"nick":
@@ -1493,6 +1621,8 @@ static func economy_text(st, ref: String) -> String:
 	else:
 		bits.append("azione usata")
 	bits.append("azione bonus usata" if ec.bonus else "azione bonus libera")
+	if st.turn_flag("reacted", ref):
+		bits.append("reazione usata")
 	return ", ".join(bits)
 
 

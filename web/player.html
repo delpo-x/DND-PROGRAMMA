@@ -128,6 +128,7 @@
 </nav>
 <div id="reqModal" class="modal hidden"><div class="box" id="reqBox"></div></div>
 <div id="askModal" class="modal hidden"><div class="box" id="askBox"></div></div>
+<div id="reactModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="reactTitle"><div class="box" id="reactBox"></div></div>
 <div id="pickModal" class="modal hidden"><div class="box pick" id="pickBox"></div></div>
 <div id="rollMenu" class="modal hidden"><div class="box" id="rollMenuBox"></div></div>
 <div id="toast" class="toast hidden"></div>
@@ -174,6 +175,7 @@
       if (m.s.campaign) S.campaign = m.s.campaign;
       renderAll();
       syncRequests(m.s.requests || []);
+      renderReact(m.s.react || {});
       if (S.me && Q.tab) { showTab(Q.tab); Q.tab = ''; }
       if (S.me && Q.roll) { Q.roll = ''; S.counts = { 20: 1, 6: 2 }; S.mod = 3; renderDice(); $('rollBtn').click(); }
     } else if (m.t === 'request') {
@@ -214,6 +216,35 @@
       voice.add(m.f);
     }
   }
+  // ---------- reazioni fuori turno: la domanda copre qualunque pagina
+  var reactId = 0, reactTick = 0;
+  function renderReact(q) {
+    var id = q.id || 0;
+    if (id === reactId) return;
+    reactId = id;
+    clearInterval(reactTick);
+    $('reactModal').classList.toggle('hidden', !id);
+    if (!id) return;
+    $('reactBox').innerHTML = '<div class="rhead">Puoi reagire<span id="reactLeft"></span></div><h2 id="reactTitle">' + esc(q.title) + '</h2>' +
+      (q.text ? '<p>' + esc(q.text).replace(/\n/g, '<br>') + '</p>' : '') +
+      q.options.map(function (o) { return '<button class="ropt" data-k="' + esc(o.key) + '"><b>' + esc(o.name) + '</b><small>' + esc(o.info) + '</small></button>'; }).join('') +
+      '<button class="rno" data-k="">Nessuna reazione</button>';
+    if (q.left > 0) {
+      var end = Date.now() + q.left * 1000, show = function () { $('reactLeft').textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)) + ' s'; };
+      show();
+      reactTick = setInterval(show, 500);
+    }
+    T.buzz([120, 80, 120]);
+    $('reactBox').querySelector('button').focus({ preventScroll: true });
+  }
+  $('reactBox').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button');
+    if (!b || !reactId) return;
+    if (!link.send({ t: 'react', id: reactId, k: b.getAttribute('data-k') })) { toast('Non collegato al tavolo'); return; }
+    [].forEach.call($('reactBox').querySelectorAll('button'), function (x) { x.disabled = true; });
+    T.buzz(15);
+  });
+
   // ---------- effetti: quando i dadi in coda sono stati letti
   var fxs = [], fxTimer = 0;
   function runFx() {
@@ -1129,6 +1160,7 @@
       if (drawn) tr.targets.forEach(function (t) { if (drawn.refs.indexOf(t.ref) >= 0) st.targets[t.ref] = true; });
       return;
     }
+    if (a.near && a.friendly) { tr.targets.forEach(function (t) { if (t.ally && t.down && !t.me && !Object.keys(st.targets).length) st.targets[t.ref] = true; }); return; }
     if (a.friendly && a.mode !== 'heal') { tr.targets.forEach(function (t) { if (t.me) st.targets[t.ref] = true; }); return; }
     var pick = null;
     tr.targets.forEach(function (t) {
@@ -1325,7 +1357,7 @@
   // Movimento), then one action of it, then targets and TIRA. Indietro goes
   // one step back.
   var CATS = [['Attacchi', 'Attacco', 'armi e attacchi'], ['Incantesimi', 'Incantesimi', 'trucchetti e incantesimi'],
-    ['Speciali', 'Speciali', 'capacità della classe'], ['Personalizzata', 'Altro', 'azione libera']];
+    ['Azioni', 'Azioni', 'schivata, aiuto'], ['Speciali', 'Speciali', 'capacità della classe'], ['Personalizzata', 'Altro', 'azione libera']];
   function catLabel(g) { for (var i = 0; i < CATS.length; i++) if (CATS[i][0] === g) return CATS[i][1]; return g; }
   function renderTurn() {
     var boxes = document.querySelectorAll('.turnbox');
@@ -1391,8 +1423,9 @@
       }
       else if (a.targets > 1) hint += ' (fino a ' + a.targets + ')';
       else if (a.times > 1) hint += ' (gli attacchi vanno a turno ai bersagli scelti)';
-      h += '<div class="tlabel">' + hint + '</div><div class="ttargets">';
-      tr.targets.filter(function (t) { return !t.ally; }).concat(tr.targets.filter(function (t) { return t.ally; })).forEach(function (t) {
+      if (!a.me) h += '<div class="tlabel">' + hint + '</div>';
+      h += '<div class="ttargets">';
+      (a.me ? [] : tr.targets).filter(function (t) { return !t.ally; }).concat((a.me ? [] : tr.targets).filter(function (t) { return t.ally && !(a.near && t.me); })).forEach(function (t) {
         h += '<button class="ttarget' + (st.targets[t.ref] ? ' sel' : '') + (t.ally ? ' ally' : ' foe') + (t.down ? ' down' : '') + '" data-ref="' + esc(t.ref) + '">' + T.avatar(t.img) +
           '<span>' + esc(t.name) + (t.me ? ' (tu)' : '') + '<small class="' + T.statusClass(t.status) + '">' + esc(t.status) + (t.cond ? ' · ' + esc(t.cond) : '') + (t.where ? ' · ' + esc(t.where) : '') + '</small></span></button>';
       });
@@ -1405,7 +1438,7 @@
       }
       if (a.mastery === 'push') h += '<button class="tpush' + (st.push ? ' sel' : '') + '" aria-pressed="' + !!st.push + '">' + (st.push ? '&#10003; ' : '') + 'Se colpisci, spingi di 3 m</button>';
       var n = Object.keys(st.targets).length;
-      h += '<button class="primary tgo"' + (st.busy || !n ? ' disabled' : '') + '>' + (st.busy ? 'Tiro in corso...' : (n ? 'TIRA!' : 'Scegli un bersaglio')) + '</button>';
+      h += '<button class="primary tgo"' + (st.busy || !n ? ' disabled' : '') + '>' + (st.busy ? 'Tiro in corso...' : (a.me ? 'Fallo' : n ? (a.group === 'Azioni' ? 'Fallo' : 'TIRA!') : 'Scegli un bersaglio')) + '</button>';
     }
     if (S.view.ai) h += '<button class="tend">Fine turno</button>';
     h += '<button class="tdice">' + (st.dice ? 'Nascondi i dadi liberi' : 'Dadi liberi e scorciatoie') + '</button>';
