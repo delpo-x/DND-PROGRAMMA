@@ -118,6 +118,9 @@ func _ready() -> void:
 	state.map_event.connect(func(title, lines): toast(title + ": " + " ".join(lines)))
 	state.roll_added.connect(_on_roll_toast)
 	state.react_changed.connect(_react_bar)
+	state.turn_clock.connect(func(ref, what):
+		if what == "end":
+			toast("Tempo scaduto per %s%s" % [state.find_entity(ref).get("name", "?"), ": il turno passa" if state.turn_auto() else ""]))
 	state.fx.connect(func(ev): tab_map.view.animate(ev))
 	_refresh_all()
 	if selftest_path != "":
@@ -344,6 +347,7 @@ func _typing() -> bool:
 func _process(delta: float) -> void:
 	frame += 1
 	state.undo_tick()
+	state.turn_tick(delta)
 	if btn_undo:
 		btn_undo.disabled = not state.can_undo()
 	ui_timer += delta

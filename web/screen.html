@@ -19,7 +19,7 @@
   <img class="logo-s" src="/img/logo.png" alt="D&amp;D Tavolo">
   <div class="title" id="campaign">D&amp;D Tavolo</div>
   <div class="round" id="round"></div>
-  <div class="turn" id="turn"></div>
+  <div class="turn" id="turn"></div><span class="clock hidden" id="turnClock" role="timer"></span>
   <button id="fsBtn">Schermo intero</button>
   <a id="exitBtn" class="hidden" href="/giocatore">Esci</a>
 </header>
@@ -130,6 +130,7 @@
     mapView.set(view.map || null);
     if (hasMap !== hadMap) { hadMap = hasMap; setTimeout(function () { mapView.resize(); tray.resize(); }, 50); }
     var ini = view.init;
+    T.clock($('turnClock'), ini && ini.clock);
     if (ini && ini.active && ini.order.length) {
       $('round').textContent = 'Round ' + ini.round;
       var cur = null;

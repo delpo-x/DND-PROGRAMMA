@@ -20,6 +20,7 @@
   <div class="dot" id="conn"></div>
   <img class="topav hidden" id="topAv" alt="">
   <div class="name" id="topName">D&amp;D Tavolo</div>
+  <div class="clock hidden" id="topClock" role="timer"></div>
   <div class="hp" id="topHp"></div>
 </div>
 <main>
@@ -176,6 +177,7 @@
       renderAll();
       syncRequests(m.s.requests || []);
       renderReact(m.s.react || {});
+      T.clock($('topClock'), m.s.init && m.s.init.clock);
       if (S.me && Q.tab) { showTab(Q.tab); Q.tab = ''; }
       if (S.me && Q.roll) { Q.roll = ''; S.counts = { 20: 1, 6: 2 }; S.mod = 3; renderDice(); $('rollBtn').click(); }
     } else if (m.t === 'request') {

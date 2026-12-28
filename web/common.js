@@ -216,6 +216,35 @@
     if (!d || !d.st) return '';
     return '<span class="dstag">' + (d.st === 'morto' ? 'Morto' : d.st === 'stabile' ? 'Stabile' : deathMarks(d)) + '</span>';
   }
+  // Turn timer: the PC sends the seconds left, the page counts down by itself
+  // between one message and the next. One clock per page.
+  var clk = { v: null, at: 0, el: null, timer: 0, warned: '' };
+  function clockLeft() {
+    return Math.max(0, clk.v.left - (clk.v.stop ? 0 : (Date.now() - clk.at) / 1000));
+  }
+  function clockDraw() {
+    var v = clk.v, el = clk.el;
+    if (!v || !el) return;
+    var left = clockLeft(), s = Math.ceil(left), txt = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2);
+    el.classList.toggle('low', left <= 10);
+    el.classList.toggle('stop', !!v.stop);
+    el.classList.toggle('mine', !!v.me);
+    if (el.lastText !== txt) { el.lastText = txt; el.textContent = txt; }
+    el.title = v.stop ? 'Tempo fermo' : 'Tempo per la mossa di ' + v.name;
+    el.setAttribute('aria-label', el.title + ': ' + txt);
+    el.style.setProperty('--p', Math.min(100, 100 * left / (v.total || 1)) + '%');
+    if (left > 10) clk.warned = '';
+    if (v.me && !v.stop && left > 0 && left <= 10 && !clk.warned) { clk.warned = '1'; buzz([80, 60, 80]); beep(880, 0.25); }
+  }
+  function clock(el, v) {
+    clearInterval(clk.timer);
+    clk.v = v && v.name ? v : null; clk.at = Date.now(); clk.el = el;
+    el.classList.toggle('hidden', !clk.v);
+    if (!clk.v) { clk.warned = ''; return; }
+    clockDraw();
+    clk.timer = setInterval(clockDraw, 200);
+  }
+
   function turnBanner(title, sub, img) {
     var el = fxEl('turnFx');
     el.replaceChildren();
@@ -282,7 +311,7 @@
   global.T = {
     ABILITIES: ABILITIES, SKILLS: SKILLS, abName: abName, skill: skill, abMod: abMod, fmtMod: fmtMod,
     skillMod: skillMod, saveMod: saveMod, initMod: initMod, esc: esc, $: $, store: store, Link: Link, NarratorVoice: NarratorVoice,
-    beep: beep, buzz: buzz, rollLine: rollLine, statusClass: statusClass, flash: flash, turnBanner: turnBanner, deathMarks: deathMarks, deathTag: deathTag, avatar: avatar
+    beep: beep, buzz: buzz, rollLine: rollLine, statusClass: statusClass, flash: flash, turnBanner: turnBanner, clock: clock, deathMarks: deathMarks, deathTag: deathTag, avatar: avatar
   };
 })(window);
 

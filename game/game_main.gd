@@ -170,6 +170,7 @@ func _ready() -> void:
 		add_feed(title, "\n".join(lines), "combat")
 		voice.say(spoken(lines)))
 	state.react_changed.connect(_on_react)
+	state.turn_clock.connect(_on_turn_clock)
 	state.roll_added.connect(_on_roll)
 	net.clients_changed.connect(func():
 		_ui_dirty = true
@@ -539,7 +540,9 @@ func _show_settings() -> void:
 	var pinned := _text_box("\n".join(state.data.get("pinned", [])), "es. Marta ha promesso 50 monete d'oro per la carovana", 90)
 	var factions := _text_box("\n".join(state.data.get("factions", [])), "es. Goblin di Sgnacco: vogliono il sale della carovana per comprarsi i lupi", 90)
 	var npcs := _text_box(state.npcs_text(), "es. Marta: amichevole, ci deve un favore", 90)
-	var box := UI.vbox([UI.lbl("Tono dell'avventura (lo segue in ogni risposta)", 20, UI.DIM), tone,
+	var box := UI.vbox([UI.lbl("Tempo per la mossa", 20, UI.DIM), _clock_row(),
+		UI.wrap_lbl("In combattimento ogni personaggio ha questo tempo per il suo turno. Si ferma mentre il narratore parla. Il conto si vede sui telefoni.", 17, UI.DIM),
+		UI.lbl("Tono dell'avventura (lo segue in ogni risposta)", 20, UI.DIM), tone,
 		UI.wrap_lbl("Una riga breve e concreta: atmosfera, ritmo, come si comportano i PNG. Vale per questa campagna.", 17, UI.DIM),
 		UI.lbl("Fatti fissati (uno per riga, al massimo %d)" % GameState.PINNED_MAX, 20, UI.DIM), pinned,
 		UI.wrap_lbl("Cose che devono restare vere anche dopo i riassunti: una promessa, un debito, un nome deciso al tavolo. Il narratore le legge in ogni risposta.", 17, UI.DIM),
@@ -2223,6 +2226,17 @@ func _monster_acted(who: String, res: Dictionary) -> void:
 	voice.say(spoken(lines))
 
 
+func _on_turn_clock(ref: String, what: String) -> void:
+	var who := str(state.find_entity(ref).get("name", "?"))
+	if what == "warn":
+		if state.turn_secs() > 2 * int(state.CLOCK_WARN):
+			voice.say("%s, dieci secondi." % who)
+		return
+	var txt := "Tempo scaduto: %s." % (("il turno di %s passa" if state.turn_auto() else "%s, chiudi il turno") % who)
+	add_feed("Tavolo", txt, "combat")
+	voice.say(txt)
+
+
 ## A character may react: the phone asks, and after a while the game goes on.
 func _on_react() -> void:
 	_ui_dirty = true
@@ -2449,6 +2463,7 @@ func _refresh_side() -> void:
 	if not cur.is_empty() and cur.type == "pc":
 		var cid := str(cur.ref)
 		combat_box.add_child(UI.color_btn(("Tira contro la morte per %s" if state.ai_death == cid else "Fine turno di %s") % cur.name, Color(0.18, 0.42, 0.25), func(): _end_pc_turn(cid), 48))
+	combat_box.add_child(_clock_row(true))
 	combat_box.add_child(UI.btn("Ferma il combattimento", _stop_combat, 40))
 
 
@@ -2469,6 +2484,12 @@ func _revive(cid: String) -> void:
 	_ui_dirty = true
 
 
+func _clock_row(small := false) -> Control:
+	var row = preload("res://scripts/clock_row.gd").new()
+	row.setup(state, small)
+	return row
+
+
 func _stop_combat() -> void:
 	state.combat_end()
 	_turn_key = ""
@@ -2481,6 +2502,8 @@ func _process(delta: float) -> void:
 	frame += 1
 	voice.poll()
 	state.undo_tick()
+	# the time runs only while the character can really play
+	state.turn_tick(delta, _wait_call.is_valid() or narrator.busy or voice.speaking())
 	if btn_undo:
 		btn_undo.disabled = not state.can_undo()
 	_init_tick(delta)

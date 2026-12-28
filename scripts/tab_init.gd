@@ -8,6 +8,7 @@ var diff_lbl: Label  # encounter difficulty of the fight
 var list: VBoxContainer
 var panel  # turn panel: what the current combatant does (turn_panel.gd)
 var amounts: Dictionary = {}
+var clock: Control  # turn timer (clock_row.gd)
 var last_turn := ""  # "round:combatant id" shown last time, to animate changes
 var last_hp: Dictionary = {}  # ref -> hp shown last time
 
@@ -35,6 +36,9 @@ func setup(a) -> void:
 		UI.btn("Richiedi iniziativa ai giocatori", _ask_players, 56),
 		UI.color_btn("Termina combattimento", Color(0.45, 0.15, 0.12), func(): app.confirm("Terminare il combattimento?", func(): app.state.combat_end()), 56),
 	]))
+	clock = preload("res://scripts/clock_row.gd").new()
+	clock.setup(app.state)
+	add_child(clock)
 	diff_lbl = UI.wrap_lbl("", 19)
 	add_child(diff_lbl)
 	panel = preload("res://scripts/turn_panel.gd").new()

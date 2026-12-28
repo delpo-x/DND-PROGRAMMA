@@ -74,6 +74,7 @@ func setup(s: GameState) -> void:
 	state.fx.connect(_on_fx)
 	state.request_added.connect(_on_request_added)
 	state.react_told.connect(_on_react_told)
+	state.turn_clock.connect(_on_turn_clock)
 
 
 func start(addr := "*") -> bool:
@@ -555,6 +556,14 @@ func _on_roll_added(entry: Dictionary) -> void:
 
 
 ## An action to animate, without what the players cannot see.
+func _on_turn_clock(ref: String, what: String) -> void:
+	if what != "end":
+		return
+	for id in clients:
+		if clients[id].open and clients[id].role == "player" and clients[id].char_id == ref:
+			send(id, {"t": "toast", "text": "Tempo scaduto: il turno passa" if state.turn_auto() else "Tempo scaduto: chiudi il tuo turno"})
+
+
 ## How a reaction went, on the phone of whoever used it.
 func _on_react_told(ref: String, title: String, lines: Array) -> void:
 	for id in clients:

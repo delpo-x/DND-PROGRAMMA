@@ -8,6 +8,7 @@ signal roll_added(entry: Dictionary)
 signal request_added(req: Dictionary)
 signal notice(text: String)  # short message for the master (shown as a toast)
 signal map_event(title: String, lines: Array)  # attacks of opportunity, effects that end with a turn
+signal turn_clock(ref: String, what: String)  # the turn timer: "warn" (few seconds left) or "end"
 signal react_told(ref: String, title: String, lines: Array)  # the outcome, for the player who reacted
 signal react_changed  # a reaction is asked or decided (Reactions, react_ask)
 signal fx(ev: Dictionary)  # an action to animate on the maps (Actions._fx_event)
@@ -31,6 +32,11 @@ const MAP_MAX_SIDE := 3072  # bigger pictures are scaled down (phones)
 
 var data: Dictionary = {}
 var persist := true
+const CLOCK_WARN := 10.0  # seconds left when the turn timer warns
+var clock_left := 0.0  # turn timer, see turn_tick
+var clock_paused := false
+var clock_hold := false  # the table is busy (the narrator is speaking...)
+var _clock_key := "?"  # "round:combatant" being timed; "?" = campaign just opened
 const REACT_SECONDS := 20.0  # time to answer when the computer is the master
 var react_queue: Array = []  # see Reactions
 var react_ask: Dictionary = {}
@@ -394,6 +400,7 @@ func load_campaign(id: String) -> bool:
 	if not data.is_empty():
 		save_now()
 	Reactions.clear(self)
+	_clock_key = "?"
 	data = _normalize(j)
 	save_now()
 	undo_reset()
@@ -1588,6 +1595,96 @@ func next_turn() -> void:
 		map_event.emit("Fine del turno", Actions.public_lines(self, ended))
 
 
+# --------------------------------------------------------------- turn timer
+## Seconds a character has for its turn (0 = no timer) and what happens when
+## they are over: the turn passes, or the table is only told.
+func set_turn_timer(secs: int, auto: bool) -> void:
+	data["turn_secs"] = clampi(secs, 0, 3600)
+	data["turn_auto"] = auto
+	clock_left = float(data.turn_secs)
+	clock_paused = false
+	_clock_key = "" if _clock_key == "?" else _clock_key
+	touch()
+
+
+func turn_secs() -> int:
+	return int(data.get("turn_secs", 0))
+
+
+func turn_auto() -> bool:
+	return bool(data.get("turn_auto", true))
+
+
+## The character being timed, "" when nobody is: monsters and the fallen
+## have no timer.
+func _clock_ref() -> String:
+	if turn_secs() <= 0 or not bool(ini().active):
+		return ""
+	var c := current_combatant()
+	if c.is_empty() or c.type != "pc" or int(find_entity(str(c.ref)).get("hp", 0)) <= 0:
+		return ""
+	return str(c.ref)
+
+
+## A new turn starts from the full time. A fight found already open when the
+## campaign is loaded waits for the master.
+func _clock_sync() -> String:
+	var ref := _clock_ref()
+	var key := "%d:%s" % [int(ini().round), str(ini().current)] if bool(ini().active) and str(ini().current) != "" else ""
+	if key != _clock_key:
+		clock_paused = _clock_key == "?" and key != ""
+		_clock_key = key
+		clock_left = float(turn_secs())
+	return ref
+
+
+## Called at every frame. `hold`: the table is busy with something else.
+func turn_tick(delta: float, hold := false) -> void:
+	var ref := _clock_sync()
+	if hold != clock_hold:
+		clock_hold = hold
+		if ref != "":
+			changed.emit()
+	if ref == "" or clock_paused or hold or clock_left <= 0.0 or not react_ask.is_empty():
+		return
+	var before := clock_left
+	clock_left = maxf(0.0, clock_left - delta)
+	if clock_left <= 0.0:
+		turn_clock.emit(ref, "end")
+		if turn_auto():
+			next_turn()
+		else:
+			changed.emit()
+	elif before > CLOCK_WARN and clock_left <= CLOCK_WARN:
+		turn_clock.emit(ref, "warn")
+
+
+func clock_pause(on: bool) -> void:
+	_clock_sync()
+	clock_paused = on
+	changed.emit()
+
+
+func clock_add(secs: float) -> void:
+	_clock_sync()
+	clock_left += secs
+	changed.emit()
+
+
+## For phones and shared screen: {} when nobody is being timed.
+func clock_view(char_id := "") -> Dictionary:
+	var ref := _clock_sync()
+	if ref == "":
+		return {}
+	return {"left": snappedf(clock_left, 0.1), "total": turn_secs(), "auto": turn_auto(), "me": ref == char_id,
+		"name": find_entity(ref).name, "stop": clock_paused or clock_hold or not react_ask.is_empty()}
+
+
+static func clock_text(secs: float) -> String:
+	var s := ceili(secs)
+	return "%d:%02d" % [s / 60, s % 60]
+
+
 func prev_turn() -> void:
 	var list: Array = ini().combatants
 	if list.is_empty():
@@ -1991,7 +2088,8 @@ func _public_init(char_id: String) -> Dictionary:
 		if c.ref == char_id and int(c.score) != Rules.NO_SCORE:
 			item.score = c.score
 		order.append(item)
-	return {"active": bool(ini().active), "round": int(ini().round), "order": order, "hidden_turn": hidden_turn}
+	return {"active": bool(ini().active), "round": int(ini().round), "order": order, "hidden_turn": hidden_turn,
+		"clock": clock_view(char_id)}
 
 
 func _public_quests() -> Array:

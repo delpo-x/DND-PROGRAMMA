@@ -520,3 +520,11 @@ body.typing .voicebtn, body.aimode .voicebtn { display: none; }
 #reactModal .ropt b { font-size: 19px; }
 #reactModal .ropt small { font-size: 15px; color: #f0e2c4; }
 #reactModal .rno { width: 100%; min-height: 56px; margin-top: 12px; font-size: 18px; }
+
+/* timer del turno */
+.clock { font-weight: bold; font-variant-numeric: tabular-nums; font-size: 19px; line-height: 1; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--dim); background: linear-gradient(to right, #4a3618 var(--p, 100%), transparent var(--p, 100%)); }
+.clock.mine { color: #fff; border-color: var(--gold); }
+.clock.low { color: #fff; border-color: #ff7a6b; background: linear-gradient(to right, #8e1c1c var(--p, 100%), #3a1210 var(--p, 100%)); }
+.clock.stop { opacity: .55; border-style: dashed; }
+#turnClock { font-size: 1.3em; margin-left: 12px; display: inline-block; }
+#turnClock.hidden { display: none; }
