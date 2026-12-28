@@ -68,6 +68,15 @@ func refresh(force := false) -> void:
 		var b := UI.color_btn(_action_label(a), col, _pick.bind(a), 48)
 		b.tooltip_text = str(a.get("note", ""))
 		choices.add_child(b)
+	for mv in [["dash", "Scatto", "Raddoppia il movimento di questo turno"], ["disengage", "Disimpegno", "Si allontana senza attacchi di opportunità"],
+			["stand", "Rialzati", "Costa metà del movimento"]]:
+		if mv[0] == "stand" and not Actions.has_cond(actor, "Prono"):
+			continue
+		var done := st.turn_flag(mv[0], actor_id)
+		var m := UI.color_btn(str(mv[1]) + (": fatto" if done else ""), Color(0.2, 0.3, 0.2), _maneuver.bind(str(mv[0])), 48)
+		m.tooltip_text = str(mv[2])
+		m.disabled = done
+		choices.add_child(m)
 	box.add_child(choices)
 	box.add_child(_details(actor, pc))
 	box.add_child(_targets_box(actor_id))
@@ -101,6 +110,18 @@ func _head(actor: Dictionary, pc: bool) -> Control:
 		head.add_child(UI.lbl("Concentrato su %s" % actor.concentration, 18, Color(0.6, 0.8, 1.0)))
 		head.add_child(UI.btn("Fine concentrazione", _end_concentration.bind(str(actor.id)), 44))
 	return head
+
+
+## Scatto, Disimpegno, Rialzati: at once, without targets or dice.
+func _maneuver(kind: String) -> void:
+	var st: GameState = app.state
+	var r := st.maneuver(p_actor, kind)
+	if not r.ok:
+		app.toast(str(r.error))
+		return
+	p_result = [str(r.line)]
+	p_result_title = "Round %d - %s" % [int(st.ini().round), st.find_entity(p_actor).name]
+	refresh(true)
 
 
 func _end_concentration(id: String) -> void:

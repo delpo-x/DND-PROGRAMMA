@@ -301,6 +301,24 @@ func spells() -> void:
 	check("counterspell sometimes works, sometimes not", stopped > 0 and burned > 0, [stopped, burned])
 
 
+## The buttons of the master's panel.
+func panel(st: GameState, foe: String) -> void:
+	st.next_turn()
+	to_turn(st, foe)
+	var p = load("res://scripts/turn_panel.gd").new()
+	p.setup({"state": st})
+	p.refresh(true)
+	var btn := func(text: String) -> Button:
+		for b in p.find_children("*", "Button", true, false):
+			if b.text == text and not b.is_queued_for_deletion():
+				return b
+		return null
+	check("master panel has the moves", btn.call("Scatto") != null and btn.call("Disimpegno") != null and btn.call("Rialzati") == null)
+	btn.call("Disimpegno").pressed.emit()
+	check("and they work", st.turn_flag("disengage", foe) and btn.call("Disimpegno: fatto").disabled, p.p_result)
+	p.free()
+
+
 func opportunity() -> void:
 	var w := world()
 	var st: GameState = w[0]
@@ -329,6 +347,19 @@ func opportunity() -> void:
 	st.find_entity(w[5]).notes += ". Fuga agile"
 	st.drag_token(w[6], w[5], 12, 5)
 	check("nimble escape gives no opening", st.react_ask.is_empty())
+	st.find_entity(w[5]).notes = "Mazza +6, 2d6+4 contundente"
+	st.drag_token(w[6], w[5], 6, 5)
+	Reactions.flush(st)
+	st.next_turn()
+	to_turn(st, w[5])
+	check("a monster can disengage", st.maneuver(w[5], "disengage").ok and st.drag_token(w[6], w[5], 12, 5) and st.react_ask.is_empty())
+	st.next_turn()
+	to_turn(st, w[5])
+	st.drag_token(w[6], w[5], 6, 5)
+	st.drag_token(w[6], w[5], 12, 5)
+	check("only for that turn", not st.react_ask.is_empty())
+	Reactions.flush(st)
+	panel(st, w[5])
 	# a character walking away can still raise the shield
 	st.find_entity(w[5]).notes = "Mazza +6, 2d6+4 contundente"
 	var seen := false
