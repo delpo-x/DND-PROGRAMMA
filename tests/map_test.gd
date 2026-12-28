@@ -147,7 +147,37 @@ func _init() -> void:
 	var spent := st.monster_approach(gob.id, a.id, 1)
 	check("monster approaches", spent == 6 and st.map_dist_m(gob.id, a.id) <= 3.01, [spent, st.map_dist_m(gob.id, a.id)])
 	check("master helper", st.monster_auto_move(gob.id) != "")
+	# squares in reach: exactly the ones player_move accepts, own turn only
+	st.next_turn()
+	while str(st.current_combatant().get("ref", "")) != a.id:
+		st.next_turn()
+	for wall in [false, true]:
+		if wall:
+			mp["blocked"] = ["13,2", "13,3", "13,4", "11,5"]
+		var reach: Array = st.move_reach(a.id)
+		var here := st.map_pos(a.id)
+		var wrong: Array = []
+		for y in n.y:
+			for x in n.x:
+				var cost := GameState.path_cost(mp, here, Vector2i(x, y))
+				if Vector2i(x, y) != here and (cost >= 0 and cost <= st.move_left(a.id)) != reach.has("%d,%d" % [x, y]):
+					wrong.append([x, y])
+		check("squares in reach%s" % (" with walls" if wall else ""), wrong.is_empty() and reach.size() > 20, [reach.size(), wrong])
+	check("reach only for the one whose turn it is", st.player_view(b.id).map.reach.is_empty() and not st.player_view(a.id).map.reach.is_empty())
+	mp.erase("blocked")
 	st.combat_end()
+	check("no reach outside a fight", st.move_reach(a.id).is_empty())
+	# rulers and spell areas: same squares as the phone page
+	for c in JSON.parse_string(FileAccess.get_file_as_string("res://tests/measure_cases.json")):
+		var m := MapMeasure.clean(c.m, n)
+		var ar := MapMeasure.area(m.k, MapMeasure.from(m), MapMeasure.to(m))
+		var got: Array = ar.cells.map(func(q): return "%d,%d" % [q.x, q.y])
+		got.sort()
+		var want: Array = c.cells
+		want.sort()
+		check(c.name, int(ar.len) == int(c.len) and got == want, "" if got == want else got)
+	check("bad shapes refused", MapMeasure.clean({"k": "star", "x0": 0, "y0": 0, "x1": 1, "y1": 1}, n).is_empty()
+		and MapMeasure.clean({"k": "line", "x0": "a", "y0": 0, "x1": 1, "y1": 1}, n).is_empty() and MapMeasure.clean(null, n).is_empty())
 	st.update_map(mp.id, {"cell": 400.0})
 	var n2 := GameState.map_size(mp)
 	var inside := true

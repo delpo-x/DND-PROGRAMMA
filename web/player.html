@@ -109,8 +109,9 @@
   <!-- mappa -->
   <section id="v-map" class="view hidden">
     <div class="maphead"><b id="mapName">Mappa</b><button id="mapMe">La mia pedina</button><button id="mapFit">Intera</button></div>
+    <div class="maptools hidden" id="mapTools" role="group" aria-label="Strumenti della mappa"><button data-tool="" class="sel">Sposta</button><button data-tool="line">Righello</button><button data-tool="cone">Cono</button><button data-tool="circle">Cerchio</button><button data-tool="square">Quadrato</button><button data-tool="beam">Linea</button></div>
     <div id="mapWrap"><canvas id="mapCanvas"></canvas><div id="mapEmpty">Il master non sta mostrando nessuna mappa.</div></div>
-    <div class="maphint" id="mapHint">Trascina la tua pedina su una casella libera. Un dito sposta la mappa, due dita fanno lo zoom.</div>
+    <div class="maphint" id="mapHint" role="status">Trascina la tua pedina su una casella libera. Un dito sposta la mappa, due dita fanno lo zoom.</div>
   </section>
   <!-- missioni -->
   <section id="v-quests" class="view hidden"><h1>Missioni</h1><div id="questBox"></div><h1 style="margin-top:22px">Cronaca della campagna</h1><div id="chronBox"></div></section>
@@ -201,6 +202,8 @@
       toast(m.text);
     } else if (m.t === 'error') {
       toast(m.text);
+    } else if (m.t === 'measure') {
+      mapView.setRemote(m.id, m.who, m.m);
     } else if (m.t === 'voice') {
       // the narrator's own voice is here: the browser's must not talk over it
       if (voice.on && voice.unlocked && !Say.piper) { Say.piper = true; Say.stop(); }
@@ -973,7 +976,45 @@
   // ---------- mappa
   var mapView = new MapView($('mapCanvas'), {
     onMove: function (x, y) { link.send({ t: 'move', x: x, y: y }); T.buzz(15); },
-    onBusy: function () { toast('Casella occupata'); }
+    onBusy: function () { toast('Casella occupata'); },
+    onTap: function (t, m) { toast(t.name + (m === null ? '' : ': ' + MapMeasure.metres(m) + ' da te')); },
+    onMeasure: function (m) { mapHint(); sendMeasure(m); }
+  });
+  // the others see the shape while it is drawn, at most ten times a second
+  var measureTimer = 0, measureLast = null;
+  function sendMeasure(m) {
+    measureLast = m;
+    if (measureTimer) return;
+    measureTimer = setTimeout(function () { measureTimer = 0; link.send({ t: 'measure', m: measureLast }); }, 100);
+  }
+  var TOOL_HINTS = {
+    line: 'Trascina da un punto all’altro: vedi i metri.',
+    cone: 'Parti da chi lancia e trascina nella direzione del cono.',
+    circle: 'Parti dal centro e trascina fino al raggio che ti serve.',
+    square: 'Parti da un angolo e trascina fino al lato che ti serve.',
+    beam: 'Linea larga 1,5 m: parti da chi lancia e trascina nella direzione.'
+  };
+  function mapHint() {
+    var m = S.view && S.view.map, s = mapView.measure, el = $('mapHint');
+    if (!m) { el.textContent = ''; return; }
+    if (s) {
+      var a = MapMeasure.area(s), who = s.k === 'line' ? [] : mapView.caught(s);
+      el.innerHTML = '<b>' + MapMeasure.NAMES[s.k] + (s.k === 'circle' ? ', raggio ' : ' ') + MapMeasure.metres(a.m) + '</b> ' +
+        (s.k === 'line' ? '(' + a.len + (a.len === 1 ? ' casella)' : ' caselle)') : who.length ? 'Prende: ' + esc(who.join(', ')) : 'Non prende nessuno');
+    } else if (mapView.tool) {
+      el.textContent = TOOL_HINTS[mapView.tool] + ' Due dita spostano la mappa.';
+    } else {
+      var mine = (m.tokens || []).some(function (t) { return t.me; });
+      el.textContent = !mine ? 'La tua pedina non è ancora sulla mappa: la mette il master.' :
+        ((m.reach || []).length ? 'In verde le caselle che puoi ancora raggiungere. ' : '') + 'Trascina la tua pedina su una casella libera. Tocca una pedina per sapere quanto dista. Due dita fanno lo zoom.';
+    }
+  }
+  $('mapTools').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    mapView.setTool(b.getAttribute('data-tool'));
+    this.querySelectorAll('button').forEach(function (o) { o.classList.toggle('sel', o === b); o.setAttribute('aria-pressed', o === b); });
+    mapHint();
   });
   $('mapFit').addEventListener('click', function () { mapView.fit(); });
   $('mapMe').addEventListener('click', function () { mapView.focusMe(); });
@@ -984,12 +1025,13 @@
     $('mapName').textContent = m ? m.name : 'Mappa';
     var mine = m && (m.tokens || []).some(function (t) { return t.me; });
     $('mapMe').classList.toggle('hidden', !mine);
-    $('mapHint').textContent = !m ? '' : (mine ? 'Trascina la tua pedina su una casella libera. Un dito sposta la mappa, due dita fanno lo zoom.' : 'La tua pedina non è ancora sulla mappa: la mette il master.');
+    $('mapTools').classList.toggle('hidden', !m);
     // a new map shown by the master: badge on the tab
     var id = m ? m.id : '';
     if (id && id !== lastMapId && S.tab !== 'map') $('mapBadge').classList.remove('hidden');
     lastMapId = id;
     mapView.set(m);
+    mapHint();
     if (S.tab === 'map') mapView.resize();
   }
 

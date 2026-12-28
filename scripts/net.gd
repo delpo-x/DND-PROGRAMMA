@@ -10,6 +10,7 @@ extends Node
 
 signal clients_changed
 signal player_message(text: String)
+signal measured(id: int, who: String, m: Dictionary)  # a phone draws a ruler or an area ({} = gone)
 ## A player ran an action from the turn panel of their phone.
 signal player_action(char_id: String, title: String, lines: Array)
 ## Dnd The Game only (state.ai_master): a player talks to the AI master, or
@@ -62,6 +63,8 @@ var clients: Dictionary = {}  # peer id -> {ws, token, role, char_id, t, open}
 var next_peer := 1
 var file_cache: Dictionary = {}
 var broadcast_pending := false
+var measures := {}  # peer (0 = master) -> {who, m}: rulers and areas on the map in play
+var _measures_map := ""
 
 
 func setup(s: GameState) -> void:
@@ -466,6 +469,7 @@ func _poll_ws(delta: float) -> void:
 						changed = true
 		elif st == WebSocketPeer.STATE_CLOSED or (st == WebSocketPeer.STATE_CONNECTING and c.t > 15.0):
 			clients.erase(id)
+			share_measure(id, "", {})
 			changed = true
 	if changed:
 		_update_online()
@@ -499,6 +503,11 @@ func view_for(id: int) -> Dictionary:
 
 
 func broadcast_state() -> void:
+	# another map: the old rulers mean nothing on it
+	if str(state.data.get("map_active", "")) != _measures_map:
+		_measures_map = str(state.data.get("map_active", ""))
+		for peer in measures.keys():
+			share_measure(peer, "", {})
 	for id in clients:
 		var c: Dictionary = clients[id]
 		if c.open and c.role != "":
@@ -514,6 +523,23 @@ func broadcast_voice(file_name: String) -> void:
 		var c: Dictionary = clients[id]
 		if c.open and c.role != "":
 			send(id, {"t": "voice", "f": file_name})
+
+
+## Shows a ruler or an area to every other phone and screen; {} takes it away.
+## peer 0 is the master.
+func share_measure(peer: int, who: String, m: Dictionary) -> void:
+	if m.is_empty() and not measures.has(peer):
+		return
+	if m.is_empty():
+		measures.erase(peer)
+	else:
+		measures[peer] = {"who": who, "m": m}
+	for id in clients:
+		var c: Dictionary = clients[id]
+		if id != peer and c.open and c.role != "":
+			send(id, {"t": "measure", "id": peer, "who": who, "m": m})
+	if peer != 0:
+		measured.emit(peer, who, m)
 
 
 func _on_roll_added(entry: Dictionary) -> void:
@@ -559,6 +585,8 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 			else:
 				send(id, {"t": "welcome", "token": token, "char_id": "", "chars": []})
 			send(id, {"t": "state", "s": view_for(id)})
+			for peer in measures:
+				send(id, {"t": "measure", "id": peer, "who": measures[peer].who, "m": measures[peer].m})
 			return true
 		"claim":
 			if c.role != "player":
@@ -661,6 +689,11 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 				if err != "":
 					send(id, {"t": "toast", "text": err})
 					send(id, {"t": "state", "s": view_for(id)})
+		"measure":
+			# ruler or spell area drawn on the phone: everybody sees it
+			var mp := state.find_map(str(state.data.get("map_active", "")))
+			if c.role == "player" and c.char_id != "" and not mp.is_empty():
+				share_measure(id, str(state.find_entity(c.char_id).get("name", "?")), MapMeasure.clean(msg.get("m"), GameState.map_size(mp)))
 		"act":
 			# turn panel of the phone: action, targets, roll with every effect
 			if c.role == "player" and c.char_id != "":

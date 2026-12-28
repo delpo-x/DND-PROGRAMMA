@@ -4,6 +4,56 @@
 (function (global) {
   'use strict';
 
+  // Rulers and areas, in squares from the corner of the grid. Same rules as
+  // scripts/map_measure.gd: tests/measure_cases.json keeps the two together.
+  var EPS = 0.001;
+  function unit(m) {
+    var dx = m.x1 - m.x0, dy = m.y1 - m.y0, l = Math.hypot(dx, dy);
+    return l > EPS ? { x: dx / l, y: dy / l, l: l } : { x: 1, y: 0, l: 0 };
+  }
+  var Measure = {
+    NAMES: { line: 'Righello', cone: 'Cono', circle: 'Cerchio', square: 'Quadrato', beam: 'Linea' },
+    snapStart: function (k, x, y) {
+      var mid = { x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5 }, cor = { x: Math.round(x), y: Math.round(y) };
+      if (k === 'square') return cor;
+      if (k === 'circle' && Math.hypot(cor.x - x, cor.y - y) < Math.hypot(mid.x - x, mid.y - y)) return cor;
+      return mid;
+    },
+    snapEnd: function (k, x, y) {
+      if (k === 'line') return { x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5 };
+      return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+    },
+    // {len: squares, m: metres, cells: {'x,y': 1}}: an area takes the squares
+    // whose centre it covers; the ruler counts like movement
+    area: function (m) {
+      var dx = m.x1 - m.x0, dy = m.y1 - m.y0, cells = {}, x, y;
+      var far = Math.round(Math.max(Math.abs(dx), Math.abs(dy)));
+      if (m.k === 'line') return { len: far, m: far * 1.5, cells: cells };
+      if (m.k === 'square') {
+        var s = Math.min(200, Math.max(1, far)), sx = Math.round(m.x0) - (dx < 0 ? s : 0), sy = Math.round(m.y0) - (dy < 0 ? s : 0);
+        for (y = sy; y < sy + s; y++) for (x = sx; x < sx + s; x++) cells[x + ',' + y] = 1;
+        return { len: s, m: s * 1.5, cells: cells };
+      }
+      var u = unit(m), n = Math.min(200, Math.max(1, Math.round(u.l))), fx = Math.floor(m.x0), fy = Math.floor(m.y0);
+      for (y = fy - n - 1; y <= fy + n + 1; y++) for (x = fx - n - 1; x <= fx + n + 1; x++) {
+        var cx = x + 0.5 - m.x0, cy = y + 0.5 - m.y0, ahead = cx * u.x + cy * u.y, off = Math.abs(cx * u.y - cy * u.x);
+        var inside = ahead > EPS && ahead <= n + EPS;
+        if (m.k === 'circle' ? Math.hypot(cx, cy) <= n + EPS : m.k === 'cone' ? inside && off <= ahead / 2 + EPS : inside && off <= 0.5 + EPS) cells[x + ',' + y] = 1;
+      }
+      return { len: n, m: n * 1.5, cells: cells };
+    },
+    outline: function (m) {
+      var u = unit(m), n = Measure.area(m).len, p = { x: -u.y, y: u.x };
+      function at(a, b) { return { x: m.x0 + u.x * a + p.x * b, y: m.y0 + u.y * a + p.y * b }; }
+      if (m.k === 'cone') return [at(0, 0), at(n, n / 2), at(n, -n / 2)];
+      if (m.k === 'beam') return [at(0, 0.5), at(n, 0.5), at(n, -0.5), at(0, -0.5)];
+      var ex = m.x1 < m.x0 ? -n : n, ey = m.y1 < m.y0 ? -n : n;
+      return [{ x: m.x0, y: m.y0 }, { x: m.x0 + ex, y: m.y0 }, { x: m.x0 + ex, y: m.y0 + ey }, { x: m.x0, y: m.y0 + ey }];
+    },
+    metres: function (v) { return String(v).replace('.', ',') + ' m'; }
+  };
+  var REMOTE_MS = 60000;  // a shape drawn by somebody else fades after a minute
+
   function MapView(canvas, opts) {
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
@@ -16,6 +66,10 @@
     this.avatars = {};
     this.pointers = {};
     this.drag = null;       // {ref, x, y} own piece being moved
+    this.tool = '';         // Measure kind in use, '' = move the pieces
+    this.measure = null;    // own ruler or area {k, x0, y0, x1, y1}
+    this.remote = {};       // the others' ones: id -> {who, m, until}
+    this.tap = null;        // where the finger went down
     this.pending = null;    // {ref, x, y} move sent, waiting for the master
     var self = this;
     canvas.style.touchAction = 'none';
@@ -41,7 +95,7 @@
       var t = this._tok(this.pending.ref);
       if (!t || (t.x === this.pending.x && t.y === this.pending.y) || Date.now() - this.pending.t > 3000) this.pending = null;
     }
-    if (newMap) this.fitNext = true;
+    if (newMap) { this.fitNext = true; this.remote = {}; this.setMeasure(null); }
     if (map.url !== this.url) {
       this.url = map.url;
       var im = new Image();
@@ -51,6 +105,40 @@
     }
     if (this.fitNext && this.img) this.fit();
     this.draw();
+  };
+
+  MapView.prototype.setTool = function (k) {
+    this.tool = k;
+    this.setMeasure(null);
+    this.draw();
+  };
+
+  MapView.prototype.setMeasure = function (m) {
+    var had = !!this.measure;
+    this.measure = m;
+    if ((m || had) && this.opts.onMeasure) this.opts.onMeasure(m);
+  };
+
+  // A ruler or an area drawn by the master or by another player.
+  MapView.prototype.setRemote = function (id, who, m) {
+    var self = this;
+    if (m && m.k) {
+      this.remote[id] = { who: who, m: m, until: Date.now() + REMOTE_MS };
+      setTimeout(function () { self.draw(); }, REMOTE_MS + 100);
+    } else delete this.remote[id];
+    this.draw();
+  };
+
+  // Names of the pieces an area takes.
+  MapView.prototype.caught = function (m) {
+    var cells = Measure.area(m).cells;
+    return ((this.map && this.map.tokens) || []).filter(function (t) { return cells[t.x + ',' + t.y]; }).map(function (t) { return t.name; });
+  };
+
+  // Metres between the own piece and another one, or null.
+  MapView.prototype.distance = function (t) {
+    var me = ((this.map && this.map.tokens) || []).filter(function (o) { return o.me; })[0];
+    return me && t !== me ? 1.5 * Math.max(Math.abs(me.x - t.x), Math.abs(me.y - t.y)) : null;
   };
 
   MapView.prototype._tok = function (ref) {
@@ -109,6 +197,17 @@
     return { x: Math.floor(((px - this.pan.x) / this.zoom - m.ox) / m.cell), y: Math.floor(((py - this.pan.y) / this.zoom - m.oy) / m.cell) };
   };
 
+  // Point of the canvas in squares from the corner of the grid.
+  MapView.prototype._board = function (p) {
+    var m = this.map;
+    return { x: ((p.x - this.pan.x) / this.zoom - m.ox) / m.cell, y: ((p.y - this.pan.y) / this.zoom - m.oy) / m.cell };
+  };
+
+  MapView.prototype._px = function (b) {
+    var m = this.map;
+    return { x: this.pan.x + (m.ox + b.x * m.cell) * this.zoom, y: this.pan.y + (m.oy + b.y * m.cell) * this.zoom };
+  };
+
   MapView.prototype._pos = function (e) {
     var r = this.c.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -120,7 +219,11 @@
     var p = this._pos(e);
     this.pointers[e.pointerId] = p;
     var ids = Object.keys(this.pointers);
-    if (ids.length === 1 && this.opts.onMove) {
+    this.tap = ids.length === 1 ? p : null;
+    if (ids.length === 1 && this.tool) {
+      var b = this._board(p), s = Measure.snapStart(this.tool, b.x, b.y);
+      this.drawing = { k: this.tool, x0: s.x, y0: s.y };
+    } else if (ids.length === 1 && this.opts.onMove) {
       // a touch on the own piece starts moving it
       var ts = this.map.tokens || [], r = this.map.cell * this.zoom * 0.5;
       for (var i = 0; i < ts.length; i++) {
@@ -129,7 +232,7 @@
         if (Math.hypot(c.x - p.x, c.y - p.y) <= Math.max(r, 22)) { this.drag = { ref: ts[i].ref, x: p.x, y: p.y }; break; }
       }
     }
-    if (ids.length === 2) this.drag = null;
+    if (ids.length === 2) { this.drag = null; this.drawing = null; }
     this.draw();
   };
 
@@ -142,6 +245,9 @@
       var d0 = Math.hypot(old.x - other.x, old.y - other.y), d1 = Math.hypot(p.x - other.x, p.y - other.y);
       if (d0 > 10) this.zoomBy(d1 / d0, (p.x + other.x) / 2, (p.y + other.y) / 2);
       this.pan.x += (p.x - old.x) / 2; this.pan.y += (p.y - old.y) / 2;
+    } else if (this.drawing) {
+      var b = this._board(p), e1 = Measure.snapEnd(this.tool, b.x, b.y), d = this.drawing;
+      this.setMeasure({ k: d.k, x0: d.x0, y0: d.y0, x1: e1.x, y1: e1.y });
     } else if (this.drag) {
       this.drag.x = p.x; this.drag.y = p.y;
     } else {
@@ -155,6 +261,13 @@
     if (!this.pointers[e.pointerId]) return;
     var p = this._pos(e);
     delete this.pointers[e.pointerId];
+    this.drawing = null;
+    // a tap on a piece: who it is and how far
+    if (!this.tool && this.opts.onTap && this.tap && Math.hypot(p.x - this.tap.x, p.y - this.tap.y) < 8) {
+      var hit = this._square(p.x, p.y);
+      var on = (this.map.tokens || []).filter(function (o) { return o.x === hit.x && o.y === hit.y; })[0];
+      if (on) this.opts.onTap(on, this.distance(on));
+    }
     if (this.drag) {
       var sq = this._square(p.x, p.y), m = this.map, t = this._tok(this.drag.ref);
       this.drag = null;
@@ -204,6 +317,14 @@
       ctx.stroke();
     });
     var self = this, ts = (m.tokens || []).slice();
+    // own turn: the squares still in reach
+    var reach = {};
+    ctx.fillStyle = 'rgba(80,200,120,0.22)';
+    (m.reach || []).forEach(function (k) {
+      var q = k.split(',');
+      reach[k] = 1;
+      ctx.fillRect(ox + q[0] * c + 1, oy + q[1] * c + 1, c - 2, c - 2);
+    });
     // pieces: the own one is drawn last (on top)
     ts.sort(function (a, b) { return (a.me ? 1 : 0) - (b.me ? 1 : 0); });
     ts.forEach(function (t) {
@@ -220,7 +341,52 @@
         p = { x: self.drag.x, y: self.drag.y - Math.max(0, 30 - c * 0.3) };
       }
       self._piece(t, p.x, p.y, Math.max(6, c * 0.42));
+      if (self.drag && self.drag.ref === t.ref && (sq.x !== t.x || sq.y !== t.y)) {
+        var far = (m.reach || []).length && !reach[sq.x + ',' + sq.y];
+        self._shape({ k: 'line', x0: t.x + 0.5, y0: t.y + 0.5, x1: sq.x + 0.5, y1: sq.y + 0.5 }, far ? '#ff5a46' : '#ffd84a', far ? 'Troppo lontano' : '', 46);
+      }
     });
+    Object.keys(this.remote).forEach(function (id) {
+      var r = self.remote[id];
+      if (Date.now() > r.until) delete self.remote[id];
+      else self._shape(r.m, '#66ccff', r.who, 0);
+    });
+    if (this.measure) this._shape(this.measure, '#ffc940', '', this.drawing ? 34 : 0);
+  };
+
+  // One ruler or area with its size; `lift` keeps the label above the finger.
+  MapView.prototype._shape = function (s, col, who, lift) {
+    var ctx = this.ctx, m = this.map, c = m.cell * this.zoom, self = this, ar = Measure.area(s);
+    var a = this._px({ x: s.x0, y: s.y0 }), b = this._px({ x: s.x1, y: s.y1 });
+    ctx.save();
+    ctx.globalAlpha = 0.28; ctx.fillStyle = col;
+    Object.keys(ar.cells).forEach(function (k) {
+      var q = k.split(',');
+      if (q[0] >= 0 && q[1] >= 0 && q[0] < m.cols && q[1] < m.rows) { var p = self._px({ x: +q[0], y: +q[1] }); ctx.fillRect(p.x, p.y, c, c); }
+    });
+    ctx.globalAlpha = 1; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (s.k === 'line') { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
+    else if (s.k === 'circle') ctx.arc(a.x, a.y, ar.len * c, 0, Math.PI * 2);
+    else {
+      Measure.outline(s).forEach(function (o, i) { var p = self._px(o); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
+      ctx.closePath();
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 6; ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
+    ctx.strokeStyle = '#ff5a1a'; ctx.lineWidth = 4;
+    (m.tokens || []).forEach(function (t) {
+      if (!ar.cells[t.x + ',' + t.y]) return;
+      var p = self._center(t.x, t.y);
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(8, c * 0.5), 0, Math.PI * 2); ctx.stroke();
+    });
+    var txt = (who ? who + ': ' : '') + Measure.metres(ar.m), dpr = window.devicePixelRatio || 1;
+    ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    var w = ctx.measureText(txt).width + 14;
+    var x = Math.max(2, Math.min(this.c.width / dpr - w - 2, b.x - w / 2)), y = Math.max(2, Math.min(this.c.height / dpr - 28, b.y - 34 - lift));
+    ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fillRect(x, y, w, 26);
+    ctx.fillStyle = '#fff'; ctx.fillText(txt, x + 7, y + 14);
+    ctx.restore();
   };
 
   MapView.prototype._piece = function (t, x, y, r) {
@@ -262,4 +428,5 @@
   }
 
   global.MapView = MapView;
+  global.MapMeasure = Measure;
 })(window);

@@ -95,6 +95,33 @@ func _init() -> void:
 		if m.get("t") == "roll" and int(m.e.total) == 11:
 			got_roll = true
 	_check("spectator sees public rolls", got_roll)
+	# rulers and areas: shown to the others, never from a monster still hidden
+	var board := Image.create(400, 400, false, Image.FORMAT_RGB8)
+	var mp: Dictionary = st.add_map("Prova misure", board)
+	st.update_map(mp.id, {"cell": 40.0, "ox": 0.0, "oy": 0.0})
+	var ghost: Dictionary = st.add_monster({"name": "Spettro", "revealed": false})
+	st.place_token(mp.id, ghost.id, 1, 1)
+	st.place_token(mp.id, a.id, 4, 1)
+	st.set_map_active(mp.id)
+	app.tab_map.cur_id = mp.id
+	app.tab_map.refresh()
+	await _collect(ws, msgs, 20)
+	msgs.clear()
+	app.tab_map.view.tool = "cone"
+	app.tab_map.view.measure = {"k": "cone", "x0": 1.5, "y0": 1.5, "x1": 5.5, "y1": 1.5}
+	app.tab_map._share()
+	_check("master reads who is caught", str(app.tab_map.measure_lbl.text).contains("6 m: prende " + str(a.name)), app.tab_map.measure_lbl.text)
+	await _collect(ws, msgs, 20)
+	_check("area from a hidden monster stays private", msgs.filter(func(m): return m.get("t") == "measure").is_empty())
+	app.tab_map.view.measure = {"k": "circle", "x0": 4.5, "y0": 1.5, "x1": 6.5, "y1": 1.5}
+	app.tab_map._share()
+	await _collect(ws, msgs, 20)
+	_check("spectator sees the master's area", msgs.any(func(m): return m.get("t") == "measure" and str(m.m.get("k", "")) == "circle"))
+	msgs.clear()
+	ws.send_text(JSON.stringify({"t": "measure", "m": {"k": "line", "x0": 0, "y0": 0, "x1": 3, "y1": 3}}))
+	await _collect(ws, msgs, 20)
+	_check("spectator can't draw", app.net.measures.size() == 1)
+	st.delete_map(mp.id)
 	ws.close()
 	# death-save row: no roll buttons once dead
 	st.change_hp(a.id, -10)

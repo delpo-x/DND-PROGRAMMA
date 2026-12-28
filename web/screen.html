@@ -64,6 +64,7 @@
     if (m.t === 'state') { view = m.s; render(); }
     else if (m.t === 'roll' && !m.e.secret) { queue.push(m.e); if (queue.length > 4) queue.shift(); play(); }
     else if (m.t === 'voice') voice.add(m.f);
+    else if (m.t === 'measure') mapView.setRemote(m.id, m.who, m.m);
   }, function (st) {
     $('conn').className = 'dot ' + (st === 'open' ? 'open' : 'closed');
     $('banner').classList.toggle('hidden', st === 'open');

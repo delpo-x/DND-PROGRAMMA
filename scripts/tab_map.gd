@@ -12,6 +12,9 @@ var ox_spin: SpinBox
 var oy_spin: SpinBox
 var grid_chk: CheckBox
 var view: MapView
+var tool_opt: OptionButton
+var share_chk: CheckBox
+var measure_lbl: Label
 var side: VBoxContainer
 var empty_lbl: Label
 var body: HBoxContainer
@@ -37,6 +40,10 @@ func setup(a) -> void:
 	ox_spin = _fspin(-1000, 1000, 0.5, func(v): _set_grid("ox", v))
 	oy_spin = _fspin(-1000, 1000, 0.5, func(v): _set_grid("oy", v))
 	grid_chk = UI.check("Griglia visibile", true, func(on): if cur_id != "": app.state.update_map(cur_id, {"grid": on}))
+	tool_opt = UI.option(["Sposta pedine", "Righello", "Cono", "Cerchio", "Quadrato", "Linea (1,5 m)"], 0, _on_tool, 200)
+	tool_opt.accessibility_name = "Strumento sulla mappa"
+	share_chk = UI.check("Misure visibili ai giocatori", true, func(_on): _share())
+	measure_lbl = UI.lbl("", 18, UI.GOLD)
 	add_child(UI.flow([
 		UI.lbl("Lato casella (px)", 18, UI.DIM), cell_spin,
 		UI.lbl("Inizio X", 18, UI.DIM), ox_spin, UI.lbl("Y", 18, UI.DIM), oy_spin,
@@ -45,6 +52,7 @@ func setup(a) -> void:
 		UI.named(UI.btn("−", func(): view.zoom_by(1.0 / 1.25), 48, 48), "Rimpicciolisci la mappa"),
 		UI.named(UI.btn("+", func(): view.zoom_by(1.25), 48, 48), "Ingrandisci la mappa"),
 		UI.btn("Adatta", func(): view.fit(), 48),
+		UI.lbl("Strumento", 18, UI.DIM), tool_opt, share_chk, measure_lbl,
 	]))
 	body = UI.hbox([], 10)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -53,6 +61,8 @@ func setup(a) -> void:
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.clip_contents = true
+	view.on_measure = _share
+	app.net.measured.connect(view.set_remote)
 	body.add_child(view)
 	side = UI.vbox([], 6)
 	var sc := UI.scroll(side)
@@ -74,6 +84,30 @@ func _fspin(minv: float, maxv: float, step: float, cb: Callable) -> SpinBox:
 	s.select_all_on_focus = true
 	s.value_changed.connect(cb)
 	return s
+
+
+func _on_tool(i: int) -> void:
+	view.tool = "" if i == 0 else str(MapMeasure.KINDS[i - 1])
+	view.measure = {}
+	view.queue_redraw()
+	_share()
+
+
+## Text of the master's ruler or area, and the shape itself on the players'
+## maps. Never when it starts from a monster they have not seen.
+func _share() -> void:
+	var st: GameState = app.state
+	var m := view.measure
+	measure_lbl.text = view.measure_text(m)
+	if m.is_empty() and view.tool != "":
+		measure_lbl.text = "Trascina sulla mappa. Tasto destro premuto per spostarla."
+	var show := not m.is_empty() and share_chk.button_pressed and cur_id == str(st.data.map_active)
+	if show:
+		var from := MapMeasure.from(m)
+		var t := st.token_at(st.find_map(cur_id), floori(from.x), floori(from.y))
+		if not t.is_empty() and not st.is_pc(str(t.ref)) and not bool(st.find_entity(t.ref).get("revealed", false)):
+			show = false
+	app.net.share_measure(0, "Master", m if show else {})
 
 
 func refresh() -> void:
@@ -307,8 +341,79 @@ class MapView extends Control:
 	var panning := false
 	var moved := 0.0
 	var paint_difficult := false  # a click marks or clears difficult terrain
+	var tool := ""                # MapMeasure kind being used, "" = move the pieces
+	var measure := {}             # {k, x0, y0, x1, y1} of the master
+	var remote := {}              # peer -> {who, m, until} drawn on the phones
+	var on_measure := Callable()
+	var _measuring := false
+
+	const REMOTE_MS := 60000
+
+	func set_remote(id: int, who: String, m: Dictionary) -> void:
+		if m.is_empty():
+			remote.erase(id)
+		else:
+			remote[id] = {"who": who, "m": m, "until": Time.get_ticks_msec() + REMOTE_MS}
+		queue_redraw()
+
+	## Point of the screen in squares from the corner of the grid.
+	func board_at(p: Vector2) -> Vector2:
+		return ((p - pan) / zoom - _origin()) / _cell()
+
+	func _to_screen(b: Vector2) -> Vector2:
+		return pan + (_origin() + b * _cell()) * zoom
+
+	## "Cono 9 m: prende Aria, Goblin" (every piece, hidden ones too: master only).
+	func measure_text(m: Dictionary) -> String:
+		if m.is_empty() or mp.is_empty():
+			return ""
+		var a := MapMeasure.area(m.k, MapMeasure.from(m), MapMeasure.to(m))
+		var txt := "%s %s m" % [MapMeasure.NAMES[m.k], GameState._m(a.m)]
+		if m.k == "line":
+			return txt + (" (1 casella)" if a.len == 1 else " (%d caselle)" % a.len)
+		var hit: Array = []
+		for t in mp.tokens:
+			var e: Dictionary = app.state.find_entity(t.ref)
+			if not e.is_empty() and a.cells.has(Vector2i(int(t.x), int(t.y))):
+				hit.append(str(e.name))
+		return txt + (": prende " + ", ".join(hit) if not hit.is_empty() else ": nessuna pedina")
+
+	func _draw_measure(m: Dictionary, col: Color, who: String) -> void:
+		var a := MapMeasure.from(m)
+		var b := MapMeasure.to(m)
+		var ar := MapMeasure.area(m.k, a, b)
+		var n := GameState.map_size(mp)
+		var c := _cell() * zoom
+		for q in ar.cells:
+			if q.x >= 0 and q.y >= 0 and q.x < n.x and q.y < n.y:
+				draw_rect(Rect2(_to_screen(Vector2(q)), Vector2(c, c)), Color(col, 0.28))
+		if m.k == "line":
+			draw_line(_to_screen(a), _to_screen(b), Color(0, 0, 0, 0.6), 7.0, true)
+			draw_line(_to_screen(a), _to_screen(b), col, 4.0, true)
+			draw_circle(_to_screen(b), 5.0, col)
+		elif m.k == "circle":
+			draw_arc(_to_screen(a), ar.len * c, 0, TAU, 72, col, 3.0, true)
+		else:
+			var pts := PackedVector2Array()
+			for p in MapMeasure.outline(m.k, a, b):
+				pts.append(_to_screen(p))
+			pts.append(pts[0])
+			draw_polyline(pts, col, 3.0, true)
+		for t in mp.tokens:
+			if ar.cells.has(Vector2i(int(t.x), int(t.y))):
+				draw_arc(square_center(int(t.x), int(t.y)), c * 0.5, 0, TAU, 40, Color(1, 0.35, 0.1), 4.0, true)
+		var txt := ("%s: " % who if who != "" else "") + GameState._m(ar.m) + " m"
+		var font := ThemeDB.fallback_font
+		var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+		var at := (_to_screen(b) + Vector2(12, -34)).clamp(Vector2.ZERO, (size - sz - Vector2(12, 4)).max(Vector2.ZERO))
+		draw_rect(Rect2(at, sz + Vector2(12, 4)), Color(0, 0, 0, 0.75))
+		draw_string(font, at + Vector2(6, sz.y - 3), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 
 	func set_map(m: Dictionary) -> void:
+		if str(m.get("id", "")) != str(mp.get("id", "")):
+			measure = {}
+			if on_measure.is_valid():
+				on_measure.call_deferred()
 		mp = m
 		if mp.is_empty():
 			tex = null
@@ -407,6 +512,19 @@ class MapView extends Control:
 					draw_rect(Rect2(o + Vector2(sq) * c, Vector2(c, c)), Color(1, 0.85, 0.3, 0.35))
 				p = drag_pos
 			_draw_token(e, st.is_pc(t.ref), p, c * 0.42, t.ref == cur_ref, t.ref == selected)
+			if t.ref == drag_ref:
+				var to := square_at(drag_pos)
+				var far := maxi(absi(to.x - int(t.x)), absi(to.y - int(t.y)))
+				if far > 0:
+					_draw_measure({"k": "line", "x0": int(t.x) + 0.5, "y0": int(t.y) + 0.5, "x1": to.x + 0.5, "y1": to.y + 0.5}, Color(1, 0.85, 0.3), "")
+		if str(mp.id) == str(st.data.get("map_active", "")):
+			for id in remote.keys():
+				if Time.get_ticks_msec() > int(remote[id].until):
+					remote.erase(id)
+				else:
+					_draw_measure(remote[id].m, Color(0.4, 0.8, 1.0), remote[id].who)
+		if not measure.is_empty():
+			_draw_measure(measure, Color(1, 0.8, 0.25), "")
 
 	func _draw_token(e: Dictionary, pc: bool, p: Vector2, r: float, cur: bool, sel: bool) -> void:
 		var fill := Color(0.18, 0.38, 0.78) if pc else Color(0.72, 0.16, 0.13)
@@ -451,6 +569,16 @@ class MapView extends Control:
 			s += parts[0].substr(1, 1)
 		return s
 
+	func _measure_to(at: Vector2) -> void:
+		if measure.is_empty():
+			return
+		var p := MapMeasure.snap_end(tool, board_at(at))
+		measure.x1 = snappedf(p.x, 0.01)
+		measure.y1 = snappedf(p.y, 0.01)
+		queue_redraw()
+		if on_measure.is_valid():
+			on_measure.call()
+
 	func _gui_input(ev: InputEvent) -> void:
 		if mp.is_empty():
 			return
@@ -460,6 +588,14 @@ class MapView extends Control:
 				zoom_by(1.12, mb.position)
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 				zoom_by(1.0 / 1.12, mb.position)
+			elif mb.button_index == MOUSE_BUTTON_RIGHT and tool != "":
+				panning = mb.pressed
+			elif mb.button_index == MOUSE_BUTTON_LEFT and tool != "":
+				if mb.pressed:
+					var p := MapMeasure.snap_start(tool, board_at(mb.position))
+					measure = {"k": tool, "x0": p.x, "y0": p.y, "x1": p.x, "y1": p.y}
+				_measuring = mb.pressed
+				_measure_to(mb.position)
 			elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 				var ref := _token_at(mb.position)
 				if ref != "":
@@ -493,7 +629,9 @@ class MapView extends Control:
 		elif ev is InputEventMouseMotion:
 			var mm: InputEventMouseMotion = ev
 			moved += mm.relative.length()
-			if drag_ref != "":
+			if _measuring:
+				_measure_to(mm.position)
+			elif drag_ref != "":
 				drag_pos = mm.position
 				queue_redraw()
 			elif panning:

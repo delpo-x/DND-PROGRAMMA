@@ -2321,6 +2321,51 @@ func move_left(ref: String) -> int:
 	return maxi(0, allow - int(ini().get("moved", {}).get(ref, 0)))
 
 
+## Squares ("x,y") a character can still walk to this turn, by the same rule
+## as player_move; empty outside its own turn. Hidden monsters are not left
+## out: a hole in the list would give them away.
+func move_reach(ref: String) -> Array:
+	var mp := find_map(str(data.get("map_active", "")))
+	var p0 := map_pos(ref)
+	if mp.is_empty() or p0.x < 0 or not _fighting(ref) or str(current_combatant().get("ref", "")) != ref:
+		return []
+	var me := find_entity(ref)
+	if ai_master and fallen(me) != "":
+		return []
+	@warning_ignore("integer_division")
+	var left := move_left(ref) / (2 if Actions.has_cond(me, "Prono") else 1)
+	var n := map_size(mp)
+	var out: Array = []
+	if mp.get("blocked", []).is_empty():
+		for y in range(maxi(0, p0.y - left), mini(n.y, p0.y + left + 1)):
+			for x in range(maxi(0, p0.x - left), mini(n.x, p0.x + left + 1)):
+				if Vector2i(x, y) != p0 and path_cost(mp, p0, Vector2i(x, y)) <= left:
+					out.append(_sq_key(x, y))
+		return out
+	# walls: spread out from the piece, one cost at a time
+	var best := {p0: 0}
+	var rings := {0: [p0]}
+	for cost in left:
+		for p in rings.get(cost, []):
+			if int(best[p]) != cost:
+				continue
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					var q: Vector2i = p + Vector2i(dx, dy)
+					if q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or is_blocked(mp, q.x, q.y):
+						continue
+					var c: int = cost + (2 if is_difficult(mp, q.x, q.y) else 1)
+					if c <= left and c < int(best.get(q, 9999)):
+						best[q] = c
+						if not rings.has(c):
+							rings[c] = []
+						rings[c].append(q)
+	best.erase(p0)
+	for q in best:
+		out.append(_sq_key(q.x, q.y))
+	return out
+
+
 func _spend_move(ref: String, sq: int) -> void:
 	var moved: Dictionary = ini().get("moved", {})
 	moved[ref] = int(moved.get(ref, 0)) + sq
@@ -2613,7 +2658,8 @@ func _public_map(char_id: String) -> Variant:
 	var n := map_size(mp)
 	return {"id": mp.id, "name": mp.name, "url": "/mappa/%s.jpg" % mp.file, "w": int(mp.w), "h": int(mp.h),
 		"cell": float(mp.cell), "ox": fposmod(float(mp.ox), float(mp.cell)), "oy": fposmod(float(mp.oy), float(mp.cell)),
-		"cols": n.x, "rows": n.y, "grid": bool(mp.grid), "tokens": toks, "difficult": mp.get("difficult", [])}
+		"cols": n.x, "rows": n.y, "grid": bool(mp.grid), "tokens": toks, "difficult": mp.get("difficult", []),
+		"reach": move_reach(char_id) if char_id != "" else []}
 
 
 # ---------------------------------------------------------------- csv export
