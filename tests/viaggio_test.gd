@@ -23,10 +23,13 @@ func _book() -> Dictionary:
 		"caselle": {"2·1": {"codice": "AA1", "vicine": ["2·2", "3·1"]}, "2·2": {"codice": "AA2", "vicine": ["2·1"]}, "3·1": {"codice": "AA3", "vicine": ["2·1"]}},
 		"eventi": {
 			"AA1": {"codice": "AA1", "titolo": "Partenza", "casella": "2·1", "tappe": 1, "prove": [{"kind": "ability", "param": "FOR", "nome": "Forza", "cd": 12}], "minacce": [], "corpo": [{"tipo": "leggere", "paragrafi": ["Piove."]}, {"tipo": "testo", "testo": "Vedi [AA2]."}]},
-			"AA2": {"codice": "AA2", "titolo": "Il ponte", "casella": "2·2", "tappe": 1, "prove": [], "minacce": ["goblin"], "corpo": []},
+			"AA2": {"codice": "AA2", "titolo": "Il ponte", "luogo": "Riva", "casella": "2·2", "tappe": 1, "prove": [], "minacce": ["goblin"], "corpo": []},
 			"AA3": {"codice": "AA3", "titolo": "Il bosco", "casella": "3·1", "tappe": 0, "prove": [], "minacce": [], "corpo": []}},
 		"combattimenti": [{"id": "AA2-1", "codice": "AA2", "colonne": 4, "righe": 5, "nemici": [{"n": 1, "x": 1, "y": 0}, {"n": 2, "x": 2, "y": 0}],
-			"partenza": [{"x": 0, "y": 3, "larghezza": 4, "altezza": 2}]}],
+			"partenza": [{"x": 0, "y": 3, "larghezza": 4, "altezza": 2}],
+			"terreno": {"muri": ["0,2", "9,9"], "ripari": ["1,2"], "alti": ["2,2"], "vuoti": ["3,2"], "difficili": ["0,1"]},
+			"segni": [{"x": 1, "y": 1, "testo": "leva"}]},
+			{"id": "AA2-2", "codice": "AA2", "colonne": 4, "righe": 5, "minacce": [], "nemici": [], "partenza": [{"x": 0, "y": 4, "larghezza": 1, "altezza": 1}, {"x": 3, "y": 0, "larghezza": 1, "altezza": 1}]}],
 		"piste": [{"pista": "Il ferro", "caselle": ["2·1", "2·2"]}],
 	}
 
@@ -51,6 +54,22 @@ func _zip() -> PackedByteArray:
 		z.start_file(f[0])
 		z.write_file(f[1])
 		z.close_file()
+	z.close()
+	var b := FileAccess.get_file_as_bytes(p)
+	DirAccess.remove_absolute(p)
+	return b
+
+
+func _maps_zip(code: String) -> PackedByteArray:
+	var p := "user://_viaggio_maps.zip"
+	var z := ZIPPacker.new()
+	z.open(p)
+	z.start_file("dati/mappe.json")
+	z.write_file(JSON.stringify({"combattimenti": [{"id": code + "-1", "codice": code, "sottotitolo": "Nuova"}]}).to_utf8_buffer())
+	z.close_file()
+	z.start_file("mappe/giocatori/%s-1.jpg" % code)
+	z.write_file(Image.create(8, 8, false, Image.FORMAT_RGB8).save_jpg_to_buffer())
+	z.close_file()
 	z.close()
 	var b := FileAccess.get_file_as_bytes(p)
 	DirAccess.remove_absolute(p)
@@ -108,6 +127,27 @@ func _init() -> void:
 	var pc_tokens: Array = mp.tokens.filter(func(t): return t.ref == "c0" or t.ref == "c1")
 	check("pcs in start area", pc_tokens.size() == 2 and pc_tokens.all(func(t): return int(t.y) >= 3), pc_tokens)
 	check("template untouched", st.monsters().filter(func(m): return m.name == "Goblin").size() == 1)
+
+	# terrain that comes with the map
+	check("terrain", mp.walls == ["0,2"] and mp.low == ["1,2"] and mp.tall == ["2,2"] and mp.difficult == ["0,1"] and MapSight.gaps(mp) == ["3,2"], [mp.walls, mp.blocked])
+	check("signs stay with the master", mp.signs[0].t == "leva" and not JSON.stringify(st._public_map("")).contains("leva"))
+	check("phones read the place, not the title", st._public_map("").name == "Riva", mp.name)
+	check("two maps", Viaggio.fights(st, Viaggio.event_at(st, "2·2")).size() == 2)
+	var before: int = st.monsters().size()
+	var rep2 := Viaggio.prepare_fight(st, Viaggio.event_at(st, "2·2"), Viaggio.fights(st, Viaggio.event_at(st, "2·2"))[1])
+	check("second moment has its own threats", st.monsters().size() == before, rep2)
+
+	# half tappe, one event on two squares
+	Viaggio.set_counter(st, "tappe", 1.5)
+	check("half tappe", Viaggio.tappe_txt(1.5) == "1½" and Viaggio.tappe_txt(0.5) == "½" and Viaggio.tappe_txt(2.0) == "2" and Viaggio.level_for(st, 1.5) == 2)
+
+	# a maps-only zip renews the maps and keeps the progress
+	var where := str(Viaggio.state(st).casella)
+	var up := Viaggio.import_zip(st, _maps_zip("AA2"))
+	check("maps update", up.contains("1 mappe aggiornate") and Viaggio.book(st).combattimenti[0].sottotitolo == "Nuova" and Viaggio.state(st).casella == where, up)
+	var at := Viaggio.dir_of(str(st.data.id)) + "/mappe/AA2-1"
+	check("the new picture takes the place of the old", FileAccess.file_exists(at + ".jpg") and not FileAccess.file_exists(at + ".png"))
+	check("maps of another campaign", Viaggio.import_zip(st, _maps_zip("ZZ9")).begins_with("!"))
 
 	Viaggio.read_to_screen(st, "Partenza", "Piove.")
 	check("screen reading", st.screen_view().reading.text == "Piove.")

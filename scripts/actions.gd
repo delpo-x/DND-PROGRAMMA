@@ -392,7 +392,9 @@ static func parse_monster(notes: String) -> Array:
 	var mm := _re_multi.search(notes)
 	if mm:
 		multi = int({"due": 2, "tre": 3, "quattro": 4}[mm.get_string(1).to_lower()])
-	for seg in notes.replace("\n", ". ").split(";"):
+	# "spadone +5, 2d6+3 o balestra +3, 2d10+1" are two attacks to choose from
+	var either := RegEx.create_from_string("(?<=\\d) (?:o|e) (?=[^,;.:+\\d]{3,30} \\+\\d+, \\d+d)")
+	for seg in either.sub(notes.replace("\n", ". "), "; ", true).split(";"):
 		for sent in seg.split(". "):
 			var am := _re_attack.search(sent)
 			if am:

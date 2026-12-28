@@ -2,7 +2,9 @@ class_name MapSight
 ## Walls and cover on the battle map. A map keeps lists of "x,y" squares:
 ##   blocked  nobody walks through (walls, furniture, deep water)
 ##   walls    also stop sight, shots and spells (total cover)
-##   low      furniture, trunks, pillars: shots pass, with half cover
+##   low      furniture, rocks, crates: shots pass, with half cover
+##   tall     trees, pillars: shots pass, with three-quarters cover
+## A square only in `blocked` (a chasm, deep water) stops steps and nothing else.
 ## Cover follows the grid rule of the Dungeon Master's Guide: from the best
 ## corner of the attacker's square, lines to the four corners of the target's.
 ## web/mapview.js repeats lit() for the phones: tests/measure_cases.json keeps
@@ -71,7 +73,8 @@ static func _corners(q: Vector2i) -> Array:
 static func cover(mp: Dictionary, a: Vector2i, b: Vector2i) -> int:
 	var walls := squares(mp, "walls")
 	var low := squares(mp, "low")
-	if a == b or (walls.is_empty() and low.is_empty()):
+	var tall := squares(mp, "tall")
+	if a == b or (walls.is_empty() and low.is_empty() and tall.is_empty()):
 		return 0
 	if maxi(absi(a.x - b.x), absi(a.y - b.y)) == 1:
 		# side by side: only two walls meeting at the corner keep them apart
@@ -81,23 +84,34 @@ static func cover(mp: Dictionary, a: Vector2i, b: Vector2i) -> int:
 	var skip := [a, b]
 	for p in _corners(a):
 		var hard := 0
+		var firm := 0
 		var soft := 0
 		for q in _corners(b):
 			if crosses(walls, p, q, skip):
 				hard += 1
+			elif crosses(tall, p, q, skip):
+				firm += 1
 			elif crosses(low, p, q, skip):
 				soft += 1
 		var c := 0
 		if hard == 4:
 			c = TOTAL
-		elif hard == 3:
+		elif hard == 3 or hard + firm >= 3 or firm >= 2:
 			c = 5
-		elif hard > 0 or soft >= 2:
+		elif hard > 0 or firm + soft >= 2:
 			c = 2
 		best = mini(best, c)
 		if best == 0:
 			break
 	return best
+
+
+## Squares nobody can step on but everybody sees across: chasms, deep water.
+static func gaps(mp: Dictionary) -> Array:
+	var walls := squares(mp, "walls")
+	var low := squares(mp, "low")
+	var tall := squares(mp, "tall")
+	return squares(mp, "blocked").keys().filter(func(q): return not walls.has(q) and not low.has(q) and not tall.has(q)).map(func(q): return "%d,%d" % [q.x, q.y])
 
 
 ## Whether an area starting at `from` (in squares) reaches a square: some

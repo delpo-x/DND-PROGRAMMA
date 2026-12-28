@@ -41,7 +41,8 @@ static func state(st) -> Dictionary:
 # ------------------------------------------------------------------ import
 ## Imports a "Campagna per app" zip: the campaign JSON becomes a new campaign,
 ## the book and the pictures are copied next to it. Returns the campaign name
-## or an error starting with "!".
+## or an error starting with "!". A zip with dati/mappe.json instead of the
+## campaign only renews the battle maps of the open one (progress untouched).
 static func import_zip(st, bytes: PackedByteArray) -> String:
 	var tmp := "user://_import_viaggio.zip"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -58,6 +59,7 @@ static func import_zip(st, bytes: PackedByteArray) -> String:
 	var book_file := ""
 	var start_file := ""
 	var world_file := ""
+	var maps_file := ""
 	for p in files:
 		if p.ends_with(".dndtavolo.json"):
 			camp_file = p
@@ -67,6 +69,13 @@ static func import_zip(st, bytes: PackedByteArray) -> String:
 			start_file = p
 		elif p.ends_with("mappe/mappa-master.jpg"):
 			world_file = p
+		elif p.ends_with("dati/mappe.json"):
+			maps_file = p
+	if camp_file == "" and maps_file != "":
+		var res := _import_maps(st, z, maps_file)
+		z.close()
+		DirAccess.remove_absolute(tmp)
+		return res
 	if camp_file == "" or book_file == "":
 		z.close()
 		DirAccess.remove_absolute(tmp)
@@ -81,11 +90,7 @@ static func import_zip(st, bytes: PackedByteArray) -> String:
 	_save(d + "/campagna.json", z.read_file(book_file))
 	if world_file != "":
 		_save(d + "/mondo.jpg", z.read_file(world_file))
-	var maps := 0
-	for p in files:
-		if p.contains("mappe/giocatori/") and p.ends_with(".png"):
-			_save(d + "/mappe/" + p.get_file(), z.read_file(p))
-			maps += 1
+	var maps := _copy_maps(z, d)
 	var start := {}
 	if start_file != "":
 		var j = JSON.parse_string(z.read_file(start_file).get_string_from_utf8())
@@ -96,7 +101,7 @@ static func import_zip(st, bytes: PackedByteArray) -> String:
 	_cache_id = ""
 	var b := book(st)
 	var v := {"casella": str(start.get("casella", b.get("casella_iniziale", ""))), "percorso": start.get("percorso", []),
-		"tappe": int(start.get("tappe", 0)), "livello": int(start.get("livello", 1)), "ombra": int(start.get("ombra", 0)),
+		"tappe": float(start.get("tappe", 0)), "livello": int(start.get("livello", 1)), "ombra": int(start.get("ombra", 0)),
 		"corruzione": 0, "giocati": {}, "aperto": ""}
 	if v.percorso.is_empty() and v.casella != "":
 		v.percorso = [v.casella]
@@ -104,6 +109,39 @@ static func import_zip(st, bytes: PackedByteArray) -> String:
 	st.touch()
 	st.save_now()
 	return "%s (%d mappe)" % [name, maps]
+
+
+static func _copy_maps(z: ZIPReader, d: String) -> int:
+	var maps := 0
+	for p in z.get_files():
+		var ext := p.get_extension().to_lower()
+		if p.contains("mappe/giocatori/") and ext in ["png", "jpg"]:
+			# one picture per map: a renewed one may come in the other format
+			var other: String = d + "/mappe/%s.%s" % [p.get_file().get_basename(), "jpg" if ext == "png" else "png"]
+			if FileAccess.file_exists(other):
+				DirAccess.remove_absolute(other)
+			_save(d + "/mappe/%s.%s" % [p.get_file().get_basename(), ext], z.read_file(p))
+			maps += 1
+	return maps
+
+
+## Battle maps only: pictures, places and terrain replace the ones of the open
+## campaign when the codes belong to it.
+static func _import_maps(st, z: ZIPReader, maps_file: String) -> String:
+	if not active(st):
+		return "!Questo zip aggiorna solo le mappe: apri prima la campagna a caselle"
+	var j = JSON.parse_string(z.read_file(maps_file).get_string_from_utf8())
+	var fights = j.get("combattimenti", []) if j is Dictionary else []
+	var b := book(st)
+	if not (fights is Array) or fights.is_empty() or not fights.any(func(c): return b.get("eventi", {}).has(str(c.get("codice", "")))):
+		return "!Le mappe nello zip sono di un'altra campagna"
+	var d := dir_of(str(st.data.id))
+	DirAccess.make_dir_recursive_absolute(d + "/mappe")
+	b["combattimenti"] = fights
+	_save(d + "/campagna.json", JSON.stringify(b).to_utf8_buffer())
+	var n := _copy_maps(z, d)
+	st.touch()
+	return "%s: %d mappe aggiornate" % [str(st.data.name), n]
 
 
 static func _save(path: String, bytes: PackedByteArray) -> void:
@@ -124,20 +162,28 @@ static func tier(st) -> Dictionary:
 
 
 ## Level the tappe reach (tappe_per_livello: {"2": 1, "3": 2, ...}).
-static func level_for(st, tappe: int) -> int:
+static func level_for(st, tappe: float) -> int:
 	var lv := 1
 	var t: Dictionary = book(st).get("regole", {}).get("tappe_per_livello", {})
 	for k in t:
-		if tappe >= int(t[k]):
+		if tappe >= float(t[k]):
 			lv = maxi(lv, int(k))
 	return lv
 
 
 ## Tappe still missing for the next level, -1 at the top.
-static func tappe_to_next(st) -> int:
+static func tappe_to_next(st) -> float:
 	var t: Dictionary = book(st).get("regole", {}).get("tappe_per_livello", {})
 	var nxt := str(int(state(st).livello) + 1)
-	return maxi(0, int(t[nxt]) - int(state(st).tappe)) if t.has(nxt) else -1
+	return maxf(0.0, float(t[nxt]) - float(state(st).tappe)) if t.has(nxt) else -1.0
+
+
+## Tappe as read aloud: "3", "2½" (a short event is worth half).
+static func tappe_txt(n: float) -> String:
+	var whole := int(n)
+	if n - whole < 0.25:
+		return str(whole)
+	return "½" if whole == 0 else "%d½" % whole
 
 
 static func dc(st, base: int) -> int:
@@ -192,28 +238,33 @@ static func move_to(st, cell: String) -> void:
 	st.touch()
 
 
-## Closes the event of the square: adds its tappe once. Returns the level the
+## Closes the event of the square: adds its tappe once, and marks every
+## square with the same event (it is played once). Returns the level the
 ## tappe now reach (higher than the current one means the party may level up).
 static func close_event(st, cell: String) -> int:
 	var v := state(st)
 	var ev := event_at(st, cell)
 	if not v.giocati.has(cell):
 		v.giocati[cell] = true
-		v.tappe = int(v.tappe) + int(ev.get("tappe", 0))
+		var cells: Dictionary = book(st).get("caselle", {})
+		for c in cells:
+			if not ev.is_empty() and event_at(st, str(c)) == ev:
+				v.giocati[c] = true
+		v.tappe = float(v.tappe) + float(ev.get("tappe", 0))
 		st.chronicle_add("missione", "Evento concluso: %s" % str(ev.get("titolo", cell)))
 	st.touch()
-	return level_for(st, int(v.tappe))
+	return level_for(st, float(v.tappe))
 
 
-static func set_counter(st, key: String, val: int) -> void:
+static func set_counter(st, key: String, val: float) -> void:
 	var v := state(st)
 	match key:
 		"ombra":
 			var o: Dictionary = book(st).get("regole", {}).get("ombra", {})
-			val = clampi(val, int(o.get("min", 0)), int(o.get("max", 12)))
+			val = clampi(int(val), int(o.get("min", 0)), int(o.get("max", 12)))
 		_:
-			val = maxi(0, val)
-	v[key] = val
+			val = maxf(0.0, val)
+	v[key] = val if key == "tappe" else int(val)
 	st.touch()
 
 
@@ -318,10 +369,10 @@ static func template_for(st, name: String, context := "") -> Dictionary:
 
 
 ## Lines of the threat table for the tier: [{label, groups: [[n, name]]}].
-static func threats(st, ev: Dictionary) -> Array:
+static func threats(st, ev: Dictionary, fight := {}) -> Array:
 	var out: Array = []
 	var tn := str(tier(st).get("nome", "I"))
-	for key in ev.get("minacce", []):
+	for key in fight.get("minacce", ev.get("minacce", [])):
 		var t = book(st).get("minacce", {}).get(str(key), {})
 		if t is Dictionary:
 			var line := str(t.get("per_scaglione", {}).get(tn, ""))
@@ -329,13 +380,37 @@ static func threats(st, ev: Dictionary) -> Array:
 	return out
 
 
-## Copies the monsters of the event's threats, opens its first battle map and
-## places enemies and characters. Returns a short report for the master.
-static func prepare_fight(st, ev: Dictionary) -> String:
+## Battle maps of the event, one per moment of the scene.
+static func fights(st, ev: Dictionary) -> Array:
+	return book(st).get("combattimenti", []).filter(func(c): return str(c.get("codice", "")) == str(ev.get("codice", "")))
+
+
+## Terrain that comes with the picture: {"muri", "ripari", "alti", "vuoti",
+## "difficili"}, lists of "x,y" squares (see MapSight for what each one does).
+static func apply_terrain(mp: Dictionary, t: Dictionary) -> void:
+	var n := GameState.map_size(mp)
+	var on := func(l) -> Array:
+		return l.filter(func(k):
+			var p := str(k).split(",")
+			return p.size() == 2 and int(p[0]) >= 0 and int(p[1]) >= 0 and int(p[0]) < n.x and int(p[1]) < n.y) if l is Array else []
+	mp["walls"] = on.call(t.get("muri", []))
+	mp["low"] = on.call(t.get("ripari", []))
+	mp["tall"] = on.call(t.get("alti", []))
+	mp["difficult"] = on.call(t.get("difficili", []))
+	mp["blocked"] = mp.walls + mp.low + mp.tall + on.call(t.get("vuoti", []))
+
+
+## Copies the monsters of the threats, opens the battle map (the first of the
+## event, or the given one) with its walls and cover, and places enemies and
+## characters. Returns a short report for the master.
+static func prepare_fight(st, ev: Dictionary, fight := {}) -> String:
+	if fight.is_empty():
+		var all := fights(st, ev)
+		fight = all[0] if not all.is_empty() else {}
 	var made: Array = []
 	var missing: Array = []
 	var used: Array = []
-	for t in threats(st, ev):
+	for t in threats(st, ev, fight):
 		for g in t.groups:
 			var tpl := template_for(st, str(g[1]), str(t.name))
 			if tpl.is_empty():
@@ -347,20 +422,21 @@ static func prepare_fight(st, ev: Dictionary) -> String:
 				m.name = "%s %d" % [str(tpl.name).left(34), i + 1] if int(g[0]) > 1 else str(tpl.name)
 				m.viaggio_copia = true
 				made.append(m)
-	var fight := {}
-	for c in book(st).get("combattimenti", []):
-		if str(c.get("codice", "")) == str(ev.get("codice", "")):
-			fight = c
-			break
 	var map_note := ""
 	if not fight.is_empty():
 		var p := dir_of(str(st.data.id)) + "/mappe/%s.png" % str(fight.id)
+		if not FileAccess.file_exists(p):
+			p = p.get_basename() + ".jpg"
 		var img := Image.load_from_file(p) if FileAccess.file_exists(p) else null
 		if img:
 			var mp: Dictionary = st.add_map("%s: %s" % [str(fight.id), str(fight.get("sottotitolo", ev.get("titolo", "")))], img)
 			if not mp.is_empty():
 				var cols := int(fight.get("colonne", 24))
 				st.update_map(mp.id, {"cell": float(mp.w) / cols, "ox": 0.0, "oy": 0.0, "grid": true})
+				apply_terrain(mp, fight.get("terreno", {}))
+				# the title of a scene can give it away: phones read the place
+				mp["public_name"] = str(ev.get("luogo", "Mappa"))
+				mp["signs"] = fight.get("segni", []).map(func(s): return {"x": float(s.x), "y": float(s.y), "t": str(s.testo)})
 				st.set_map_active(mp.id)
 				var spots: Array = fight.get("nemici", [])
 				var placed := 0
@@ -371,11 +447,15 @@ static func prepare_fight(st, ev: Dictionary) -> String:
 				if made.size() > placed:
 					map_note += ", %d in riserva per le ondate" % (made.size() - placed)
 				var area: Array = fight.get("partenza", [])
-				var a: Dictionary = area[0] if area.size() > 0 else {"x": cols / 2 - 2, "y": int(fight.get("righe", 30)) - 4, "larghezza": 4, "altezza": 3}
+				if area.is_empty():
+					area = [{"x": cols / 2 - 2, "y": int(fight.get("righe", 30)) - 4, "larghezza": 4, "altezza": 3}]
 				var chars: Array = st.characters()
 				for i in chars.size():
+					# several start areas: the group is split among them
+					var a: Dictionary = area[i % area.size()]
+					var j := i / area.size()
 					var w := maxi(1, int(a.get("larghezza", 1)))
-					var at := Vector2i(int(a.x) + i % w, int(a.y) + i / w)
+					var at := Vector2i(int(a.x) + j % w, int(a.y) + j / w)
 					var free: Vector2i = st.free_square(mp.id, at.x, at.y)
 					if free.x >= 0:
 						st.place_token(mp.id, chars[i].id, free.x, free.y)

@@ -2375,7 +2375,9 @@ static func is_difficult(mp: Dictionary, x: int, y: int) -> bool:
 
 
 ## Kinds of ground the master paints: "wall" stops everything, "low" gives
-## half cover and stops walking, "difficult" costs double, "" clears.
+## half cover and stops walking, "tall" (trees, pillars) the same with three
+## quarters, "gap" (chasm, deep water) only stops walking, "difficult" costs
+## double, "" clears.
 func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 	var mp := find_map(map_id)
 	if mp.is_empty():
@@ -2384,9 +2386,10 @@ func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 	if x < 0 or y < 0 or x >= n.x or y >= n.y:
 		return
 	var k := _sq_key(x, y)
-	var into: Array = {"wall": ["blocked", "walls"], "low": ["blocked", "low"], "difficult": ["difficult"]}.get(kind, [])
+	var into: Array = {"wall": ["blocked", "walls"], "low": ["blocked", "low"],
+		"tall": ["blocked", "tall"], "gap": ["blocked"], "difficult": ["difficult"]}.get(kind, [])
 	var changed_any := false
-	for key in ["blocked", "walls", "low", "difficult"]:
+	for key in ["blocked", "walls", "low", "tall", "difficult"]:
 		var l: Array = mp.get(key, [])
 		if l.has(k) == into.has(key):
 			continue
@@ -2806,10 +2809,11 @@ func _public_map(char_id: String) -> Variant:
 			"me": t.ref == char_id, "cur": t.ref == cur_ref,
 			"cover": MapSight.cover(mp, mine, Vector2i(int(t.x), int(t.y))) if mine.x >= 0 else 0})
 	var n := map_size(mp)
-	return {"id": mp.id, "name": mp.name, "url": "/mappa/%s.jpg" % mp.file, "w": int(mp.w), "h": int(mp.h),
+	return {"id": mp.id, "name": str(mp.get("public_name", mp.name)), "url": "/mappa/%s.jpg" % mp.file, "w": int(mp.w), "h": int(mp.h),
 		"cell": float(mp.cell), "ox": fposmod(float(mp.ox), float(mp.cell)), "oy": fposmod(float(mp.oy), float(mp.cell)),
 		"cols": n.x, "rows": n.y, "grid": bool(mp.grid), "tokens": toks, "difficult": mp.get("difficult", []),
 		"walls": mp.get("walls", []), "low": mp.get("low", []),
+		"tall": mp.get("tall", []), "gaps": MapSight.gaps(mp),
 		"reach": move_reach(char_id) if char_id != "" else []}
 
 

@@ -114,10 +114,10 @@ func _counters(st: GameState, v: Dictionary) -> void:
 	var nxt := Viaggio.tappe_to_next(st)
 	var hint := ""
 	if nxt == 0:
-		hint = "  (può salire al %d°)" % Viaggio.level_for(st, int(v.tappe))
+		hint = "  (può salire al %d°)" % Viaggio.level_for(st, float(v.tappe))
 	elif nxt > 0:
-		hint = "  (al %d° ne mancano %d)" % [int(v.livello) + 1, nxt]
-	counters.add_child(_stepper("Tappe", "tappe", int(v.tappe), "%d%s" % [int(v.tappe), hint]))
+		hint = "  (al %d° ne mancano %s)" % [int(v.livello) + 1, Viaggio.tappe_txt(nxt)]
+	counters.add_child(_stepper("Tappe", "tappe", float(v.tappe), "%s%s" % [Viaggio.tappe_txt(float(v.tappe)), hint], 0.5))
 	counters.add_child(_stepper("Livello", "livello", int(v.livello), str(int(v.livello))))
 	counters.add_child(_stepper("Corruzione", "corruzione", int(v.corruzione), str(int(v.corruzione))))
 	var t := Viaggio.tier(st)
@@ -131,11 +131,11 @@ func _counters(st: GameState, v: Dictionary) -> void:
 	effects_lbl.visible = not fx.is_empty()
 
 
-func _stepper(label: String, key: String, val: int, shown: String) -> Control:
+func _stepper(label: String, key: String, val: float, shown: String, step := 1.0) -> Control:
 	var st: GameState = app.state
 	return UI.card(UI.hbox([UI.lbl(label, 17, UI.DIM), UI.lbl(shown, 20),
-		UI.btn("−", func(): Viaggio.set_counter(st, key, val - 1), 44, 44),
-		UI.btn("+", func(): Viaggio.set_counter(st, key, val + 1), 44, 44)], 6), UI.PANEL, 6)
+		UI.btn("−", func(): Viaggio.set_counter(st, key, val - step), 44, 44),
+		UI.btn("+", func(): Viaggio.set_counter(st, key, val + step), 44, 44)], 6), UI.PANEL, 6)
 
 
 # ------------------------------------------------------------------ event
@@ -148,21 +148,21 @@ func _panel(st: GameState, v: Dictionary) -> void:
 		return
 	var here := cell == str(v.casella)
 	var done: bool = v.giocati.has(cell)
-	panel.add_child(UI.wrap_lbl("%s · %s · %s · %s%s" % [cell, str(ev.get("codice", "")), str(ev.get("luogo", "")), _tappe_txt(int(ev.get("tappe", 0))),
+	panel.add_child(UI.wrap_lbl("%s · %s · %s · %s%s" % [cell, str(ev.get("codice", "")), str(ev.get("luogo", "")), _tappe_txt(float(ev.get("tappe", 0))),
 		"  · già giocato" if done else ""], 16, UI.DIM))
 	panel.add_child(UI.title(str(ev.get("titolo", ""))))
 	var row := UI.flow([], 8)
 	if not here:
 		row.add_child(UI.color_btn("Il gruppo va qui", Color(0.18, 0.42, 0.25), func(): Viaggio.move_to(st, cell), 48))
 	if not done:
-		row.add_child(UI.color_btn("Chiudi evento (+%d)" % int(ev.get("tappe", 0)), Color(0.45, 0.3, 0.1), func(): _close(cell), 48))
+		row.add_child(UI.color_btn("Chiudi evento (+%s)" % Viaggio.tappe_txt(float(ev.get("tappe", 0))), Color(0.45, 0.3, 0.1), func(): _close(cell), 48))
 	if not str(v.casella).is_empty() and not here:
 		row.add_child(UI.btn("Torna alla casella attuale", func(): Viaggio.open_cell(st, str(v.casella)), 48))
 	panel.add_child(row)
 	var box: Dictionary = ev.get("riquadro", {})
 	if not box.is_empty():
 		var lines: Array = []
-		for k in [["obiettivo", "Obiettivo"], ["luoghi", "Luoghi"], ["png", "PNG"], ["prove", "Prove"], ["segreto", "Segreto"], ["fine", "Fine"]]:
+		for k in [["obiettivo", "Obiettivo"], ["luoghi", "Luoghi"], ["png", "PNG"], ["prove", "Prove"], ["segreto", "Segreto"], ["momenti", "Momenti"], ["fine", "Fine"]]:
 			if str(box.get(k[0], "")) != "":
 				lines.append("[b]%s:[/b] %s" % [k[1], _bb(str(box[k[0]]))])
 		panel.add_child(UI.card(_rich("\n".join(lines)), UI.PANEL, 10))
@@ -182,7 +182,17 @@ func _panel(st: GameState, v: Dictionary) -> void:
 			lines.append("[b]%s:[/b] %s" % [t.name, t.line if t.line != "" else "nessuna per questo scaglione"])
 		panel.add_child(UI.lbl("Minacce (scaglione %s)" % str(Viaggio.tier(st).get("nome", "I")), 18, UI.GOLD))
 		panel.add_child(_rich("\n".join(lines)))
-		panel.add_child(UI.flow([UI.color_btn("Prepara scontro", Color(0.5, 0.15, 0.12), func(): _fight(ev), 48)]))
+	var maps := Viaggio.fights(st, ev)
+	if maps.is_empty() and not th.is_empty():
+		maps = [{}]
+	for f in maps:
+		var fd: Dictionary = f
+		var moment := str(fd.get("titolo", ""))
+		if not fd.is_empty():
+			panel.add_child(UI.lbl("Mappa: %s%s" % [str(fd.get("sottotitolo", "")), " (%s)" % moment.to_lower() if moment != "" else ""], 18, UI.GOLD))
+		panel.add_child(UI.flow([UI.color_btn("Prepara scontro" if moment == "" else "Prepara: %s" % moment.to_lower(), Color(0.5, 0.15, 0.12), func(): _fight(ev, fd), 48)]))
+		for t in fd.get("note", []):
+			panel.add_child(_rich("•  " + _bb(str(t))))
 	var showing: Dictionary = st.data.get("viaggio_lettura", {})
 	if not showing.is_empty():
 		panel.add_child(UI.flow([UI.lbl("Sullo schermo: %s" % str(showing.get("title", "")), 16, UI.DIM),
@@ -205,8 +215,10 @@ func _panel(st: GameState, v: Dictionary) -> void:
 		panel.add_child(fl)
 
 
-func _tappe_txt(n: int) -> String:
-	return "nessuna tappa" if n == 0 else ("1 tappa" if n == 1 else "%d tappe" % n)
+func _tappe_txt(n: float) -> String:
+	if n <= 0.0:
+		return "nessuna tappa"
+	return "%s %s" % [Viaggio.tappe_txt(n), "tappa" if n <= 1.0 else "tappe"]
 
 
 func _block(st: GameState, ev: Dictionary, b: Dictionary) -> void:
@@ -290,13 +302,13 @@ func _close(cell: String) -> void:
 	var lv := Viaggio.close_event(st, cell)
 	var cur := int(Viaggio.state(st).livello)
 	if lv > cur:
-		app.confirm("Con %d tappe il gruppo può salire al livello %d. Alzo il livello del viaggio?\nLe schede dei personaggi restano da aggiornare a mano." % [int(Viaggio.state(st).tappe), lv],
+		app.confirm("Con %s tappe il gruppo può salire al livello %d. Alzo il livello del viaggio?\nLe schede dei personaggi restano da aggiornare a mano." % [Viaggio.tappe_txt(float(Viaggio.state(st).tappe)), lv],
 			func():
 				Viaggio.set_counter(st, "livello", lv)
 				app.toast("Livello %d: scaglione %s" % [lv, str(Viaggio.tier(st).get("nome", ""))]))
 
 
-func _fight(ev: Dictionary) -> void:
-	app.confirm("Preparo lo scontro di «%s»?\nCopio i nemici per lo scaglione attuale e, se c'è, apro la mappa con i segnalini." % str(ev.get("titolo", "")), func():
-		app.toast(Viaggio.prepare_fight(app.state, ev))
+func _fight(ev: Dictionary, fight := {}) -> void:
+	app.confirm("Preparo lo scontro di «%s»?\nCopio i nemici per lo scaglione attuale e, se c'è, apro la mappa con muri, ripari e segnalini." % str(fight.get("sottotitolo", ev.get("titolo", ""))), func():
+		app.toast(Viaggio.prepare_fight(app.state, ev, fight))
 		app.net.broadcast_state())

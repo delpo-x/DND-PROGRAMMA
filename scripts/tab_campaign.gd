@@ -156,7 +156,7 @@ func _import_file(path: String) -> void:
 		if r.begins_with("!"):
 			app.toast(r.substr(1))
 		else:
-			app.toast("Campagna importata: %s" % r)
+			app.toast(r if r.contains(" aggiornate") else "Campagna importata: %s" % r)
 			app.net.broadcast_state()
 			app.goto_tab(app.tab_viaggio)
 		return

@@ -237,6 +237,16 @@ func walls_and_weapons(st: GameState, mp: Dictionary, a: Dictionary, b: Dictiona
 	var burst := {"k": "circle", "x0": 5.0, "y0": 5.0, "x1": 11.0, "y1": 5.0}
 	check("area stopped by the wall", not Actions.resolve(st, a.id, spell, [gob.id], {"shape": burst}).ok)
 	check("area without a drawing is up to the table", Actions.resolve(st, a.id, spell, [gob.id]).ok)
+	# a tree gives three quarters, a chasm stops the steps and nothing else
+	for y in range(3, 8):
+		st.set_terrain(mp.id, 7, y, "")
+	st.set_terrain(mp.id, 7, 5, "tall")
+	check("tree: three quarters", MapSight.cover(mp, A, B) == 5 and GameState.is_blocked(mp, 7, 5), MapSight.cover(mp, A, B))
+	st.set_terrain(mp.id, 7, 5, "gap")
+	check("chasm: no cover, no way", MapSight.cover(mp, A, B) == 0 and GameState.is_blocked(mp, 7, 5) and not mp.tall.has("7,5"))
+	check("players see the chasm", st.player_view(a.id).map.gaps == ["7,5"])
+	for y in range(3, 8):
+		st.set_terrain(mp.id, 7, y, "wall")
 	# doorway: the middle square opens
 	st.set_terrain(mp.id, 7, 5, "")
 	check("doorway cleared", not GameState.is_blocked(mp, 7, 5) and not mp.walls.has("7,5"))

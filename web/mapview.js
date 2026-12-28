@@ -476,9 +476,9 @@
       for (var j = 0; j <= m.rows; j++) { ctx.moveTo(ox, oy + j * c); ctx.lineTo(ox + m.cols * c, oy + j * c); }
       ctx.stroke();
     }
-    // walls (red) and low obstacles (yellow): faint, plain while measuring
+    // walls (red), low obstacles (yellow), trees and pillars (green), chasms (blue): faint, plain while measuring
     var strong = this.tool ? 0.8 : 0.35;
-    [['walls', '230,70,50'], ['low', '250,190,60']].forEach(function (g) {
+    [['walls', '230,70,50'], ['low', '250,190,60'], ['tall', '90,205,90'], ['gaps', '90,140,255']].forEach(function (g) {
       ctx.strokeStyle = 'rgba(' + g[1] + ',' + strong + ')'; ctx.lineWidth = 1.5;
       (m[g[0]] || []).forEach(function (k) { var q = k.split(','); ctx.strokeRect(ox + q[0] * c + 1.5, oy + q[1] * c + 1.5, c - 3, c - 3); });
     });

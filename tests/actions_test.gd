@@ -32,6 +32,8 @@ func _init() -> void:
 		and ard[1].type == "Fuoco" and ard[1].targets == 0, ard.map(func(a): return [a.name, a.mode, a.type, a.times]))
 	var gob := Actions.parse_monster("Scimitarra +4, 1d6+2; arco corto +4, 1d6+2; +1d4 se l'attacco aveva vantaggio")
 	check("goblin: two attacks", names(gob) == ["Scimitarra", "Arco corto"] and gob[0].type == "Tagliente" and gob[1].ranged, names(gob))
+	var vet := Actions.parse_monster("Due attacchi: spadone +5, 2d6+3 o balestra pesante +3, 2d10+1. Reazione: Parata +2 CA")
+	check("both weapons of a choice", vet.size() == 2 and vet[1].name == "Balestra pesante" and vet[1].dmg == "2d10+1" and vet[1].ranged, vet.map(func(a): return a.name))
 	var drag := Actions.parse_monster("Due attacchi: squarcio +6, 1d10+4 + 1d6 fuoco. Soffio di fuoco (ricarica 5-6): cono 4,5 m, 7d6, TS Des CD 13")
 	check("dragon claw x2 with fire", drag[0].times == 2 and drag[0].dmg2 == "1d6" and drag[0].type2 == "Fuoco")
 	check("dragon breath", drag[1].name == "Soffio di fuoco" and drag[1].mode == "save" and drag[1].dc == 13 and drag[1].dmg == "7d6" and drag[1].type == "Fuoco" and drag[1].targets == 0, drag[1])

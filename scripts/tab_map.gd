@@ -45,8 +45,8 @@ func setup(a) -> void:
 	tool_opt.accessibility_name = "Strumento sulla mappa"
 	share_chk = UI.check("Misure visibili ai giocatori", true, func(_on): _share())
 	measure_lbl = UI.lbl("", 18, UI.GOLD)
-	paint_opt = UI.option(["Disegna terreno: no", "Muro (ferma tutto)", "Riparo basso (mezza copertura)", "Terreno difficile", "Cancella terreno"], 0,
-		func(i): view.set_paint(["", "wall", "low", "difficult", "clear"][i]), 260)
+	paint_opt = UI.option(["Disegna terreno: no", "Muro (ferma tutto)", "Riparo basso (mezza copertura)", "Albero o colonna (tre quarti)", "Vuoto (ferma i passi)", "Terreno difficile", "Cancella terreno"], 0,
+		func(i): view.set_paint(["", "wall", "low", "tall", "gap", "difficult", "clear"][i]), 260)
 	paint_opt.accessibility_name = "Disegna terreno sulla mappa"
 	add_child(UI.flow([
 		UI.lbl("Lato casella (px)", 18, UI.DIM), cell_spin,
@@ -550,8 +550,8 @@ class MapView extends Control:
 		else:
 			draw_rect(Rect2(o, Vector2(n.x, n.y) * c), Color(0, 0, 0, 0.35), false, 1.0)
 		# walls and low obstacles: plain to see while painting, faint otherwise
-		for kind in [["walls", Color(0.85, 0.2, 0.15)], ["low", Color(0.95, 0.7, 0.2)]]:
-			for k in mp.get(kind[0], []):
+		for kind in [["walls", Color(0.85, 0.2, 0.15)], ["low", Color(0.95, 0.7, 0.2)], ["tall", Color(0.35, 0.8, 0.35)], ["gaps", Color(0.35, 0.55, 1.0)]]:
+			for k in (MapSight.gaps(mp) if kind[0] == "gaps" else mp.get(kind[0], [])):
 				var w := str(k).split(",")
 				var wr := Rect2(o + Vector2(int(w[0]), int(w[1])) * c, Vector2(c, c)).grow(-1.0)
 				if paint != "":
@@ -565,6 +565,13 @@ class MapView extends Control:
 				draw_line(r0.position + Vector2(s * c / 3.0, 0), r0.position + Vector2(0, s * c / 3.0), Color(0.24, 0.11, 0.02, 0.6), 1.0)
 			for s in [1, 2]:
 				draw_line(r0.position + Vector2(c, s * c / 3.0), r0.position + Vector2(s * c / 3.0, c), Color(0.24, 0.11, 0.02, 0.6), 1.0)
+		# places of the scene, for the master only (never sent to the phones)
+		for s in mp.get("signs", []):
+			var at := _to_screen(Vector2(float(s.x) + 0.5, float(s.y) + 0.5))
+			var fs := int(clampf(c * 0.36, 11, 20))
+			var w: float = ThemeDB.fallback_font.get_string_size(str(s.t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_rect(Rect2(at - Vector2(w / 2.0 + 4, fs * 0.75), Vector2(w + 8, fs * 1.5)), Color(0, 0, 0, 0.6))
+			draw_string(ThemeDB.fallback_font, at + Vector2(-w / 2.0, fs * 0.36), str(s.t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.93, 0.7))
 		var st: GameState = app.state
 		var cur_ref := ""
 		if bool(st.ini().active):
