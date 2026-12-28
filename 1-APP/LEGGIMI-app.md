@@ -154,7 +154,7 @@ si possono ritoccare se la "sensazione" non convince.
 | Scheda | Cosa fa |
 |---|---|
 | **Dadi** | Dadi 3D, modificatore, vantaggio/svantaggio, interruttore Tiro pubblico / Tiro segreto, chi tira e motivo |
-| **Iniziativa** | Nuovo combattimento, tiri automatici dei mostri, richiesta ai giocatori, classifica con punteggi, turno successivo, round, danni e cure, pannello del turno (azione, bersagli, tiro con tutti gli effetti) |
+| **Iniziativa** | Nuovo combattimento con iniziativa automatica, ordine dei turni, round, danni e cure, pannello del turno (azione, bersagli, un pulsante per tirare e applicare tutto), turni dei nemici giocati dall'app |
 | **Giocatori** | Telefoni collegati, schede dei personaggi, passaggio di livello, richieste di tiro in attesa |
 | **Messaggi** | Fogli da mostrare ai giocatori (lettere, ritratti, simboli) e messaggi privati con ciascuno |
 | **Bestiario** | Mostri e PNG con CA, PF, iniziativa e note; duplicazione (Goblin 1, Goblin 2…); rivela ai giocatori |
@@ -168,7 +168,7 @@ si possono ritoccare se la "sensazione" non convince.
 |---|---|
 | **Dadi** | Dadi 3D, scorciatoie per abilità, tiri salvezza, attacchi e iniziativa, con il modificatore preso dalla scheda |
 | **Scheda** | Caratteristiche, competenze, PF, CA, attacchi, privilegi e note, modificabili; il pulsante per salire di livello quando il master dà il via |
-| **Iniziativa** | Ordine dei turni, con il proprio turno evidenziato; nel proprio turno il pannello "Cosa fai?" (anche nella scheda Dadi) |
+| **Iniziativa** | Ordine dei turni, con il proprio turno evidenziato; nel proprio turno il pannello "Tocca a te" (anche nella scheda Dadi) |
 | **Mappa** | La mappa in gioco: si muove la propria pedina, si misura, si aprono le porte, si segnala un punto, si disegna, si accende la propria luce. Con la visione limitata si vede solo quello che vede il personaggio |
 | **Missioni** | Solo le missioni e le prove rese visibili dal master |
 | **Registro** | Tiri pubblici del gruppo |
@@ -282,11 +282,10 @@ In alternativa, un'immagine JPG quadrata in `web/img/p/` con il nome del persona
 
 Animazioni:
 - quando cambia il turno compare un banner con il nome (e il ritratto) di chi deve agire;
-- la riga di chi agisce ha un bagliore dorato che pulsa;
+- la riga di chi agisce è evidenziata in arancione;
 - quando qualcuno subisce danni la sua riga lampeggia di rosso e trema, di verde se viene curato;
 - con un 20 naturale lo schermo si illumina d'oro e il tavolo trema, con un 1 naturale si tinge di rosso;
 - sul telefono i PF pulsano quando sono sotto la metà; a 0 compare un teschio;
-- sullo schermo condiviso le candele sullo sfondo tremolano.
 
 Se il telefono è impostato per ridurre le animazioni, gli effetti in movimento vengono disattivati.
 
@@ -410,12 +409,14 @@ Per le campagne fatte di una mappa del mondo a caselle, con un evento per casell
 
 ## Pannello del turno (Iniziativa)
 Durante un combattimento, in cima alla scheda Iniziativa c'è il pannello di chi ha il turno.
-- **Cosa fa**: un pulsante per ogni azione. Per un personaggio sono gli attacchi della scheda e gli incantesimi preparati (numeri presi dalla scheda: bonus d'attacco, CD, caratteristica da incantatore). Per un mostro sono gli attacchi letti dalle note del Bestiario ("Scimitarra +4, 1d6+2", "Due attacchi", "Soffio... TS Des CD 13", "Incantesimi CD 14: ..."). L'ultima voce, "Azione personalizzata", si compila a mano.
+- **Avvio**: con "Nuovo combattimento" l'app tira l'iniziativa dei mostri e la chiede ai telefoni. Quando tutti hanno un punteggio il primo turno parte da solo. "Tira per chi manca" completa chi non risponde.
+- **Turni dei nemici**: "Gioca il turno di..." fa muovere il mostro, sceglie bersaglio e attacco e tira. Con la spunta "Tutti i nemici giocano da soli" l'app gioca i loro turni uno dopo l'altro e si ferma sul prossimo personaggio. Il pulsante "Alleato/Nemico" cambia la parte di un mostro.
+- **Cosa fa**: le azioni sono divise in schede: Attacchi, Incantesimi, Capacità, Altre azioni, Libera. Per un personaggio sono gli attacchi della scheda e gli incantesimi preparati (numeri presi dalla scheda: bonus d'attacco, CD, caratteristica da incantatore). Per un mostro sono gli attacchi letti dalle note del Bestiario ("Scimitarra +4, 1d6+2", "Due attacchi", "Soffio... TS Des CD 13", "Incantesimi CD 14: ..."). "Libera" si compila a mano.
 - **Armi**: l'app conosce le 38 armi del manuale 2024, in italiano e in inglese: tipo di danno, portata, gittata (svantaggio oltre quella normale, rifiuto oltre la massima), armi da lancio usate in mischia o tirate, leggere (secondo attacco con l'azione bonus), pesanti (svantaggio con meno di 13), con ricarica (un colpo per azione). Danni e bonus restano quelli della scheda. Tutti possono anche fare **Colpo senz'armi**, **Afferrare** e **Spingere a terra**.
 - **Padronanze delle armi** (barbaro, guerriero, paladino, ranger e ladro, con tutte le armi della scheda): Falciare attacca anche un secondo nemico vicino al primo, Colpo di striscio ferisce anche mancando, Graffiare rende gratuito il secondo colpo con l'arma leggera, Spingere sposta la pedina di 3 m (si sceglie prima di tirare; muri e pedine la fermano), Fiaccare dà svantaggio al prossimo attacco del nemico, Rallentare toglie 3 m, Rovesciare chiede un TS Costituzione o butta a terra, Vessare dà vantaggio al prossimo attacco. Chi non ha la padronanza di un'arma scrive "senza padronanza" nel nome dell'attacco; chi l'ha da un talento scrive "padronanza".
 - **Attacco furtivo**: il ladro lo aggiunge da solo una volta per turno, con un'arma accurata o a distanza, se ha vantaggio o un compagno accanto al bersaglio. I dadi seguono il livello da ladro (nei multiclasse scrivi "Guerriero 2 / Ladro 3"). Senza mappa l'app dà per buono che il compagno sia vicino. Se la scheda ha già un attacco chiamato "Attacco furtivo" l'app non lo aggiunge.
 - **Schivata**: fino al tuo prossimo turno chi ti attacca ha svantaggio e tu hai vantaggio ai TS su Destrezza. Finisce se sei afferrato, trattenuto o non puoi agire. Il monaco che ha già usato l'azione può schivare con l'azione bonus e 1 punto focus.
-- **Scatto e Disimpegno**: sul telefono sono in "Movimento", sul PC del master tra i pulsanti di "Cosa fa", anche per i mostri. Scatto raddoppia il movimento del turno, Disimpegno evita gli attacchi di opportunità. Usano l'azione; ladro e monaco dal 2° livello, se l'hanno già usata, usano l'azione bonus.
+- **Scatto e Disimpegno**: sono tra le "Altre azioni", anche per i mostri. Scatto raddoppia il movimento del turno, Disimpegno evita gli attacchi di opportunità. Usano l'azione; ladro e monaco dal 2° livello, se l'hanno già usata, usano l'azione bonus.
 - **Aiuto**: scegli un nemico entro 1,5 m; il prossimo attacco di un compagno contro di lui ha vantaggio. Per aiutare in una prova basta scegliere Vantaggio sui dadi. Se un compagno è a terra compare anche **Soccorri**: prova di Medicina CD 10 per stabilizzarlo.
 - **Ira** (la Furia del barbaro): azione bonus, consuma un uso. Metà danni contundenti, perforanti e taglienti, danni in più con le armi di Forza (+2, +3 dal 9° livello, +4 dal 16°), vantaggio ai TS su Forza, niente incantesimi né concentrazione. Dura fino alla fine del tuo prossimo turno e si prolunga da sola se attacchi un nemico, oppure con l'azione bonus "Ira: prolunga". L'app non controlla se porti un'armatura pesante.
 - **Reazioni fuori turno**: quando un nemico agisce e una tua reazione cambierebbe l'esito, il telefono vibra e chiede che cosa fare. La stessa domanda compare in basso sul PC del master, che può rispondere al posto del giocatore. I dadi del nemico restano quelli già tirati. L'app chiede per:
@@ -426,13 +427,16 @@ Durante un combattimento, in cima alla scheda Iniziativa c'è il pannello di chi
   - **attacco di opportunità** del personaggio, quando un nemico esce dalla portata della sua arma. Vale quando il mostro si muove nel suo turno, anche trascinato dal master sulla mappa. I mostri con "Fuga agile" o "Disimpegno" nelle note non lo provocano.
 - Ogni personaggio ha una reazione per round. Gli incantesimi devono essere preparati e serve uno slot libero. In Dnd The Game chi non risponde entro 20 secondi non reagisce; con il master umano non c'è limite di tempo e cambiare turno vale come "nessuna reazione".
 - **Restano a mano**: munizioni, danno a due mani delle armi versatili (si scrive sulla scheda), Nascondersi, Preparare un'azione, liberarsi da una presa, Caduta morbida, le reazioni date da talenti e sottoclassi (Protezione, Rappresaglia…) e quelle dei mostri (Parata, il loro Controincantesimo).
-- **Dettagli**: prima di tirare si può cambiare tutto: tipo di tiro (per colpire, tiro salvezza, colpisce sempre, cura, solo effetto), bonus, numero di attacchi, vantaggio, CD e caratteristica del TS, metà danni se superato, danni e tipo (anche un secondo tipo), condizione applicata, slot da spendere.
-- **Su chi**: si spuntano i bersagli, con CA e PF. Per le aree (palla di fuoco, soffio) si spuntano tutti quelli presi. Il pannello propone da solo il primo nemico in piedi, l'alleato più ferito per una cura, sé stessi per un potenziamento.
-- **ESEGUI: TIRA I DADI** fa tutto: tiro per colpire contro la CA (20 critico, colpo in mischia su paralizzato o privo di sensi critico), vantaggio automatico per le condizioni (prono, accecato, trattenuto...), tiri salvezza dei bersagli con metà danni, resistenze e immunità, condizioni applicate, slot spesi (rifiuta se finiti), livelli superiori (dadi in più, dardi in più), concentrazione (sostituita da un nuovo incantesimo, prova di Costituzione quando il concentrato subisce danni, fine a 0 PF), cure anche da 0 PF. Ogni tiro finisce nel registro e sul telefono come gli altri.
+- **Ritocca i numeri**: di solito non serve. Prima di tirare apre tutti i dettagli: tipo di tiro (per colpire, tiro salvezza, colpisce sempre, cura, solo effetto), bonus, numero di attacchi, vantaggio, CD e caratteristica del TS, metà danni se superato, danni e tipo (anche un secondo tipo), condizione applicata.
+- **Su chi**: il bersaglio è già scelto: il nemico in vista più vicino, l'alleato più ferito per una cura, sé stessi per un potenziamento. Un tocco lo cambia. Per le aree (palla di fuoco, cono, muro) con una mappa in gioco l'app mette la sagoma dove prende più nemici cercando di evitare gli alleati; si può spostare.
+- **Il pulsante grande** ("Spada lunga su Orco") fa tutto: tiro per colpire contro la CA (20 critico, colpo in mischia su paralizzato o privo di sensi critico), vantaggio automatico per le condizioni (prono, accecato, trattenuto...), tiri salvezza dei bersagli con metà danni, resistenze e immunità, condizioni applicate, slot spesi (rifiuta se finiti), livelli superiori (dadi in più, dardi in più), concentrazione (sostituita da un nuovo incantesimo, prova di Costituzione quando il concentrato subisce danni, fine a 0 PF), cure anche da 0 PF. Ogni tiro finisce nel registro e sul telefono come gli altri.
+- Dopo un colpo che lo permette compare un pulsante in più, per esempio "aggiungi Punizione divina".
 - Il riepilogo resta sotto il pulsante fino all'azione successiva; "Fine concentrazione" chiude a mano un incantesimo in corso.
 - **Incantesimi**: l'app conosce i 390 del Manuale del Giocatore 2024, dai trucchetti al 9° livello, con nomi italiani e inglesi. I numeri dei 339 che stanno nel System Reference Document 5.2 sono stati confrontati con quel testo; gli altri 51 (per esempio Braccia di Hadar, Punizione tonante, Parola radiosa) non hanno un testo aperto con cui confrontarli: al primo uso date un'occhiata al manuale.
 - **Effetti che durano**: Benedizione, Anatema, Velocità, Lentezza, Scudo, Marchio del cacciatore, Fuoco fatato e simili cambiano da soli tiri, CA, velocità e danni, e si leggono accanto al nome. Le condizioni legate alla concentrazione spariscono quando finisce; chi può ritentare il tiro salvezza a fine turno lo fa in automatico; chi dorme o è affascinato si riprende se viene ferito. Un incantesimo che si ripete (Raggio di luna, Arma spirituale) compare come "(continua)" e non spende altri slot.
-- **Decide ancora il master**: gli incantesimi senza un effetto sui dadi (illusioni, viaggi, evocazioni da aggiungere come alleati, muri da disegnare sulla mappa) mostrano solo un promemoria. Le aree che restano a terra vanno riapplicate a chi vi entra. Le reazioni più comuni vengono chieste al giocatore (vedi "Reazioni fuori turno").
+- **Zone sulla mappa**: Muro di fuoco, Nube di nebbia, Raggio di luna e simili restano disegnati sulla mappa di tutti. L'app applica da sola tiri salvezza e danni a chi vi entra o vi resta, e le toglie quando finisce la concentrazione.
+- **Evocazioni**: famiglio, spiriti e altre creature evocate arrivano già con i loro numeri, la pedina e il posto in iniziativa, e se ne vanno con l'incantesimo.
+- **Decide ancora il master**: 104 incantesimi su 390 non hanno un effetto sui numeri che un'app possa applicare (illusioni, divinazioni, viaggi, messaggi, per esempio Illusione minore, Individuazione del magico, Teletrasporto, Desiderio). L'app spende lo slot, segue la concentrazione e mostra un promemoria; il risultato lo racconta il master. Le reazioni più comuni vengono chieste al giocatore (vedi "Reazioni fuori turno").
 
 ### Effetti visivi
 Quando qualcuno agisce, la mappa mostra il colpo: fendente, freccia, raggio, esplosione con la sua area, cura, nel colore del tipo di danno; poi i numeri sopra i bersagli. Le pedine scivolano da una casella all'altra. Si vede sulla mappa del master, su quella dei telefoni e sullo schermo condiviso, che prima lascia finire i dadi. Il telefono di chi viene colpito o curato mostra il numero a tutto schermo e vibra. I nemici non rivelati non compaiono. Chi ha chiesto al telefono di ridurre le animazioni vede solo i numeri.
@@ -447,10 +451,12 @@ Facoltativo, spento all'inizio. Dà a ogni personaggio un tempo per fare la prop
 - Mostri e personaggi a terra non hanno timer.
 
 ### Il pannello sul telefono del giocatore
-Quando tocca al suo personaggio, il giocatore trova lo stesso pannello in cima alle schede Dadi e Iniziativa: "Cosa fai?".
-- Sceglie l'attacco o l'incantesimo preparato (numeri presi dalla sua scheda), lo slot da usare, il vantaggio (Auto lascia decidere alle condizioni) e su chi: i nemici che il master ha mostrato e gli alleati, senza CA né PF dei mostri.
-- "TIRA!" manda l'azione al tavolo: i dadi li tira l'app del master e applica tutto come dal pannello del master. Il giocatore vede il riepilogo senza i numeri segreti dei mostri (CA, PF, bonus); il master vede il riepilogo completo nel suo pannello, segnato "dal telefono".
-- Fuori dal proprio turno, o a 0 PF, il pannello non c'è. L'azione personalizzata e gli incantesimi non preparati restano al master. Se è concentrato, il giocatore può chiudere la concentrazione con "Fine".
+Quando tocca al suo personaggio, il giocatore trova lo stesso pannello in cima alle schede Dadi e Iniziativa: "Tocca a te".
+- Attacco e bersaglio sono già scelti: se vanno bene basta un tocco sul pulsante in basso. "Cambia" apre l'elenco delle azioni; si possono cambiare anche lo slot e il bersaglio, tra i nemici che il master ha mostrato e gli alleati, senza CA né PF dei mostri.
+- **Mira sulla mappa**: per un incantesimo ad area la sagoma è già piazzata. Si apre la mappa, si tocca un altro punto per spostarla, poi "Lancia".
+- Il pulsante manda l'azione al tavolo: i dadi li tira l'app del master e applica tutto come dal pannello del master. Il giocatore vede il riepilogo senza i numeri segreti dei mostri (CA, PF, bonus); il master vede il riepilogo completo nel suo pannello, segnato "dal telefono".
+- **Fine turno** passa al prossimo direttamente dal telefono; se l'azione è ancora libera l'app chiede conferma.
+- Fuori dal proprio turno, o a 0 PF, il pannello non c'è. L'azione libera e gli incantesimi non preparati restano al master. Se è concentrato, il giocatore può chiudere la concentrazione con "Fine".
 
 ## Dnd The Game: il master lo fa il computer
 
