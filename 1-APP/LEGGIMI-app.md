@@ -390,6 +390,15 @@ Durante un combattimento, in cima alla scheda Iniziativa c'è il pannello di chi
 ### Effetti visivi
 Quando qualcuno agisce, la mappa mostra il colpo: fendente, freccia, raggio, esplosione con la sua area, cura, nel colore del tipo di danno; poi i numeri sopra i bersagli. Le pedine scivolano da una casella all'altra. Si vede sulla mappa del master, su quella dei telefoni e sullo schermo condiviso, che prima lascia finire i dadi. Il telefono di chi viene colpito o curato mostra il numero a tutto schermo e vibra. I nemici non rivelati non compaiono. Chi ha chiesto al telefono di ridurre le animazioni vede solo i numeri.
 
+### Timer del turno
+Facoltativo, spento all'inizio. Dà a ogni personaggio un tempo per fare la propria mossa: 30 o 45 secondi, 1 minuto, 1 e mezzo, 2, 3 o 5 minuti.
+- **Dove si accende**: nel programma del master nella scheda Iniziativa (**Timer del turno**); in Dnd The Game in **Impostazioni**, in cima. Resta salvato con la campagna.
+- **Dove si vede**: in alto su tutti i telefoni e sullo schermo condiviso. Agli ultimi 10 secondi diventa rosso e il telefono di chi gioca vibra e suona (su iPhone solo il suono).
+- **Allo scadere** il turno passa da solo. Togliendo la spunta **Allo scadere passa il turno** arriva solo l'avviso e il turno resta aperto.
+- **Pausa** e **+30 secondi** accanto al conto, per regole da chiarire o decisioni difficili.
+- **Quando si ferma da solo**: mentre qualcuno decide una reazione e, in Dnd The Game, mentre il narratore scrive o parla. Se riapri una campagna a metà di uno scontro il conto parte in pausa.
+- Mostri e personaggi a terra non hanno timer.
+
 ### Il pannello sul telefono del giocatore
 Quando tocca al suo personaggio, il giocatore trova lo stesso pannello in cima alle schede Dadi e Iniziativa: "Cosa fai?".
 - Sceglie l'attacco o l'incantesimo preparato (numeri presi dalla sua scheda), lo slot da usare, il vantaggio (Auto lascia decidere alle condizioni) e su chi: i nemici che il master ha mostrato e gli alleati, senza CA né PF dei mostri.
