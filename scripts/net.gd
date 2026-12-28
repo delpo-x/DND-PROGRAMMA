@@ -697,6 +697,8 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 		"act":
 			# turn panel of the phone: action, targets, roll with every effect
 			if c.role == "player" and c.char_id != "":
+				# the area they drew on the map tells where the spell starts
+				msg["shape"] = measures.get(id, {}).get("m", {})
 				var res := Actions.phone_act(state, c.char_id, msg)
 				if not res.ok:
 					send(id, {"t": "toast", "text": str(res.error)})

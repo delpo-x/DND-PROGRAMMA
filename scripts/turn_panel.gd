@@ -156,6 +156,8 @@ func _choose(a: Dictionary) -> void:
 	if mode == "effect" and str(a.cond) == "" and str(a.name).to_lower().contains("anatema"):
 		friendly = false
 	if int(a.targets) == 0 and not friendly:
+		for ref in app.tab_map.view.caught():
+			p_targets[ref] = true
 		return
 	if friendly and mode != "heal":
 		p_targets[p_actor] = true
@@ -172,7 +174,7 @@ func _choose(a: Dictionary) -> void:
 			if ally and ratio < best_ratio:
 				best = c.ref
 				best_ratio = ratio
-		elif not ally and int(e.hp) > 0 and best == "":
+		elif not ally and int(e.hp) > 0 and best == "" and st.sees(p_actor, c.ref):
 			best = c.ref
 	if best != "":
 		p_targets[best] = true
@@ -293,6 +295,9 @@ func _targets_box(actor_id: String) -> Control:
 		var txt := "%s  CA %d  PF %d/%d" % [e.name, int(e.ac), int(e.hp), int(e.hp_max)]
 		if ref == actor_id:
 			txt += "  (sé)"
+		elif st.map_dist_m(actor_id, ref) >= 0:
+			var cov := MapSight.cover(st.find_map(str(st.data.map_active)), st.map_pos(actor_id), st.map_pos(ref))
+			txt += "  %s m%s" % [GameState._m(st.map_dist_m(actor_id, ref)), (", " + str(MapSight.NAMES[cov])) if cov > 0 else ""]
 		var cb := UI.check(txt, p_targets.has(ref), _toggle_target.bind(ref))
 		if int(e.hp) <= 0:
 			cb.modulate = Color(1, 1, 1, 0.5)
@@ -302,7 +307,7 @@ func _targets_box(actor_id: String) -> Control:
 	var col := UI.vbox([UI.lbl(hint, 18, UI.DIM), f], 4)
 	if str(p_edit.mode) == "attack" and p_targets.size() == 1 and p_adv == "auto":
 		var t := st.find_entity(str(p_targets.keys()[0]))
-		var aa := Actions.auto_adv(st.find_entity(actor_id), t, bool(p_edit.get("ranged", false)))
+		var aa := Actions.auto_adv(st.find_entity(actor_id), t, bool(p_edit.get("ranged", false)), Actions.map_check(st, actor_id, p_edit, str(p_targets.keys()[0]))[1])
 		if int(aa[0]) != 0:
 			col.add_child(UI.lbl("Tirerà con %s (%s)" % ["vantaggio" if int(aa[0]) > 0 else "svantaggio", ", ".join(aa[1])], 17, UI.GOLD))
 	return col
@@ -338,7 +343,7 @@ func _execute() -> void:
 		if p_targets.has(c.ref):
 			targets.append(c.ref)
 	var actor_name := str(st.find_entity(p_actor).get("name", "?"))
-	var res := Actions.resolve(st, p_actor, p_edit, targets, {"adv": p_adv, "slot": p_slot})
+	var res := Actions.resolve(st, p_actor, p_edit, targets, {"adv": p_adv, "slot": p_slot, "shape": app.tab_map.view.shape()})
 	if not res.ok:
 		app.toast(str(res.error))
 		return

@@ -2223,25 +2223,25 @@ func monster_turn(ref: String) -> void:
 ## Returns {line, dash}.
 func _monster_move(ref: String, a: Dictionary, targets: Array) -> Dictionary:
 	var none := {"line": "", "dash": false}
-	if targets.is_empty() or str(a.get("mode", "")) != "attack":
-		return none  # spells and areas: where they land is up to the story
+	if targets.is_empty() or (str(a.get("mode", "")) != "attack" and int(a.get("targets", 1)) == 0):
+		return none  # areas: where they land is up to the story
 	var tid := str(targets[0])
 	var d0 := state.map_dist_m(ref, tid)
 	if d0 < 0:
 		return none
-	var ranged := bool(a.get("ranged", false))
+	var ranged := bool(a.get("ranged", false)) or str(a.get("mode", "")) != "attack"
 	var want := 0
 	if ranged:
 		var r := Actions.range_of(a)
 		want = maxi(1, int(float(r[0]) / 1.5)) if r.size() == 2 else 16
 	else:
 		want = 2 if Actions.is_reach(a) else 1
-	if d0 <= want * 1.5 + 0.01:
+	if d0 <= want * 1.5 + 0.01 and state.sees(ref, tid):
 		return none
 	var m: Dictionary = state.find_entity(ref)
 	var tname := str(state.find_entity(tid).get("name", "?"))
 	var spent := state.monster_approach(ref, tid, want)
-	if not ranged and state.map_dist_m(ref, tid) > want * 1.5 + 0.01:
+	if not state.sees(ref, tid) or (not ranged and state.map_dist_m(ref, tid) > want * 1.5 + 0.01):
 		state.set_turn_flag("dash", ref)
 		spent += state.monster_approach(ref, tid, want)
 		return {"line": "%s corre verso %s (Scatto, %s m)." % [m.name, tname, GameState._m(1.5 * spent)], "dash": true}
@@ -2276,6 +2276,9 @@ func _battle_map() -> void:
 		if not mp.has("blocked"):
 			mp["blocked"] = info.blocked
 			mp["difficult"] = info.difficult
+		if not mp.has("walls"):
+			mp["walls"] = info.walls
+			mp["low"] = info.low
 	mp.tokens = []
 	var n := GameState.map_size(mp)
 	var pcs: Array = []

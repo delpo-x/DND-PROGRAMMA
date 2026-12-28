@@ -8,7 +8,7 @@ win.window = win;
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'mapview.js'), 'utf8'), win);
 let bad = 0;
 for (const c of JSON.parse(fs.readFileSync(path.join(__dirname, 'measure_cases.json'), 'utf8'))) {
-  const a = win.MapMeasure.area(c.m);
+  const a = win.MapMeasure.on({ cols: 99, rows: 99, walls: c.walls || [] }, c.m);
   const cells = Object.keys(a.cells).sort().join(' ');
   const ok = a.len === c.len && cells === c.cells.slice().sort().join(' ');
   if (!ok) bad++;

@@ -64,7 +64,7 @@ func _init() -> void:
 	var by_name := {}
 	for x in acts:
 		by_name[x.name] = x
-	check("wizard actions", by_name.size() == 6 and acts[0].name == "Pugnale" and acts[-1].name == "Azione personalizzata", names(acts))
+	check("wizard actions", by_name.size() == 9 and acts[0].name == "Pugnale" and acts[-1].name == "Azione personalizzata", names(acts))
 	check("unknown spell kept as manual effect", by_name["Teletrasporto inventato"].mode == "effect")
 	var fireball: Dictionary = by_name["Palla di fuoco"]
 	check("fireball numbers from the sheet (CD 8+3+4)", fireball.dc == 15 and fireball.mode == "save" and fireball.half, fireball.dc)
@@ -148,7 +148,7 @@ func _init() -> void:
 		p2.next_turn()
 	var tr: Dictionary = p2.player_view(hero.id).turn
 	var tnames: Array = tr.targets.map(func(t): return t.name)
-	check("my turn: attacks and prepared spells only", names(tr.actions) == ["Spada lunga", "Dardo incantato"], names(tr.actions))
+	check("my turn: attacks, prepared spells, bare hands", names(tr.actions) == ["Spada lunga", "Dardo incantato", "Colpo senz'armi", "Afferrare", "Spingere a terra"], names(tr.actions))
 	check("hidden monster not offered, no AC/HP sent", tnames.has("Orco") and not tnames.has("Ombra") and not tr.targets[0].has("hp") and not tr.targets[0].has("ac"), tnames)
 	check("hidden monster can't be hit", not Actions.phone_act(p2, hero.id, {"i": 0, "name": "Spada lunga", "targets": [spy.id]}).ok)
 	check("stale action refused", not Actions.phone_act(p2, hero.id, {"i": 0, "name": "Altro", "targets": [orc.id]}).ok)

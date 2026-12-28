@@ -13,6 +13,7 @@ var oy_spin: SpinBox
 var grid_chk: CheckBox
 var view: MapView
 var tool_opt: OptionButton
+var paint_opt: OptionButton
 var share_chk: CheckBox
 var measure_lbl: Label
 var side: VBoxContainer
@@ -44,11 +45,14 @@ func setup(a) -> void:
 	tool_opt.accessibility_name = "Strumento sulla mappa"
 	share_chk = UI.check("Misure visibili ai giocatori", true, func(_on): _share())
 	measure_lbl = UI.lbl("", 18, UI.GOLD)
+	paint_opt = UI.option(["Disegna terreno: no", "Muro (ferma tutto)", "Riparo basso (mezza copertura)", "Terreno difficile", "Cancella terreno"], 0,
+		func(i): view.set_paint(["", "wall", "low", "difficult", "clear"][i]), 260)
+	paint_opt.accessibility_name = "Disegna terreno sulla mappa"
 	add_child(UI.flow([
 		UI.lbl("Lato casella (px)", 18, UI.DIM), cell_spin,
 		UI.lbl("Inizio X", 18, UI.DIM), ox_spin, UI.lbl("Y", 18, UI.DIM), oy_spin,
 		UI.btn("Rileva griglia", _detect, 48), grid_chk,
-		UI.check("Segna terreno difficile", false, func(on): view.paint_difficult = on),
+		paint_opt,
 		UI.named(UI.btn("−", func(): view.zoom_by(1.0 / 1.25), 48, 48), "Rimpicciolisci la mappa"),
 		UI.named(UI.btn("+", func(): view.zoom_by(1.25), 48, 48), "Ingrandisci la mappa"),
 		UI.btn("Adatta", func(): view.fit(), 48),
@@ -89,6 +93,9 @@ func _fspin(minv: float, maxv: float, step: float, cb: Callable) -> SpinBox:
 func _on_tool(i: int) -> void:
 	view.tool = "" if i == 0 else str(MapMeasure.KINDS[i - 1])
 	view.measure = {}
+	if view.tool != "":
+		paint_opt.select(0)
+		view.paint = ""
 	view.queue_redraw()
 	_share()
 
@@ -340,7 +347,8 @@ class MapView extends Control:
 	var drag_pos := Vector2.ZERO
 	var panning := false
 	var moved := 0.0
-	var paint_difficult := false  # a click marks or clears difficult terrain
+	var paint := ""               # ground being painted: wall, low, difficult, clear
+	var _painting := false
 	var tool := ""                # MapMeasure kind being used, "" = move the pieces
 	var measure := {}             # {k, x0, y0, x1, y1} of the master
 	var remote := {}              # peer -> {who, m, until} drawn on the phones
@@ -363,11 +371,33 @@ class MapView extends Control:
 	func _to_screen(b: Vector2) -> Vector2:
 		return pan + (_origin() + b * _cell()) * zoom
 
+	func set_paint(kind: String) -> void:
+		paint = kind
+		queue_redraw()
+
+	func _paint_at(p: Vector2) -> void:
+		var sq := square_at(p)
+		app.state.set_terrain(str(mp.id), sq.x, sq.y, "" if paint == "clear" else paint)
+		queue_redraw()
+
+	## The area drawn by the master on the map in play, {} when there is none.
+	func shape() -> Dictionary:
+		var live: bool = not mp.is_empty() and str(mp.id) == str(app.state.data.get("map_active", ""))
+		return measure if live and not measure.is_empty() and str(measure.k) != "line" else {}
+
+	## Pieces caught by it.
+	func caught() -> Array:
+		var m := shape()
+		if m.is_empty():
+			return []
+		var cells: Array = MapSight.area(mp, m).cells
+		return mp.tokens.filter(func(t): return cells.has(Vector2i(int(t.x), int(t.y)))).map(func(t): return str(t.ref))
+
 	## "Cono 9 m: prende Aria, Goblin" (every piece, hidden ones too: master only).
 	func measure_text(m: Dictionary) -> String:
 		if m.is_empty() or mp.is_empty():
 			return ""
-		var a := MapMeasure.area(m.k, MapMeasure.from(m), MapMeasure.to(m))
+		var a := MapSight.area(mp, m)
 		var txt := "%s %s m" % [MapMeasure.NAMES[m.k], GameState._m(a.m)]
 		if m.k == "line":
 			return txt + (" (1 casella)" if a.len == 1 else " (%d caselle)" % a.len)
@@ -381,7 +411,7 @@ class MapView extends Control:
 	func _draw_measure(m: Dictionary, col: Color, who: String) -> void:
 		var a := MapMeasure.from(m)
 		var b := MapMeasure.to(m)
-		var ar := MapMeasure.area(m.k, a, b)
+		var ar := MapSight.area(mp, m)
 		var n := GameState.map_size(mp)
 		var c := _cell() * zoom
 		for q in ar.cells:
@@ -488,6 +518,14 @@ class MapView extends Control:
 				draw_line(o + Vector2(0, j * c), o + Vector2(n.x * c, j * c), col, 1.0)
 		else:
 			draw_rect(Rect2(o, Vector2(n.x, n.y) * c), Color(0, 0, 0, 0.35), false, 1.0)
+		# walls and low obstacles: plain to see while painting, faint otherwise
+		for kind in [["walls", Color(0.85, 0.2, 0.15)], ["low", Color(0.95, 0.7, 0.2)]]:
+			for k in mp.get(kind[0], []):
+				var w := str(k).split(",")
+				var wr := Rect2(o + Vector2(int(w[0]), int(w[1])) * c, Vector2(c, c)).grow(-1.0)
+				if paint != "":
+					draw_rect(wr, Color(kind[1], 0.45))
+				draw_rect(wr, Color(kind[1], 0.9 if paint != "" else 0.35), false, 2.0)
 		for k in mp.get("difficult", []):
 			var q := str(k).split(",")
 			var r0 := Rect2(o + Vector2(int(q[0]), int(q[1])) * c, Vector2(c, c))
@@ -588,7 +626,7 @@ class MapView extends Control:
 				zoom_by(1.12, mb.position)
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 				zoom_by(1.0 / 1.12, mb.position)
-			elif mb.button_index == MOUSE_BUTTON_RIGHT and tool != "":
+			elif mb.button_index == MOUSE_BUTTON_RIGHT and (tool != "" or paint != ""):
 				panning = mb.pressed
 			elif mb.button_index == MOUSE_BUTTON_LEFT and tool != "":
 				if mb.pressed:
@@ -600,11 +638,10 @@ class MapView extends Control:
 				var ref := _token_at(mb.position)
 				if ref != "":
 					app.state.remove_token(str(mp.id), ref)
-			elif mb.button_index == MOUSE_BUTTON_LEFT and paint_difficult:
+			elif mb.button_index == MOUSE_BUTTON_LEFT and paint != "":
+				_painting = mb.pressed
 				if mb.pressed:
-					var sq := square_at(mb.position)
-					app.state.toggle_difficult(str(mp.id), sq.x, sq.y)
-					queue_redraw()
+					_paint_at(mb.position)
 			elif mb.button_index == MOUSE_BUTTON_LEFT:
 				if mb.pressed:
 					moved = 0.0
@@ -631,6 +668,8 @@ class MapView extends Control:
 			moved += mm.relative.length()
 			if _measuring:
 				_measure_to(mm.position)
+			elif _painting:
+				_paint_at(mm.position)
 			elif drag_ref != "":
 				drag_pos = mm.position
 				queue_redraw()

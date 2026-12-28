@@ -36,7 +36,7 @@ const SPELLS: Array = [
 	["Tocco gelido|chill touch", 0, "attack", "", "1d10", "Necrotico", false, "", 1, false, "", "scale touch", "Se colpisce, non recupera PF fino alla fine del tuo prossimo turno"],
 	["Spruzzo velenoso|poison spray", 0, "attack", "", "1d12", "Veleno", false, "", 1, false, "", "scale", ""],
 	["Produrre fiamma|produce flame", 0, "attack", "", "1d8", "Fuoco", false, "", 1, false, "", "scale", ""],
-	["Frusta di spine|thorn whip", 0, "attack", "", "1d6", "Perforante", false, "", 1, false, "", "scale", "Se colpisce, lo tiri di 3 m verso di te"],
+	["Frusta di spine|thorn whip", 0, "attack", "", "1d6", "Perforante", false, "", 1, false, "", "scale touch", "Se colpisce, lo tiri di 3 m verso di te"],
 	["Deflagrazione occulta|scarica occulta|eldritch blast", 0, "attack", "", "1d10", "Forza", false, "", 1, false, "", "beams", "Un raggio in più al 5°, 11° e 17° livello"],
 	["Fiamma sacra|sacred flame", 0, "save", "DES", "1d8", "Radioso", false, "", 1, false, "", "scale", "La copertura non aiuta"],
 	["Fiotto acido|spruzzo acido|acid splash", 0, "save", "DES", "1d6", "Acido", false, "", 2, false, "", "scale", ""],
@@ -95,6 +95,17 @@ const SPELLS: Array = [
 	["Blocca mostri|hold monster", 5, "save", "SAG", "", "", false, "Paralizzato", 1, true, "", "upn", "Ripete il TS alla fine di ogni suo turno"],
 ]
 
+## Range in metres of the spells aimed at someone (1.5 = touch). Areas that
+## start from the caster and spells on oneself are not here.
+const SPELL_RANGE := {"Dardo di fuoco": 36, "Raggio di gelo": 18, "Spruzzo velenoso": 9, "Produrre fiamma": 18,
+	"Frusta di spine": 9, "Deflagrazione occulta": 36, "Fiamma sacra": 18, "Fiotto acido": 18, "Beffa crudele": 18,
+	"Rintocco dei morti": 18, "Dardo incantato": 36, "Cura ferite": 1.5, "Parola guaritrice": 18, "Dardo tracciante": 36,
+	"Intimorire infernale": 18, "Dardo stregato": 18, "Raggio di malattia": 18, "Charme su persone": 9, "Comando": 18,
+	"Risata incontrollabile": 9, "Benedizione": 9, "Anatema": 9, "Armatura magica": 1.5, "Marchio del cacciatore": 27,
+	"Raggio rovente": 36, "Blocca persone": 18, "Arma spirituale": 18, "Invisibilità": 1.5, "Sfera infuocata": 18,
+	"Freccia acida": 27, "Preghiera di guarigione": 9, "Parola guaritrice di massa": 18, "Lentezza": 36, "Velocità": 9,
+	"Controincantesimo": 18, "Esilio": 9, "Cura ferite di massa": 18, "Blocca mostri": 27}
+
 ## Words of the damage types as they appear in stat blocks (plural too).
 const TYPE_WORDS := [["acid", "Acido"], ["contundent", "Contundente"], ["forza", "Forza"], ["fredd", "Freddo"],
 	["fulmin", "Fulmine"], ["fuoc", "Fuoco"], ["necrotic", "Necrotico"], ["perforant", "Perforante"],
@@ -116,6 +127,7 @@ const COND_WORDS := [["paralizzat", "Paralizzato"], ["trattenut", "Trattenuto"],
 static var _re_attack := RegEx.create_from_string("(?i)([a-zà-ù' ]+?)\\s*\\+(\\d+)\\s*(?:\\([^)]*\\))?\\s*,\\s*(\\d+d\\d+(?:\\s*[+-]\\s*\\d+)?)(?:\\s+(acid\\w*|contundent\\w*|forza|fredd\\w*|fulmin\\w*|fuoco|necrotic\\w*|perforant\\w*|psichic\\w*|radios\\w*|taglient\\w*|tuono|velen\\w*))?(?:\\s*\\+\\s*(\\d+d\\d+)\\s+([a-zà-ù]+))?")
 static var _re_save := RegEx.create_from_string("TS (For|Des|Cos|Int|Sag|Car) CD (\\d+)(?!\\s*\\+)")
 static var _re_dice := RegEx.create_from_string("(\\d+)d(\\d+)(?:\\s*([+-])\\s*(\\d+))?")
+static var _re_reach := RegEx.create_from_string("(?i)(?:portata|reach) (\\d+(?:[.,]\\d+)?) ?(m|ft)")
 static var _re_multi := RegEx.create_from_string("(?i)\\b(due|tre|quattro) attacchi")
 static var _re_spell_dc := RegEx.create_from_string("(?i)incantesimi[^.]*?CD (\\d+)")
 static var _re_terms := RegEx.create_from_string("([+-]?)(\\d+)(?:d(\\d+))?")
@@ -142,6 +154,9 @@ static func type_of_word(w: String) -> String:
 
 
 static func weapon_type(name: String) -> String:
+	var known := Weapons.find(name)
+	if not known.is_empty():
+		return str(known[1])
 	var t := norm(name)
 	for g in WEAPON_TYPES:
 		for w in g[1]:
@@ -233,7 +248,8 @@ static func blank_action() -> Dictionary:
 	return {"name": "Azione personalizzata", "group": "Personalizzata", "mode": "attack", "bonus": 4, "dc": 13,
 		"save": "DES", "dmg": "1d6+2", "type": "", "dmg2": "", "type2": "", "half": true, "cond": "",
 		"times": 1, "targets": 1, "lvl": -1, "upcast": "", "up_times": false, "up_targets": false,
-		"conc": false, "ranged": false, "drain": false, "hit_save": {}, "note": "", "spell_idx": -1}
+		"conc": false, "ranged": false, "drain": false, "hit_save": {}, "note": "", "spell_idx": -1,
+		"reach": 0.0, "range": [], "thrown": false, "props": "", "contest": false}
 
 
 static func find_spell(name: String) -> Array:
@@ -275,6 +291,9 @@ static func spell_action(sp: Array, shown_name: String, level: int, atk: int, dc
 	a.bonus = atk
 	a.dc = dc
 	a.ranged = not flags.contains("touch")
+	var far := float(SPELL_RANGE.get(str(sp[0]).get_slice("|", 0), 0.0))
+	if far > 0.0:
+		a.range = [far, far]
 	a.drain = flags.contains("drain")
 	a.up_times = flags.contains("upt")
 	a.up_targets = flags.contains("upn")
@@ -316,6 +335,7 @@ static func list_for(st, id: String) -> Array:
 			a.dmg = str(at.damage)
 			a.type = weapon_type(a.name)
 			a.ranged = is_ranged(a.name)
+			Weapons.fill(a)
 			out.append(a)
 		var nums: Array = Rules.spell_numbers(e)
 		var atk := int(nums[1]) if nums.size() > 0 else int(e.get("prof", 2))
@@ -332,15 +352,51 @@ static func list_for(st, id: String) -> Array:
 				a.group = "Incantesimi"
 				a.mode = "effect"
 				a.lvl = int(s.lvl)
+				a.ranged = true
 				a.note = "Incantesimo non in archivio: gli effetti vanno applicati a mano (lo slot viene speso)"
 			else:
 				a = spell_action(sp, str(s.name), int(e.get("level", 1)), atk, dc, ab_mod)
 				a.lvl = maxi(int(s.lvl), int(sp[1])) if int(sp[1]) > 0 else 0
 			a.spell_idx = i
 			out.append(a)
+		out.append_array(bare_hands(e))
 	else:
 		out.append_array(parse_monster(str(e.get("notes", ""))))
 	out.append(blank_action())
+	return out
+
+
+## What anybody can do without a weapon (PHB 2024, unarmed strike): hit, grab
+## or knock down. Each takes the place of one attack.
+static func bare_hands(e: Dictionary) -> Array:
+	var str_mod := Rules.mod(e.get("ab", {}).get("FOR", 10))
+	var prof := int(e.get("prof", 2))
+	var out: Array = []
+	var has := false
+	for at in e.get("attacks", []):
+		var n := norm(str(at.name))
+		has = has or n.contains("senz'arm") or n.contains("pugn") and not n.contains("pugnal") or n.contains("unarmed")
+	if not has:
+		var a := blank_action()
+		a.name = "Colpo senz'armi"
+		a.group = "Attacchi"
+		a.bonus = str_mod + prof
+		a.dmg = str(maxi(1, 1 + str_mod))
+		a.type = "Contundente"
+		out.append(a)
+	for m in [["Afferrare", "Afferrato", "Fino a una taglia più grande di te, con una mano libera"], ["Spingere a terra", "Prono", "Fino a una taglia più grande di te"]]:
+		var a := blank_action()
+		a.name = m[0]
+		a.group = "Attacchi"
+		a.mode = "save"
+		a.save = "FOR"
+		a.contest = true  # the target uses the better of Strength and Dexterity
+		a.dc = 8 + str_mod + prof
+		a.dmg = ""
+		a.half = false
+		a.cond = m[1]
+		a.note = m[2]
+		out.append(a)
 	return out
 
 
@@ -375,7 +431,14 @@ static func parse_monster(notes: String) -> Array:
 				if am.get_string(5) != "":
 					a.dmg2 = am.get_string(5)
 					a.type2 = type_of_word(am.get_string(6))
+				Weapons.fill(a)
+				a.thrown = false  # the master picks throw or thrust by the name
 				a.ranged = is_ranged(nm) and not norm(nm).contains(" o ")
+				if not a.ranged:
+					a.range = []
+				var rm := _re_reach.search(sent)
+				if rm:
+					a.reach = float(rm.get_string(1).replace(",", ".")) * (0.3 if rm.get_string(2).begins_with("f") else 1.0)
 				a.times = times
 				var tail := sent.substr(am.get_end())
 				var sm := _re_save.search(tail)
@@ -441,9 +504,17 @@ static func parse_monster(notes: String) -> Array:
 ## farther than 1.5 m, so it is not an automatic critical on a paralysed or
 ## unconscious target.
 static func is_reach(a: Dictionary) -> bool:
+	if float(a.get("reach", 0.0)) > 0.0:
+		return float(a.reach) > 1.5
 	var t := (str(a.get("name", "")) + " " + str(a.get("note", ""))).to_lower()
 	return t.contains("portata 3") or t.contains("portata 4") or t.contains("reach 10") or t.contains("reach 15") \
 		or t.contains("lancia lunga") or t.contains("alabarda") or t.contains("falcione") or t.contains("frusta") or t.contains("picca")
+
+
+## Reach in metres of a melee attack.
+static func reach_m(a: Dictionary) -> float:
+	var r := float(a.get("reach", 0.0))
+	return r if r > 0.0 else (3.0 if is_reach(a) else 1.5)
 
 
 ## Normal and long range in metres written in an attack ("gittata 24/96 m",
@@ -453,36 +524,48 @@ static func range_of(a: Dictionary) -> Array:
 	var re := RegEx.create_from_string("(\\d+(?:[.,]\\d+)?)\\s*/\\s*(\\d+(?:[.,]\\d+)?)\\s*(m\\b|metri|ft|feet|piedi)")
 	var m := re.search(t)
 	if m == null:
-		return []
+		return a.get("range", [])
 	var f := 0.3 if m.get_string(3) in ["ft", "feet", "piedi"] else 1.0
 	return [float(m.get_string(1).replace(",", ".")) * f, float(m.get_string(2).replace(",", ".")) * f]
 
 
-## Checks reach and range on the map in play (only when both pieces are on
-## it). Returns [error, extra disadvantage reasons]. Players get an error when
-## the target is out of reach; monsters only a note (the master moves them).
+## Checks reach, range and walls on the map in play (only when both pieces are
+## on it). Returns [error, extra disadvantage reasons, cover bonus, shot].
+## Players get an error when the target can't be reached; monsters don't (the
+## master moves them). shot: a thrown weapon used beyond its reach is ranged.
 static func map_check(st, actor_id: String, a: Dictionary, tid: String) -> Array:
+	var ranged := bool(a.get("ranged", false))
 	var d: float = st.map_dist_m(actor_id, tid)
 	if d < 0:
-		return ["", []]
+		return ["", [], 0, ranged]
 	var t: Dictionary = st.find_entity(tid)
 	var pc: bool = st.is_pc(actor_id)
 	var dm := GameState._m(d)
-	if not bool(a.get("ranged", false)):
-		var reach := 3.0 if is_reach(a) else 1.5
-		if d > reach + 0.01:
-			return ["%s è a %s m: fuori portata (%s m). Avvicinati prima." % [t.name, dm, GameState._m(reach)] if pc else "", []]
-		return ["", []]
-	var dis: Array = []
+	var me: Vector2i = st.map_pos(actor_id)
+	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
+	var cov := MapSight.cover(mp, me, st.map_pos(tid))
+	if cov == MapSight.TOTAL:
+		if pc:
+			return ["%s è dietro un muro: copertura totale. Spostati per vederlo." % t.name, [], 0, ranged]
+		cov = 5
 	var r := range_of(a)
+	if not ranged:
+		var reach := reach_m(a)
+		if bool(a.get("thrown", false)) and d > reach + 0.01:
+			ranged = true
+		else:
+			if r.size() == 2 and not bool(a.get("thrown", false)):
+				reach = float(r[1])  # a melee spell attack made from afar
+			if d > reach + 0.01:
+				return ["%s è a %s m: fuori portata (%s m). Avvicinati prima." % [t.name, dm, GameState._m(reach)] if pc else "", [], cov, false]
+			return ["", [], cov, false]
+	var dis: Array = []
 	if r.size() == 2:
 		if d > float(r[1]) + 0.01:
-			return ["%s è a %s m: oltre la gittata massima (%s m)." % [t.name, dm, GameState._m(r[1])] if pc else "", []]
+			return ["%s è a %s m: oltre la gittata massima (%s m)." % [t.name, dm, GameState._m(r[1])] if pc else "", [], cov, true]
 		if d > float(r[0]) + 0.01:
 			dis.append("oltre la gittata normale (%s m)" % GameState._m(r[0]))
 	# PHB: a ranged attack with an enemy within 1.5 m that can act
-	var me: Vector2i = st.map_pos(actor_id)
-	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	for tok in mp.get("tokens", []):
 		var o: Dictionary = st.find_entity(str(tok.ref))
 		if o.is_empty() or str(tok.ref) == actor_id or st.is_pc(str(tok.ref)) == pc or int(o.get("hp", 0)) <= 0:
@@ -495,7 +578,48 @@ static func map_check(st, actor_id: String, a: Dictionary, tid: String) -> Array
 			if free:
 				dis.append("nemico a 1,5 m (%s)" % o.name)
 				break
-	return ["", dis]
+	return ["", dis, cov, true]
+
+
+## Areas that start from whoever makes them; the others start where the shape
+## was drawn on the map.
+static func from_self(a: Dictionary) -> bool:
+	var t := norm(str(a.get("name", "")) + " " + str(a.get("note", "")))
+	for w in ["cono", "linea di", "emanazione", "onda tonante", "parola del radioso", "soffio"]:
+		if t.contains(w):
+			return true
+	return false
+
+
+## Walls against an area. `shape` is the area its author drew on the map, if
+## any. Returns {tid: cover bonus, or MapSight.TOTAL when a wall stops it}.
+static func area_cover(st, actor_id: String, a: Dictionary, targets: Array, shape := {}) -> Dictionary:
+	var out := {}
+	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
+	var me: Vector2i = st.map_pos(actor_id)
+	if mp.is_empty():
+		return out
+	var from := Vector2(-1, -1)
+	if from_self(a):
+		if me.x >= 0:
+			from = Vector2(me) + Vector2(0.5, 0.5)
+	elif not shape.is_empty() and str(shape.k) != "line":
+		# an old drawing somewhere else says nothing about this spell
+		var cells: Array = MapMeasure.area(str(shape.k), MapMeasure.from(shape), MapMeasure.to(shape)).cells
+		if targets.all(func(t): return st.map_pos(t).x < 0 or cells.has(st.map_pos(t))):
+			from = MapMeasure.from(shape)
+	if from.x < 0:
+		return out
+	for tid in targets:
+		var p: Vector2i = st.map_pos(tid)
+		if p.x < 0:
+			continue
+		if not MapSight.lit(mp, from, p):
+			out[tid] = MapSight.TOTAL
+		else:
+			var c := MapSight.cover(mp, Vector2i(from.floor()), p)
+			out[tid] = 0 if c == MapSight.TOTAL else c
+	return out
 
 
 ## state 1 = advantage, -1 = disadvantage, 0 = normal.
@@ -533,6 +657,27 @@ static func auto_adv(attacker: Dictionary, target: Dictionary, ranged: bool, ext
 	elif dis and not adv:
 		s = -1
 	return [s, why]
+
+
+## PHB 2024: a heavy weapon asks for Strength 13, or Dexterity 13 to shoot.
+static func too_heavy(e: Dictionary, a: Dictionary, ranged: bool) -> bool:
+	var ab: Dictionary = e.get("ab", {})
+	return str(a.get("props", "")).contains("heavy") and not ab.is_empty() and int(ab.get("DES" if ranged else "FOR", 13)) < 13
+
+
+## "gittata 24/96 m", "portata 3 m", "portata 1,5 m, lancio 6/18 m" for the phone.
+static func range_text(a: Dictionary) -> String:
+	var r := range_of(a)
+	var far := ""
+	if r.size() == 2:
+		if float(r[1]) <= 1.5:
+			return "contatto"
+		far = GameState._m(r[0]) + ("" if r[0] == r[1] else "/" + GameState._m(r[1])) + " m"
+	if bool(a.get("thrown", false)):
+		return "portata %s m, lancio %s" % [GameState._m(reach_m(a)), far]
+	if far != "":
+		return "gittata " + far
+	return "portata %s m" % GameState._m(reach_m(a)) if str(a.group) == "Attacchi" and not bool(a.ranged) else ""
 
 
 ## Saving throw bonus. Monsters have no ability scores in this app: Dexterity
@@ -592,8 +737,34 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 	var dmg := str(a.get("dmg", ""))
 	var dmg2 := str(a.get("dmg2", ""))
 	var times := maxi(1, int(a.get("times", 1)))
-	# spell slot
 	var lvl := int(a.get("lvl", -1))
+	# reach, range and walls first: a refused action costs no slot
+	var checks := {}
+	var area := mode == "save" and int(a.get("targets", 1)) == 0
+	if area:
+		var stopped: Array = []
+		var cv := area_cover(st, actor_id, a, tg, opts.get("shape", {}))
+		for tid in cv:
+			if int(cv[tid]) == MapSight.TOTAL:
+				stopped.append(tid)
+			else:
+				checks[tid] = ["", [], cv[tid], true]
+		if not stopped.is_empty():
+			var names := ", ".join(stopped.map(func(x): return str(st.find_entity(x).name)))
+			if st.is_pc(actor_id) or stopped.size() == tg.size():
+				return {"ok": false, "error": "%s: dietro un muro, l'area non arriva" % names, "lines": []}
+			tg = tg.filter(func(x): return not stopped.has(x))
+			lines.append("Il muro ripara %s" % names)
+	elif mode == "attack" or lvl >= 0 or bool(a.get("contest", false)):
+		for tid in tg:
+			var mc := map_check(st, actor_id, a, tid)
+			if str(mc[0]) != "":
+				return {"ok": false, "error": str(mc[0]), "lines": []}
+			checks[tid] = mc
+	if norm(str(a.get("note", ""))).contains("copertura non aiuta"):
+		for tid in checks:
+			checks[tid][2] = 0
+	# spell slot
 	if lvl >= 1 and st.is_pc(actor_id):
 		var slot := clampi(int(opts.get("slot", lvl)), lvl, 9)
 		Rules.sync_slots(actor)
@@ -615,26 +786,24 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 			lines.append("%s smette di concentrarsi su %s" % [aname, old])
 		actor["concentration"] = title
 	var forced: int = int({"adv": 1, "dis": -1, "none": 0}.get(str(opts.get("adv", "auto")), 99))
-	var map_dis := {}
-	if mode == "attack":
-		for tid in tg:
-			var mc := map_check(st, actor_id, a, tid)
-			if str(mc[0]) != "":
-				return {"ok": false, "error": str(mc[0]), "lines": []}
-			map_dis[tid] = mc[1]
 	match mode:
 		"attack":
-			var ranged := bool(a.get("ranged", false))
 			for i in times:
 				var tid: String = tg[i % tg.size()]
+				var chk: Array = checks[tid]
+				var ranged := bool(chk[3])
+				var why_dis: Array = chk[1].duplicate()
+				if too_heavy(actor, a, ranged):
+					why_dis.append("arma pesante")
 				var t: Dictionary = st.find_entity(tid)
-				var aa := auto_adv(actor, t, ranged, map_dis.get(tid, []))
+				var aa := auto_adv(actor, t, ranged, why_dis)
 				var adv: int = int(aa[0]) if forced == 99 else forced
 				var r := _d20(st.rng, adv)
 				var nat: int = r[0]
 				var bonus: int = int(a.bonus) - 2 * Rules.exhaustion(actor)
 				var total: int = nat + bonus
-				var ac := int(t.get("ac", 10))
+				var cov := int(chk[2])
+				var ac := int(t.get("ac", 10)) + cov
 				var hit := nat == 20 or (nat != 1 and total >= ac)
 				var crit := nat == 20
 				if hit and not ranged and not is_reach(a) and (has_cond(t, "Paralizzato") or has_cond(t, "Privo di sensi")):
@@ -645,6 +814,8 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 					"reason": "%s contro %s: %s" % [title, t.name, res_txt], "formula": "1d20%+d" % bonus,
 					"res": "crit" if crit else ("hit" if hit else "miss"), "target": str(t.name)}, false)
 				var line := "%s%s contro %s: %d (%d%+d) vs CA %d, %s" % [title, (" #%d" % (i + 1)) if times > 1 else "", t.name, total, nat, bonus, ac, res_txt]
+				if cov > 0:
+					line += " (%s +%d)" % [MapSight.NAMES[cov], cov]
 				if nat == 1:
 					line += " (1 naturale)"
 				if adv != 0:
@@ -682,8 +853,12 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 					dl += ", metà a chi supera il TS"
 				lines.append(dl)
 			for tid in tg:
-				_save(st, tid, str(a.save), int(a.dc), str(a.get("type", "")), bool(a.get("half", false)), str(a.get("cond", "")),
-					title, lines, int(shared.get("total", 0)), str(a.get("type2", "")), int(shared2.get("total", 0)))
+				var ab := str(a.save)
+				if bool(a.get("contest", false)) and save_bonus(st, tid, "DES") > save_bonus(st, tid, "FOR"):
+					ab = "DES"
+				_save(st, tid, ab, int(a.dc), str(a.get("type", "")), bool(a.get("half", false)), str(a.get("cond", "")),
+					title, lines, int(shared.get("total", 0)), str(a.get("type2", "")), int(shared2.get("total", 0)),
+					int(checks[tid][2]) if ab == "DES" and checks.has(tid) else 0)
 		"auto":
 			for i in times:
 				var tid: String = tg[i % tg.size()]
@@ -716,7 +891,7 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 ## One saving throw of a target. `rolled` = damage already rolled (shared by
 ## all targets of an area); half of it on a success when `half`.
 static func _save(st, tid: String, ab: String, dc: int, dtype: String, half: bool, cond: String, title: String,
-		lines: Array, rolled: int, dtype2 := "", rolled2 := 0) -> void:
+		lines: Array, rolled: int, dtype2 := "", rolled2 := 0, cov := 0) -> void:
 	var t: Dictionary = st.find_entity(tid)
 	if t.is_empty():
 		return
@@ -727,13 +902,15 @@ static func _save(st, tid: String, ab: String, dc: int, dtype: String, half: boo
 	else:
 		var adv := -1 if (ab == "DES" and has_cond(t, "Trattenuto")) else 0
 		var r := _d20(st.rng, adv)
-		var bonus := save_bonus(st, tid, ab)
+		var bonus := save_bonus(st, tid, ab) + cov
 		var total: int = int(r[0]) + bonus
 		ok = total >= dc
 		st.add_roll({"who": t.name, "who_id": tid, "who_type": _who_type(st, tid), "kind": "Tiro salvezza",
 			"dice": r[1], "mod": bonus, "dc": dc, "adv": _adv_name(adv), "reason": "%s contro %s" % [ABILITY_NAMES.get(ab, ab), title],
 			"formula": "1d20%+d" % bonus}, false)
 		txt = "%d (%d%+d) vs CD %d, %s" % [total, int(r[0]), bonus, dc, "riuscito" if ok else "fallito"]
+		if cov > 0:
+			txt += " (%s +%d)" % [MapSight.NAMES[cov], cov]
 	lines.append("%s - TS %s: %s" % [t.name, ABILITY_NAMES.get(ab, ab), txt])
 	var amount := rolled
 	var amount2 := rolled2
@@ -837,15 +1014,25 @@ static func phone_turn(st, char_id: String) -> Dictionary:
 		acts.append({"name": a.name, "group": a.group, "mode": a.mode, "bonus": int(a.bonus), "dc": int(a.dc),
 			"save": ABILITY_NAMES.get(str(a.save), str(a.save)), "dmg": a.dmg, "type": a.type, "dmg2": a.dmg2, "type2": a.type2,
 			"half": bool(a.half), "cond": a.cond, "times": int(a.times), "targets": int(a.targets), "lvl": int(a.lvl),
-			"conc": bool(a.conc), "ranged": bool(a.ranged), "note": a.note, "upcast": a.upcast, "up_times": bool(a.up_times),
+			"conc": bool(a.conc), "ranged": bool(a.ranged), "note": a.note, "rng": range_text(a), "area": a.mode == "save" and int(a.targets) == 0, "upcast": a.upcast, "up_times": bool(a.up_times),
 			"ok": action_cost(st, char_id, a) != "",
 			"friendly": a.mode == "heal" or (a.mode == "effect" and str(a.cond) in ["", "Invisibile"] and not norm(a.name).contains("anatema"))})
 	var targets: Array = []
+	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	for c in ini.combatants:
 		var e: Dictionary = st.find_entity(c.ref)
 		if e.is_empty() or not target_visible(st, str(c.ref)):
 			continue
-		targets.append({"ref": c.ref, "name": e.name, "ally": st.is_pc(c.ref), "me": c.ref == char_id,
+		var where := ""
+		var behind := false  # a wall in between: never proposed first
+		var far: float = st.map_dist_m(char_id, str(c.ref))
+		if far >= 0 and str(c.ref) != char_id:
+			where = GameState._m(far) + " m"
+			var cov := MapSight.cover(mp, st.map_pos(char_id), st.map_pos(str(c.ref)))
+			behind = cov == MapSight.TOTAL
+			if cov > 0:
+				where += ", " + ("dietro un muro" if cov == MapSight.TOTAL else str(MapSight.NAMES[cov]))
+		targets.append({"where": where, "hidden": behind, "ref": c.ref, "name": e.name, "ally": st.is_pc(c.ref), "me": c.ref == char_id,
 			"status": st.status_of(e), "cond": str(e.get("conditions", "")), "down": int(e.hp) <= 0,
 			"img": Art.key_for(e, "pc" if st.is_pc(c.ref) else "monster")})
 	return {"actions": acts, "targets": targets, "round": int(ini.round), "econ": economy_text(st, char_id),
@@ -904,7 +1091,8 @@ static func _has_cls(e: Dictionary, words: Array, min_lv := 1) -> bool:
 static func economy(st, ref: String) -> Dictionary:
 	var all: Dictionary = st.ini().get("econ", {})
 	var ec: Dictionary = all.get(ref, {})
-	return {"action": bool(ec.get("action", false)), "attacks": int(ec.get("attacks", 0)), "bonus": bool(ec.get("bonus", false))}
+	return {"action": bool(ec.get("action", false)), "attacks": int(ec.get("attacks", 0)), "bonus": bool(ec.get("bonus", false)),
+		"loaded": bool(ec.get("loaded", false))}
 
 
 static func _is_bonus(a: Dictionary) -> bool:
@@ -924,7 +1112,10 @@ static func action_cost(st, ref: String, a: Dictionary) -> String:
 	var e: Dictionary = st.find_entity(ref)
 	if _is_bonus(a):
 		return "" if ec.bonus else "bonus"
-	if str(a.get("mode", "")) == "attack" and str(a.get("group", "")) == "Attacchi":
+	if str(a.get("group", "")) == "Attacchi" and (str(a.get("mode", "")) == "attack" or bool(a.get("contest", false))):
+		# PHB: a weapon with loading fires once per action, whatever the attacks
+		if ec.loaded and str(a.get("props", "")).contains("loading"):
+			return ""
 		if ec.attacks > 0 and ec.attacks < attacks_per_action(e):
 			return "attack"  # the Attack action already begun
 		if not ec.action:
@@ -936,19 +1127,26 @@ static func action_cost(st, ref: String, a: Dictionary) -> String:
 		var light := false
 		for w in LIGHT_WEAPONS:
 			light = light or n.contains(w)
+		var known := Weapons.find(str(a.name))
+		if not known.is_empty():
+			light = str(known[4]).contains("light")
+		if bool(a.get("contest", false)):
+			light = false
 		if ec.attacks > 0 and not ec.bonus and ((_has_cls(e, ["monac", "monk"]) and unarmed) or light):
 			return "bonus"
 		return ""
 	return "" if ec.action else "action"
 
 
-static func spend(st, ref: String, cost: String) -> void:
+static func spend(st, ref: String, cost: String, a := {}) -> void:
 	var all: Dictionary = st.ini().get("econ", {})
 	var ec: Dictionary = all.get(ref, {})
 	match cost:
 		"attack":
 			ec["attacks"] = int(ec.get("attacks", 0)) + 1
 			ec["action"] = true
+			if str(a.get("props", "")).contains("loading"):
+				ec["loaded"] = true
 		"action":
 			ec["action"] = true
 		"bonus":
@@ -1013,9 +1211,10 @@ static func phone_act(st, char_id: String, msg: Dictionary) -> Dictionary:
 		adv = "auto"
 	if bool(msg.get("insp", false)) and a.get("mode", "") == "attack" and st.use_inspiration(char_id):
 		adv = "adv"  # advantage paid with inspiration
-	var res: Dictionary = resolve(st, char_id, a, targets, {"adv": adv, "slot": clampi(int(msg.get("slot", a.lvl)), 0, 9)})
+	var res: Dictionary = resolve(st, char_id, a, targets, {"adv": adv, "slot": clampi(int(msg.get("slot", a.lvl)), 0, 9),
+		"shape": msg.get("shape", {})})
 	if bool(res.get("ok", false)):
-		spend(st, char_id, cost)
+		spend(st, char_id, cost, a)
 		st.touch()
 	return res
 

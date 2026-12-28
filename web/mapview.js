@@ -52,6 +52,52 @@
     },
     metres: function (v) { return String(v).replace('.', ',') + ' m'; }
   };
+  // Walls: same test as MapSight.lit in scripts/map_sight.gd
+  var IN = 0.05, THIN = 0.005;
+  function wallSet(map) {
+    var l = (map && map.walls) || [];
+    if (!l.length) return null;
+    if (!map._walls) { map._walls = {}; l.forEach(function (k) { map._walls[k] = 1; }); }
+    return map._walls;
+  }
+  function crosses(on, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay;
+    function clip(t, o, d, lo) {
+      var hi = lo + 1 + THIN; lo -= THIN;
+      if (Math.abs(d) < 0.000001) { if (o < lo || o > hi) t[1] = -1; return; }
+      var u = (lo - o) / d, v = (hi - o) / d;
+      t[0] = Math.max(t[0], Math.min(u, v)); t[1] = Math.min(t[1], Math.max(u, v));
+    }
+    for (var y = Math.floor(Math.min(ay, by) - THIN); y <= Math.floor(Math.max(ay, by) + THIN); y++)
+      for (var x = Math.floor(Math.min(ax, bx) - THIN); x <= Math.floor(Math.max(ax, bx) + THIN); x++) {
+        if (!on[x + ',' + y]) continue;
+        var t = [0, 1];
+        clip(t, ax, dx, x); clip(t, ay, dy, y);
+        if (t[0] <= t[1]) return true;
+      }
+    return false;
+  }
+  function lit(on, fx, fy, x, y) {
+    if (on[x + ',' + y]) return false;
+    var edge = Math.abs(fx - Math.round(fx)) < IN || Math.abs(fy - Math.round(fy)) < IN;
+    var from = edge ? [[IN, IN], [-IN, IN], [IN, -IN], [-IN, -IN]] : [[0, 0]];
+    var to = [[IN, IN], [1 - IN, IN], [IN, 1 - IN], [1 - IN, 1 - IN], [0.5, 0.5]];
+    return from.some(function (d) {
+      var ox = fx + d[0], oy = fy + d[1];
+      return !on[Math.floor(ox) + ',' + Math.floor(oy)] && to.some(function (e) { return !crosses(on, ox, oy, x + e[0], y + e[1]); });
+    });
+  }
+  // The squares a shape takes on a map: the ones behind a wall are out.
+  Measure.on = function (map, m) {
+    var a = Measure.area(m), on = wallSet(map);
+    if (on) Object.keys(a.cells).forEach(function (k) {
+      var q = k.split(','), x = +q[0], y = +q[1];
+      if (x < 0 || y < 0 || x >= map.cols || y >= map.rows || !lit(on, m.x0, m.y0, x, y)) delete a.cells[k];
+    });
+    return a;
+  };
+  var COVER = { 0: '', 2: 'mezza copertura (+2 CA)', 5: 'copertura tre quarti (+5 CA)', 99: 'dietro un muro' };
+  Measure.cover = function (c) { return COVER[c] || ''; };
   var REMOTE_MS = 60000;  // a shape drawn by somebody else fades after a minute
 
   function MapView(canvas, opts) {
@@ -131,8 +177,16 @@
 
   // Names of the pieces an area takes.
   MapView.prototype.caught = function (m) {
-    var cells = Measure.area(m).cells;
+    var cells = Measure.on(this.map, m).cells;
     return ((this.map && this.map.tokens) || []).filter(function (t) { return cells[t.x + ',' + t.y]; }).map(function (t) { return t.name; });
+  };
+
+  // The own area, when there is one: {name, m, refs of the pieces it takes}.
+  MapView.prototype.area = function () {
+    var m = this.measure;
+    if (!m || m.k === 'line' || !this.map) return null;
+    var a = Measure.on(this.map, m);
+    return { name: Measure.NAMES[m.k], m: a.m, refs: (this.map.tokens || []).filter(function (t) { return a.cells[t.x + ',' + t.y]; }).map(function (t) { return t.ref; }) };
   };
 
   // Metres between the own piece and another one, or null.
@@ -307,6 +361,12 @@
       for (var j = 0; j <= m.rows; j++) { ctx.moveTo(ox, oy + j * c); ctx.lineTo(ox + m.cols * c, oy + j * c); }
       ctx.stroke();
     }
+    // walls (red) and low obstacles (yellow): faint, plain while measuring
+    var strong = this.tool ? 0.8 : 0.35;
+    [['walls', '230,70,50'], ['low', '250,190,60']].forEach(function (g) {
+      ctx.strokeStyle = 'rgba(' + g[1] + ',' + strong + ')'; ctx.lineWidth = 1.5;
+      (m[g[0]] || []).forEach(function (k) { var q = k.split(','); ctx.strokeRect(ox + q[0] * c + 1.5, oy + q[1] * c + 1.5, c - 3, c - 3); });
+    });
     // difficult terrain: brown hatching
     (m.difficult || []).forEach(function (k) {
       var q = String(k).split(','), X = ox + (+q[0]) * c, Y = oy + (+q[1]) * c;
@@ -356,7 +416,7 @@
 
   // One ruler or area with its size; `lift` keeps the label above the finger.
   MapView.prototype._shape = function (s, col, who, lift) {
-    var ctx = this.ctx, m = this.map, c = m.cell * this.zoom, self = this, ar = Measure.area(s);
+    var ctx = this.ctx, m = this.map, c = m.cell * this.zoom, self = this, ar = Measure.on(m, s);
     var a = this._px({ x: s.x0, y: s.y0 }), b = this._px({ x: s.x1, y: s.y1 });
     ctx.save();
     ctx.globalAlpha = 0.28; ctx.fillStyle = col;

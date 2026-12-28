@@ -113,7 +113,7 @@ func _init() -> void:
 	st.toggle_condition(a.id, "Afferrato")
 	check("new turn: full movement", st.player_move(a.id, 12, 2) == "")
 	# difficult terrain, Scatto, Rialzati, attacks of opportunity
-	st.toggle_difficult(mp.id, 14, 2)
+	st.set_terrain(mp.id, 14, 2, "difficult")
 	check("difficult costs double", GameState.path_cost(mp, Vector2i(12, 2), Vector2i(15, 2)) == 4)
 	check("shown to players", st.player_view(a.id).map.difficult.has("14,2"))
 	check("no movement left", st.player_move(a.id, 13, 2) != "")
@@ -170,12 +170,15 @@ func _init() -> void:
 	# rulers and spell areas: same squares as the phone page
 	for c in JSON.parse_string(FileAccess.get_file_as_string("res://tests/measure_cases.json")):
 		var m := MapMeasure.clean(c.m, n)
-		var ar := MapMeasure.area(m.k, MapMeasure.from(m), MapMeasure.to(m))
+		mp["walls"] = c.get("walls", [])
+		var ar := MapSight.area(mp, m)
 		var got: Array = ar.cells.map(func(q): return "%d,%d" % [q.x, q.y])
 		got.sort()
 		var want: Array = c.cells
 		want.sort()
 		check(c.name, int(ar.len) == int(c.len) and got == want, "" if got == want else got)
+	mp["walls"] = []
+	walls_and_weapons(st, mp, a, b, gob)
 	check("bad shapes refused", MapMeasure.clean({"k": "star", "x0": 0, "y0": 0, "x1": 1, "y1": 1}, n).is_empty()
 		and MapMeasure.clean({"k": "line", "x0": "a", "y0": 0, "x1": 1, "y1": 1}, n).is_empty() and MapMeasure.clean(null, n).is_empty())
 	st.update_map(mp.id, {"cell": 400.0})
@@ -191,3 +194,85 @@ func _init() -> void:
 	check("map deleted", st.data.maps.is_empty() and str(st.data.map_active) == "" and not FileAccess.file_exists(GameState.map_path(file)))
 	print("map test: " + ("OK" if fails == 0 else "%d FAIL" % fails))
 	quit()
+
+
+## Walls, cover, thrown weapons and ranges.
+func walls_and_weapons(st: GameState, mp: Dictionary, a: Dictionary, b: Dictionary, gob: Dictionary) -> void:
+	mp["difficult"] = []
+	gob.hp = 500
+	gob.hp_max = 500
+	gob.ac = 10
+	st.place_token(mp.id, b.id, 0, 12)
+	st.place_token(mp.id, a.id, 5, 5)
+	st.place_token(mp.id, gob.id, 9, 5)
+	var A := Vector2i(5, 5)
+	var B := Vector2i(9, 5)
+	check("open ground: no cover", MapSight.cover(mp, A, B) == 0)
+	st.set_terrain(mp.id, 7, 5, "low")
+	check("low obstacle: half cover", MapSight.cover(mp, A, B) == 2, MapSight.cover(mp, A, B))
+	check("low obstacle stops walking", GameState.is_blocked(mp, 7, 5))
+	for y in range(3, 8):
+		st.set_terrain(mp.id, 7, y, "wall")
+	check("wall replaces the low obstacle", not mp.low.has("7,5") and mp.walls.has("7,5"))
+	check("wall: total cover", MapSight.cover(mp, A, B) == MapSight.TOTAL)
+	check("the same both ways", MapSight.cover(mp, B, A) == MapSight.TOTAL)
+	check("players get the walls", st.player_view(a.id).map.walls.has("7,5"))
+	var bow := {"name": "Arco lungo", "bonus": 30, "damage": "1d8"}
+	var jav := {"name": "Giavellotto", "bonus": 30, "damage": "1d6"}
+	var club := {"name": "Randello", "bonus": 30, "damage": "1d4"}
+	st.update_character(a.id, {"attacks": [bow, jav, club], "ab": {"FOR": 16, "DES": 14}, "prof": 2})
+	var acts := {}
+	for x in Actions.list_for(st, a.id):
+		acts[x.name] = x
+	check("longbow range from the table", Actions.range_of(acts["Arco lungo"]) == [45, 180], Actions.range_of(acts["Arco lungo"]))
+	var res := Actions.resolve(st, a.id, acts["Arco lungo"], [gob.id])
+	check("no shot through a wall", not res.ok and str(res.error).contains("muro"), res)
+	var spell := Actions.blank_action()
+	spell.name = "Palla di fuoco"
+	spell.mode = "save"
+	spell.save = "DES"
+	spell.dc = 15
+	spell.dmg = "1d6"
+	spell.targets = 0
+	var burst := {"k": "circle", "x0": 5.0, "y0": 5.0, "x1": 11.0, "y1": 5.0}
+	check("area stopped by the wall", not Actions.resolve(st, a.id, spell, [gob.id], {"shape": burst}).ok)
+	check("area without a drawing is up to the table", Actions.resolve(st, a.id, spell, [gob.id]).ok)
+	# doorway: the middle square opens
+	st.set_terrain(mp.id, 7, 5, "")
+	check("doorway cleared", not GameState.is_blocked(mp, 7, 5) and not mp.walls.has("7,5"))
+	check("shot through a doorway", MapSight.cover(mp, A, B) < MapSight.TOTAL)
+	# two walls touching at a corner leave no way between
+	for y in range(3, 8):
+		st.set_terrain(mp.id, 7, y, "")
+	st.set_terrain(mp.id, 5, 6, "wall")
+	st.set_terrain(mp.id, 6, 5, "wall")
+	check("no squeezing between two corners", GameState.path_cost(mp, A, Vector2i(6, 6)) > 1)
+	check("nor hitting through them", MapSight.cover(mp, A, Vector2i(6, 6)) == MapSight.TOTAL)
+	st.set_terrain(mp.id, 5, 6, "")
+	st.set_terrain(mp.id, 6, 5, "")
+	# half cover raises the armour class: 10 + 2, always hit by +30 but told
+	st.set_terrain(mp.id, 7, 5, "low")
+	res = Actions.resolve(st, a.id, acts["Arco lungo"], [gob.id])
+	check("half cover told in the result", res.ok and str(res.lines).contains("mezza copertura +2"), res.lines)
+	st.set_terrain(mp.id, 7, 5, "")
+	# thrown and melee weapons
+	check("javelin thrown at 6 m", Actions.map_check(st, a.id, acts["Giavellotto"], gob.id)[0] == "" and Actions.map_check(st, a.id, acts["Giavellotto"], gob.id)[3] == true)
+	check("club does not reach 6 m", not Actions.resolve(st, a.id, acts["Randello"], [gob.id]).ok)
+	st.place_token(mp.id, gob.id, 6, 5)
+	var close := Actions.map_check(st, a.id, acts["Giavellotto"], gob.id)
+	check("javelin used in melee up close", close[3] == false and close[1].is_empty(), close)
+	check("unarmed strike and grapple for all", acts.has("Colpo senz'armi") and acts.has("Afferrare") and acts.has("Spingere a terra"), acts.keys())
+	check("grapple DC 8 + Strength + proficiency", int(acts["Afferrare"].dc) == 13, acts["Afferrare"].dc)
+	check("grapple resolves", Actions.resolve(st, a.id, acts["Afferrare"], [gob.id]).ok)
+	# every weapon answers to all its names
+	var lost: Array = []
+	for w in Weapons.LIST:
+		for alias in str(w[0]).split("|"):
+			if Weapons.find(alias + " +1") != w:
+				lost.append(alias)
+	check("weapon names", lost.is_empty() and Weapons.LIST.size() == 38, [lost, Weapons.LIST.size()])
+	check("no weapon in other words", Weapons.find("Morso").is_empty() and Weapons.find("Arcobaleno").is_empty())
+	st.place_token(mp.id, gob.id, 20, 3)
+	mp["walls"] = []
+	mp["low"] = []
+	mp["blocked"] = []

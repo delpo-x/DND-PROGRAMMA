@@ -977,7 +977,7 @@
   var mapView = new MapView($('mapCanvas'), {
     onMove: function (x, y) { link.send({ t: 'move', x: x, y: y }); T.buzz(15); },
     onBusy: function () { toast('Casella occupata'); },
-    onTap: function (t, m) { toast(t.name + (m === null ? '' : ': ' + MapMeasure.metres(m) + ' da te')); },
+    onTap: function (t, m) { toast(t.name + (m === null ? '' : ': ' + MapMeasure.metres(m) + ' da te' + (t.cover ? ', ' + MapMeasure.cover(t.cover) : ''))); },
     onMeasure: function (m) { mapHint(); sendMeasure(m); }
   });
   // the others see the shape while it is drawn, at most ten times a second
@@ -1072,6 +1072,7 @@
     else if (a.mode === 'save') p.push('Tiro salvezza su ' + a.save + ' CD ' + a.dc + (dmg ? ', danni ' + dmg + (a.half ? ' (metà se lo supera)' : '') : ''));
     else if (a.mode === 'auto') p.push('Colpisce sempre' + (a.times > 1 ? ', ' + a.times + ' volte' : '') + (dmg ? ', danni ' + dmg : ''));
     else if (a.mode === 'heal') p.push('Cura ' + a.dmg + ' PF');
+    if (a.rng) p.push(a.rng);
     if (a.cond) p.push((a.mode === 'save' ? 'Se fallisce: ' : 'Applica: ') + a.cond.toLowerCase());
     if (a.lvl > 0 && a.upcast) p.push('+' + a.upcast + ' per ogni livello di slot in più');
     if (a.up_times) p.push('+1 per ogni livello di slot in più');
@@ -1091,12 +1092,17 @@
       var mx = S.me.slots_max || [], used = S.me.slots_used || [];
       for (var l = a.lvl; l <= 9; l++) if ((mx[l - 1] || 0) - (used[l - 1] || 0) > 0) { st.slot = l; break; }
     }
-    if (a.targets === 0 && !a.friendly) return;
+    if (a.targets === 0 && !a.friendly) {
+      // the area drawn on the map says who is caught
+      var drawn = a.area && mapView.area();
+      if (drawn) tr.targets.forEach(function (t) { if (drawn.refs.indexOf(t.ref) >= 0) st.targets[t.ref] = true; });
+      return;
+    }
     if (a.friendly && a.mode !== 'heal') { tr.targets.forEach(function (t) { if (t.me) st.targets[t.ref] = true; }); return; }
     var pick = null;
     tr.targets.forEach(function (t) {
       if (a.mode === 'heal') { if (t.ally && (!pick || HURT[t.status] < HURT[pick.status])) pick = t; }
-      else if (!t.ally && !t.down && !pick) pick = t;
+      else if (!t.ally && !t.down && !t.hidden && !pick) pick = t;
     });
     if (pick) st.targets[pick.ref] = true;
   }
@@ -1348,13 +1354,16 @@
         h += sl ? '<div class="tlabel">Slot</div><div class="seg tslots">' + sl + '</div>' : '<p class="bad">Nessuno slot di questo livello</p>';
       }
       var hint = 'Su chi';
-      if (a.targets === 0) hint += ' (area: tocca tutti quelli presi)';
+      if (a.targets === 0) {
+        var shape = a.area && mapView.area();
+        hint += shape ? ' (presi dal tuo ' + shape.name.toLowerCase() + ' di ' + MapMeasure.metres(shape.m) + ' sulla mappa: controlla)' : ' (area: tocca tutti quelli presi, o disegnala prima sulla Mappa)';
+      }
       else if (a.targets > 1) hint += ' (fino a ' + a.targets + ')';
       else if (a.times > 1) hint += ' (gli attacchi vanno a turno ai bersagli scelti)';
       h += '<div class="tlabel">' + hint + '</div><div class="ttargets">';
       tr.targets.filter(function (t) { return !t.ally; }).concat(tr.targets.filter(function (t) { return t.ally; })).forEach(function (t) {
         h += '<button class="ttarget' + (st.targets[t.ref] ? ' sel' : '') + (t.ally ? ' ally' : ' foe') + (t.down ? ' down' : '') + '" data-ref="' + esc(t.ref) + '">' + T.avatar(t.img) +
-          '<span>' + esc(t.name) + (t.me ? ' (tu)' : '') + '<small class="' + T.statusClass(t.status) + '">' + esc(t.status) + (t.cond ? ' · ' + esc(t.cond) : '') + '</small></span></button>';
+          '<span>' + esc(t.name) + (t.me ? ' (tu)' : '') + '<small class="' + T.statusClass(t.status) + '">' + esc(t.status) + (t.cond ? ' · ' + esc(t.cond) : '') + (t.where ? ' · ' + esc(t.where) : '') + '</small></span></button>';
       });
       h += '</div>';
       if (a.mode === 'attack') {

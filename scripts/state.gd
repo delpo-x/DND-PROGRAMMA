@@ -2224,6 +2224,13 @@ func map_dist_m(a: String, b: String) -> float:
 	return 1.5 * maxi(absi(pa.x - pb.x), absi(pa.y - pb.y))
 
 
+## No wall between two pieces (true when one is not on the map).
+func sees(a: String, b: String) -> bool:
+	var pa := map_pos(a)
+	var pb := map_pos(b)
+	return pa.x < 0 or pb.x < 0 or MapSight.cover(find_map(str(data.get("map_active", ""))), pa, pb) != MapSight.TOTAL
+
+
 ## Squares a creature may move in one turn: its speed, 0 when grappled,
 ## restrained or incapacitated, 1.5 m less per exhaustion level (PHB 2024).
 func speed_squares(e: Dictionary) -> int:
@@ -2248,25 +2255,32 @@ static func is_difficult(mp: Dictionary, x: int, y: int) -> bool:
 	return mp.get("difficult", []).has(_sq_key(x, y))
 
 
-func toggle_difficult(map_id: String, x: int, y: int) -> void:
+## Kinds of ground the master paints: "wall" stops everything, "low" gives
+## half cover and stops walking, "difficult" costs double, "" clears.
+func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 	var mp := find_map(map_id)
 	if mp.is_empty():
 		return
 	var n := map_size(mp)
 	if x < 0 or y < 0 or x >= n.x or y >= n.y:
 		return
-	var l: Array = mp.get("difficult", [])
 	var k := _sq_key(x, y)
-	if l.has(k):
-		l.erase(k)
-	else:
-		l.append(k)
-	mp["difficult"] = l
-	touch()
+	var into: Array = {"wall": ["blocked", "walls"], "low": ["blocked", "low"], "difficult": ["difficult"]}.get(kind, [])
+	var changed_any := false
+	for key in ["blocked", "walls", "low", "difficult"]:
+		var l: Array = mp.get(key, [])
+		if l.has(k) == into.has(key):
+			continue
+		changed_any = true
+		if into.has(key):
+			l.append(k)
+		else:
+			l.erase(k)
+		mp[key] = l
+	if changed_any:
+		touch()
 
 
-## Movement cost in squares along the most direct route (a diagonal step
-## costs like a straight one); difficult squares count double.
 ## Cheapest way in squares (diagonals cost 1, difficult squares 2), around
 ## walls and props; a straight line on a map without them. -1: no way there.
 static func path_cost(mp: Dictionary, from: Vector2i, to: Vector2i) -> int:
@@ -2277,31 +2291,42 @@ static func path_cost(mp: Dictionary, from: Vector2i, to: Vector2i) -> int:
 			p += Vector2i(signi(to.x - p.x), signi(to.y - p.y))
 			cost += 2 if is_difficult(mp, p.x, p.y) else 1
 		return cost
-	if is_blocked(mp, to.x, to.y):
-		return -1
+	return int(_spread(mp, from, 1 << 20, to).get(to, -1))
+
+
+## Every square within `left` squares of movement: {square: cost}. Stops as
+## soon as `to` is settled.
+static func _spread(mp: Dictionary, from: Vector2i, left: int, to := Vector2i(-1, -1)) -> Dictionary:
 	var n := map_size(mp)
+	var shut := MapSight.squares(mp, "blocked")
+	var hard := MapSight.squares(mp, "difficult")
 	var best := {from: 0}
-	var open: Array = [from]
-	while not open.is_empty():
-		# small boards: a plain search for the cheapest open square is enough
-		var bi := 0
-		for i in open.size():
-			if int(best[open[i]]) < int(best[open[bi]]):
-				bi = i
-		var p: Vector2i = open[bi]
-		open.remove_at(bi)
-		if p == to:
-			return int(best[p])
-		for dy in [-1, 0, 1]:
-			for dx in [-1, 0, 1]:
-				var q := p + Vector2i(dx, dy)
-				if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or is_blocked(mp, q.x, q.y):
-					continue
-				var c := int(best[p]) + (2 if is_difficult(mp, q.x, q.y) else 1)
-				if not best.has(q) or c < int(best[q]):
-					best[q] = c
-					open.append(q)
-	return -1
+	var rings := {0: [from]}  # squares waiting, by cost
+	var cost := 0
+	var last := 0
+	while cost <= last:
+		for p in rings.get(cost, []):
+			if int(best[p]) != cost:
+				continue
+			if p == to:
+				return best
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					var q: Vector2i = p + Vector2i(dx, dy)
+					if q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or shut.has(q):
+						continue
+					# no squeezing between two walls that meet at a corner
+					if dx != 0 and dy != 0 and shut.has(Vector2i(p.x, q.y)) and shut.has(Vector2i(q.x, p.y)):
+						continue
+					var c: int = cost + (2 if hard.has(q) else 1)
+					if c <= left and c < int(best.get(q, 1 << 30)):
+						best[q] = c
+						if not rings.has(c):
+							rings[c] = []
+						rings[c].append(q)
+						last = maxi(last, c)
+		cost += 1
+	return best
 
 
 ## Per-turn flags of the fight: "dash", "disengage", "reacted".
@@ -2342,24 +2367,7 @@ func move_reach(ref: String) -> Array:
 				if Vector2i(x, y) != p0 and path_cost(mp, p0, Vector2i(x, y)) <= left:
 					out.append(_sq_key(x, y))
 		return out
-	# walls: spread out from the piece, one cost at a time
-	var best := {p0: 0}
-	var rings := {0: [p0]}
-	for cost in left:
-		for p in rings.get(cost, []):
-			if int(best[p]) != cost:
-				continue
-			for dy in [-1, 0, 1]:
-				for dx in [-1, 0, 1]:
-					var q: Vector2i = p + Vector2i(dx, dy)
-					if q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or is_blocked(mp, q.x, q.y):
-						continue
-					var c: int = cost + (2 if is_difficult(mp, q.x, q.y) else 1)
-					if c <= left and c < int(best.get(q, 9999)):
-						best[q] = c
-						if not rings.has(c):
-							rings[c] = []
-						rings[c].append(q)
+	var best := _spread(mp, p0, left)
 	best.erase(p0)
 	for q in best:
 		out.append(_sq_key(q.x, q.y))
@@ -2455,6 +2463,8 @@ func _opportunity_attacks(ref: String, from: Vector2i) -> void:
 		var p := Vector2i(int(tok.x), int(tok.y))
 		if maxi(absi(p.x - from.x), absi(p.y - from.y)) > r or maxi(absi(p.x - to.x), absi(p.y - to.y)) <= r:
 			continue
+		if MapSight.cover(mp, p, from) == MapSight.TOTAL:
+			continue  # a wall between them
 		var a := melee_action(oref)
 		if a.is_empty():
 			continue
@@ -2527,6 +2537,8 @@ func walk_map(ref: String) -> Dictionary:
 	for t in mp.tokens:
 		if t.ref != ref:
 			(friends if is_pc(str(t.ref)) == pc else walls)[Vector2i(int(t.x), int(t.y))] = true
+	var shut := MapSight.squares(mp, "blocked")
+	var hard := MapSight.squares(mp, "difficult")
 	var best := {from: [0, from]}
 	var rings := {0: [from]}  # squares waiting, by cost
 	var cost := 0
@@ -2538,9 +2550,11 @@ func walk_map(ref: String) -> Dictionary:
 			for dy in [-1, 0, 1]:
 				for dx in [-1, 0, 1]:
 					var q: Vector2i = p + Vector2i(dx, dy)
-					if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or walls.has(q) or is_blocked(mp, q.x, q.y):
+					if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or walls.has(q) or shut.has(q):
 						continue
-					var c := cost + (2 if is_difficult(mp, q.x, q.y) or friends.has(q) else 1)
+					if dx != 0 and dy != 0 and shut.has(Vector2i(p.x, q.y)) and shut.has(Vector2i(q.x, p.y)):
+						continue
+					var c := cost + (2 if hard.has(q) or friends.has(q) else 1)
 					if not best.has(q) or c < int(best[q][0]):
 						best[q] = [c, p]
 						if not rings.has(c):
@@ -2554,9 +2568,10 @@ func walk_map(ref: String) -> Dictionary:
 	return best
 
 
-## The free square within `want` squares of the target that costs least to
-## walk to; (-1, -1) when there is none.
-func _walk_goal(tid: String, want: int, walk: Dictionary) -> Vector2i:
+## The free square within `want` squares of the target, with no wall between
+## (unless `blind`), that costs least to walk to; (-1, -1) when there is none.
+func _walk_goal(tid: String, want: int, walk: Dictionary, blind := false) -> Vector2i:
+	var mp := find_map(str(data.get("map_active", "")))
 	var t := map_pos(tid)
 	var goal := Vector2i(-1, -1)
 	var goal_s := INF
@@ -2564,7 +2579,7 @@ func _walk_goal(tid: String, want: int, walk: Dictionary) -> Vector2i:
 		if walk[q].size() > 2 or maxi(absi(q.x - t.x), absi(q.y - t.y)) > want:
 			continue
 		var s := int(walk[q][0]) * 10.0 + Vector2(q - t).length()
-		if s < goal_s:
+		if s < goal_s and (blind or MapSight.cover(mp, q, t) != MapSight.TOTAL):
 			goal_s = s
 			goal = q
 	return goal
@@ -2589,14 +2604,14 @@ func monster_approach(ref: String, tid: String, want: int) -> int:
 	var t := map_pos(tid)
 	if mp.is_empty() or p.x < 0 or t.x < 0:
 		return 0
-	if maxi(absi(p.x - t.x), absi(p.y - t.y)) <= want:
+	if maxi(absi(p.x - t.x), absi(p.y - t.y)) <= want and MapSight.cover(mp, p, t) != MapSight.TOTAL:
 		return 0
 	var left := move_left(ref) if _fighting(ref) else speed_squares(find_entity(ref))
 	var walk := walk_map(ref)
 	var goal := p
 	var now_d := maxi(absi(p.x - t.x), absi(p.y - t.y))
-	for w in range(want, now_d):
-		var g := _walk_goal(tid, w, walk)
+	for w in [want] + range(want, now_d):
+		var g := _walk_goal(tid, w, walk, w != want or goal != p)
 		if g.x >= 0:
 			goal = g
 			break
@@ -2644,6 +2659,7 @@ func _public_map(char_id: String) -> Variant:
 	var cur_ref := ""
 	if bool(ini().active):
 		cur_ref = str(current_combatant().get("ref", ""))
+	var mine := map_pos(char_id)
 	var toks: Array = []
 	for t in mp.tokens:
 		var e := find_entity(t.ref)
@@ -2654,11 +2670,13 @@ func _public_map(char_id: String) -> Variant:
 			continue
 		toks.append({"ref": t.ref, "x": int(t.x), "y": int(t.y), "name": e.name, "kind": "pc" if pc else "monster",
 			"img": Art.key_for(e, "pc" if pc else "monster"), "status": status_of(e),
-			"me": t.ref == char_id, "cur": t.ref == cur_ref})
+			"me": t.ref == char_id, "cur": t.ref == cur_ref,
+			"cover": MapSight.cover(mp, mine, Vector2i(int(t.x), int(t.y))) if mine.x >= 0 else 0})
 	var n := map_size(mp)
 	return {"id": mp.id, "name": mp.name, "url": "/mappa/%s.jpg" % mp.file, "w": int(mp.w), "h": int(mp.h),
 		"cell": float(mp.cell), "ox": fposmod(float(mp.ox), float(mp.cell)), "oy": fposmod(float(mp.oy), float(mp.cell)),
 		"cols": n.x, "rows": n.y, "grid": bool(mp.grid), "tokens": toks, "difficult": mp.get("difficult", []),
+		"walls": mp.get("walls", []), "low": mp.get("low", []),
 		"reach": move_reach(char_id) if char_id != "" else []}
 
 

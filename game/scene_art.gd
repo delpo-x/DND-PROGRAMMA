@@ -27,6 +27,8 @@ var cols := 24
 var rows := 16
 var night := false
 var blocked := {}  # "x,y" -> true: walls and props nobody walks through
+var opaque := {}  # the blocked ones that also stop sight and shots
+var low := {}  # the blocked ones that only give half cover
 var rough := {}  # "x,y" -> true: difficult terrain (sacks, bushes, puddles)
 
 
@@ -54,7 +56,7 @@ static func make(place: String, c := 24, rw := 16, is_night := false) -> Image:
 	return make_map(place, c, rw, is_night).img
 
 
-## The picture and its squares: {img, blocked: ["x,y"], difficult: ["x,y"]}.
+## The picture and its squares: {img, blocked, walls, low, difficult}, lists of "x,y".
 static func make_map(place: String, c := 24, rw := 16, is_night := false) -> Dictionary:
 	var a := SceneArt.new()
 	a.cols = c
@@ -72,15 +74,23 @@ static func make_map(place: String, c := 24, rw := 16, is_night := false) -> Dic
 		_: a._road()
 	for k in a.blocked:
 		a.rough.erase(k)
-	return {"img": a.img, "blocked": a.blocked.keys(), "difficult": a.rough.keys()}
+	return {"img": a.img, "blocked": a.blocked.keys(), "difficult": a.rough.keys(),
+		"walls": a.opaque.keys(), "low": a.low.keys()}
 
 
-func _block(cell: Vector2i, size := Vector2i(1, 1)) -> void:
+## kind: "wall" stops sight, "low" gives half cover, "" (deep water) neither.
+func _block(cell: Vector2i, size := Vector2i(1, 1), kind := "low") -> void:
 	for dy in size.y:
 		for dx in size.x:
 			var q := cell + Vector2i(dx, dy)
 			if q.x >= 0 and q.y >= 0 and q.x < cols and q.y < rows:
-				blocked["%d,%d" % [q.x, q.y]] = true
+				var k := "%d,%d" % [q.x, q.y]
+				blocked[k] = true
+				low.erase(k)
+				if kind == "wall":
+					opaque[k] = true
+				elif kind == "low" and not opaque.has(k):
+					low[k] = true
 
 
 func _hard(cell: Vector2i) -> void:
@@ -254,7 +264,7 @@ func _sand(cell: Vector2i, base: Color) -> void:
 
 func _water(cell: Vector2i, deep: bool) -> void:
 	if deep:
-		_block(cell)
+		_block(cell, Vector2i(1, 1), "")
 	else:
 		_hard(cell)
 	var o := _px(cell)
@@ -285,7 +295,7 @@ func _walls(c: Color) -> void:
 
 
 func _bricks(cell: Vector2i, c: Color) -> void:
-	_block(cell)
+	_block(cell, Vector2i(1, 1), "wall")
 	var o := _px(cell)
 	_rect(o.x, o.y, CELL, CELL, c.darkened(0.5))
 	for i in 4:
@@ -297,7 +307,7 @@ func _bricks(cell: Vector2i, c: Color) -> void:
 
 
 func _rock_wall(cell: Vector2i) -> void:
-	_block(cell)
+	_block(cell, Vector2i(1, 1), "wall")
 	var o := _px(cell)
 	var c := Color(0.2, 0.19, 0.19)
 	_rect(o.x, o.y, CELL, CELL, _jit(c, 0.03))
@@ -413,7 +423,7 @@ func _table(cell: Vector2i) -> void:
 
 
 func _hearth(cell: Vector2i) -> void:
-	_block(cell, Vector2i(2, 1))
+	_block(cell, Vector2i(2, 1), "wall")
 	var o := _px(cell)
 	_rect(o.x, o.y, CELL * 2, CELL, Color(0.22, 0.2, 0.19))
 	_rect(o.x + 8, o.y + 10, CELL * 2 - 16, CELL - 16, Color(0.1, 0.07, 0.05))

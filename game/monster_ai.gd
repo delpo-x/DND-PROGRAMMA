@@ -139,7 +139,7 @@ static func engaged(st, mid: String, ids: Array) -> Array:
 	var r: float = 1.5 * st.reach_squares(mid) + 0.01
 	return ids.filter(func(id):
 		var d: float = st.map_dist_m(mid, id)
-		return d >= 0 and d <= r)
+		return d >= 0 and d <= r and st.sees(mid, id))
 
 
 ## Characters a melee attack can get to this turn (everyone without a map).
@@ -214,6 +214,9 @@ static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 	var near := close if not close.is_empty() else reachable(st, mid, ids)
 	var order := rank_targets(st, rng, ids, mid)
 	var melee := rank_targets(st, rng, close if not close.is_empty() else ids, mid, near)
+	# whoever a wall hides comes last for shots, and areas do not get there
+	var seen := order.filter(func(x): return st.sees(mid, x))
+	order = seen + order.filter(func(x): return not seen.has(x))
 	var best: Dictionary = {}
 	var best_t: Array = []
 	var best_v := -1.0
@@ -221,7 +224,11 @@ static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 		var t: Array
 		if str(a.mode) == "save" and int(a.targets) == 0:
 			# area: the characters are assumed close together, up to three caught
-			t = order.slice(0, mini(3, order.size()))
+			var cov := Actions.area_cover(st, mid, a, order)
+			var open := order.filter(func(x): return int(cov.get(x, 0)) != MapSight.TOTAL)
+			if open.is_empty():
+				open = order
+			t = open.slice(0, mini(3, open.size()))
 		else:
 			var n := maxi(1, int(a.targets)) if str(a.mode) == "save" else 1
 			var pick := melee if _is_melee(a) else order
@@ -229,6 +236,8 @@ static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 		var v := value_of(st, a, t) * (0.9 + rng.randf() * 0.2)
 		if _is_melee(a) and not near.has(t[0]):
 			v *= 0.15  # nobody in reach this turn: it would only run
+		elif not _is_melee(a) and not seen.has(t[0]):
+			v *= 0.3  # it would have to look for a line first
 		elif bool(a.get("ranged", false)) and str(a.mode) == "attack" and not close.is_empty():
 			v *= 0.6  # shooting with an enemy adjacent has disadvantage
 		if v > best_v:
