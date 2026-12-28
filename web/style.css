@@ -531,3 +531,47 @@ body.typing .voicebtn, body.aimode .voicebtn { display: none; }
 .maplight { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; }
 .maplight.hidden { display: none; }
 .maplight select { flex: 1; min-width: 0; min-height: 44px; }
+
+/* Fogli e messaggi del master */
+#mailBtn { position: relative; flex: none; width: 44px; height: 44px; margin: -4px -4px -4px 0; padding: 0; background: none; border: 0; color: var(--gold); display: grid; place-items: center; }
+#mailBtn.hidden { display: none; }
+#mailBtn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+#mailBadge { position: absolute; top: 2px; right: 0; background: var(--red); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; font-weight: bold; line-height: 18px; }
+.modal .box.mail, .modal .box.paper { display: flex; flex-direction: column; max-width: 560px; max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px - var(--safe-t) - var(--safe-b)); padding: 14px; }
+.mhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.mhead h2 { margin: 0; }
+#mailSheets { display: grid; gap: 8px; max-height: 40%; overflow-y: auto; flex: 0 1 auto; }
+#mailSheets button { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; text-align: left; width: 100%; }
+#mailSheets img, #mailSheets svg { width: 44px; height: 44px; flex: none; object-fit: cover; border-radius: 6px; }
+#mailSheets svg { fill: none; stroke: var(--gold); stroke-width: 1.4; padding: 6px; }
+#mailSheets span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#mailSheets b { color: var(--gold); font-size: 13px; }
+#mailTalk { flex: 1 1 auto; min-height: 120px; overflow-y: auto; margin: 10px 0; }
+#mailTalk div { background: rgba(60, 90, 140, 0.35); border-radius: 12px 12px 12px 3px; padding: 7px 11px; margin: 0 44px 8px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+#mailTalk .mine { background: rgba(150, 110, 40, 0.35); border-radius: 12px 12px 3px 12px; margin: 0 0 8px 44px; }
+#mailTalk small { display: block; color: var(--dim); font-size: 12px; }
+#mailForm { display: flex; gap: 8px; }
+#mailForm input { flex: 1; min-width: 0; font-size: 16px; }
+#mailForm.hidden { display: none; }
+#paperTitle { overflow-wrap: anywhere; }
+#paperBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#paperPic { overflow: auto; max-height: 62vh; border-radius: 8px; }
+#paperPic img { display: block; width: 100%; height: auto; max-height: 62vh; object-fit: contain; }
+#paperPic.big img { width: 260%; max-width: none; max-height: none; }
+#paperText { white-space: pre-wrap; overflow-wrap: anywhere; font-family: Georgia, serif; font-size: 18px; line-height: 1.5; margin: 12px 2px; }
+#paperText:empty { display: none; }
+#paperClose { margin-top: 10px; min-height: 48px; }
+#paper { position: fixed; inset: 5% 7%; z-index: 51; display: flex; flex-direction: column; background: rgba(24, 16, 10, 0.97); border: 2px solid #c9a24a; border-radius: 14px; padding: 20px 28px; }
+#paper.hidden { display: none; }
+#paper h2 { margin: 0 0 14px; font-size: clamp(22px, 2.6vw, 40px); color: var(--gold); text-align: center; }
+#paper > div { flex: 1; min-height: 0; display: flex; gap: 28px; align-items: center; justify-content: center; }
+#paper img { min-width: 0; min-height: 0; max-width: 60%; max-height: 100%; object-fit: contain; }
+#paper p { flex: 1; max-width: 32em; max-height: 100%; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: Georgia, serif; font-size: clamp(18px, 1.9vw, 30px); line-height: 1.45; color: #f4ead6; }
+#paper.nopic img, #paper.notext p { display: none; }
+#paper.notext img { max-width: 100%; }
+@media (orientation: portrait) {
+  #paper { inset: 4% 3%; padding: 14px; }
+  #paper > div { flex-direction: column; overflow: auto; }
+  #paper img { max-width: 100%; max-height: 60%; }
+}
+#reactModal { z-index: 58; }  /* a reaction cannot wait under an open sheet */

@@ -22,6 +22,7 @@
   <div class="name" id="topName">D&amp;D Tavolo</div>
   <div class="clock hidden" id="topClock" role="timer"></div>
   <div class="hp" id="topHp"></div>
+  <button id="mailBtn" class="hidden" aria-label="Fogli e messaggi del master"><svg viewBox="0 0 24 24"><path d="M3.5 6h17v12h-17z"/><path d="M4 6.5l8 6.5 8-6.5"/></svg><span id="mailBadge" class="badge hidden"></span></button>
 </div>
 <main>
   <!-- scelta personaggio -->
@@ -132,6 +133,17 @@
 <div id="askModal" class="modal hidden"><div class="box" id="askBox"></div></div>
 <div id="reactModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="reactTitle"><div class="box" id="reactBox"></div></div>
 <div id="pickModal" class="modal hidden"><div class="box pick" id="pickBox"></div></div>
+<div id="mailModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Fogli e messaggi del master"><div class="box mail">
+  <div class="mhead"><h2>Dal master</h2><button id="mailClose">Chiudi</button></div>
+  <div id="mailSheets"></div>
+  <div id="mailTalk" role="log" aria-label="Messaggi con il master"></div>
+  <form id="mailForm"><input id="mailText" type="text" maxlength="600" autocomplete="off" enterkeyhint="send" placeholder="Scrivi solo al master" aria-label="Scrivi solo al master"><button type="submit">Invia</button></form>
+</div></div>
+<div id="sheetModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="paperTitle"><div class="box paper">
+  <h2 id="paperTitle"></h2>
+  <div id="paperBody"><div id="paperPic"><img id="paperImg" alt=""></div><p id="paperText"></p></div>
+  <button id="paperClose">Chiudi</button>
+</div></div>
 <div id="rollMenu" class="modal hidden"><div class="box" id="rollMenuBox"></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="hurt" role="status"></div>
@@ -178,6 +190,7 @@
       renderAll();
       syncRequests(m.s.requests || []);
       renderReact(m.s.react || {});
+      renderMail();
       T.clock($('topClock'), m.s.init && m.s.init.clock);
       if (S.me && Q.tab) { showTab(Q.tab); Q.tab = ''; }
       if (S.me && Q.roll) { Q.roll = ''; S.counts = { 20: 1, 6: 2 }; S.mod = 3; renderDice(); $('rollBtn').click(); }
@@ -246,6 +259,109 @@
     if (!link.send({ t: 'react', id: reactId, k: b.getAttribute('data-k') })) { toast('Non collegato al tavolo'); return; }
     [].forEach.call($('reactBox').querySelectorAll('button'), function (x) { x.disabled = true; });
     T.buzz(15);
+  });
+
+  // ---------- fogli e messaggi del master
+  var paperId = '', mailNew = -1, talkSig = '', mailFor = '';
+  function sheetsNow() { return (S.me && S.view && S.view.sheets) || []; }
+  function isOpen(id) { return !$(id).classList.contains('hidden'); }
+  function renderMail() {
+    var chat = S.me && S.view && S.view.chat, list = sheetsNow();
+    if (mailFor !== S.myId) { mailFor = S.myId; mailNew = -1; talkSig = ''; closePaper(false); $('mailModal').classList.add('hidden'); $('mailText').value = ''; }
+    $('mailBtn').classList.toggle('hidden', !chat && !list.length);
+    $('mailForm').classList.toggle('hidden', !chat);
+    $('mailTalk').classList.toggle('hidden', !chat);
+    var fresh = list.filter(function (p) { return p.new; }), news = chat ? chat.new : 0;
+    if (news && isOpen('mailModal')) { link.send({ t: 'msg_seen' }); news = 0; }
+    else if (mailNew >= 0 && news > mailNew) { toast('Il master ti ha scritto un messaggio'); T.buzz([60, 60, 60]); }
+    mailNew = news;
+    $('mailBadge').textContent = news + fresh.length || '';
+    $('mailBadge').classList.toggle('hidden', !(news + fresh.length));
+    var h = list.map(function (p) {
+      return '<button data-id="' + esc(p.id) + '">' + (p.url ? '<img src="' + esc(p.url) + '" alt="">' : '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 15h7M9 19h4"/></svg>') +
+        '<span>' + esc(p.title) + '</span>' + (p.new ? '<b>nuovo</b>' : '') + '</button>';
+    }).join('');
+    if ($('mailSheets').innerHTML !== h && $('mailSheets')._h !== h) { $('mailSheets').innerHTML = h; $('mailSheets')._h = h; }
+    if (chat) {
+      var last = chat.list[chat.list.length - 1], sig = chat.list.length + (last ? last.t + last.x + last.me : '');
+      if (sig !== talkSig) {
+        talkSig = sig;
+        $('mailTalk').innerHTML = chat.list.length ? chat.list.map(function (e) {
+          return '<div class="' + (e.me ? 'mine' : '') + '"><small>' + (e.me ? 'Tu' : 'Master') + ', ' + esc(e.t) + '</small>' + esc(e.x) + '</div>';
+        }).join('') : '<p class="dim">Qui puoi scrivere al master in privato: gli altri giocatori non lo vedono.</p>';
+        $('mailTalk').scrollTop = 1e6;
+      }
+    }
+    // the open sheet follows the master: new text, or taken back
+    if (paperId) {
+      var cur = list.filter(function (p) { return p.id === paperId; })[0];
+      if (cur) fillPaper(cur); else { closePaper(false); toast('Il master ha ritirato il foglio'); }
+    } else if (fresh.length) openWhenFree(fresh[0].id);
+  }
+  // a new sheet opens by itself, but never over something the player is doing
+  var paperWait = 0;
+  function openWhenFree(id) {
+    clearTimeout(paperWait);
+    var p = sheetsNow().filter(function (s) { return s.id === id && s.new; })[0];
+    if (!p || paperId) return;
+    if (S.rolling || document.body.classList.contains('typing') || document.querySelector('.modal:not(.hidden)') || Object.keys(mapView.pointers).length) {
+      paperWait = setTimeout(function () { openWhenFree(id); }, 700);
+      return;
+    }
+    openPaper(p);
+    T.buzz([80, 60, 80]);
+  }
+  function fillPaper(p) {
+    $('paperTitle').textContent = p.title;
+    $('paperText').textContent = p.text;
+    $('paperPic').classList.toggle('hidden', !p.url);
+    if (p.url && $('paperImg').getAttribute('src') !== p.url) {
+      $('paperImg').alt = p.title;
+      $('paperImg').width = p.w; $('paperImg').height = p.h;
+      $('paperImg').src = p.url;
+      $('paperPic').classList.remove('big');
+    }
+  }
+  function openPaper(p) {
+    paperId = p.id;
+    fillPaper(p);
+    $('sheetModal').classList.remove('hidden');
+    $('paperBody').scrollTop = 0;
+    $('paperClose').focus({ preventScroll: true });
+  }
+  function closePaper(seen) {
+    if (seen && paperId) {
+      link.send({ t: 'sheet_seen', id: paperId });
+      sheetsNow().forEach(function (p) { if (p.id === paperId) p.new = false; });
+    }
+    paperId = '';
+    $('sheetModal').classList.add('hidden');
+    $('paperPic').classList.remove('big');
+  }
+  $('paperClose').addEventListener('click', function () { closePaper(true); renderMail(); });
+  $('paperPic').addEventListener('click', function (ev) {
+    // tap to read the small print, tap again to see it whole
+    var box = $('paperPic'), r = $('paperImg').getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+    if (box.classList.toggle('big')) { box.scrollLeft = fx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = fy * box.scrollHeight - box.clientHeight / 2; }
+  });
+  $('mailBtn').addEventListener('click', function () {
+    $('mailModal').classList.remove('hidden');
+    renderMail();
+    $('mailTalk').scrollTop = 1e6;
+    $('mailClose').focus({ preventScroll: true });
+  });
+  $('mailClose').addEventListener('click', function () { $('mailModal').classList.add('hidden'); $('mailText').blur(); });
+  $('mailSheets').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button');
+    var p = b && sheetsNow().filter(function (s) { return s.id === b.getAttribute('data-id'); })[0];
+    if (p) openPaper(p);
+  });
+  $('mailForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var x = $('mailText').value.trim();
+    if (!x) return;
+    if (!link.send({ t: 'msg', text: x })) { toast('Non collegato al tavolo'); return; }
+    $('mailText').value = '';
   });
 
   // ---------- effetti: quando i dadi in coda sono stati letti

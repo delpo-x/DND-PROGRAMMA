@@ -11,6 +11,7 @@ const TabCampaign := preload("res://scripts/tab_campaign.gd")
 const TabChronicle := preload("res://scripts/tab_chronicle.gd")
 const TabMap := preload("res://scripts/tab_map.gd")
 const TabViaggio := preload("res://scripts/tab_viaggio.gd")
+const TabPapers := preload("res://scripts/tab_papers.gd")
 const SelfTest := preload("res://scripts/self_test.gd")
 
 var state := GameState.new()
@@ -26,6 +27,7 @@ var tab_campaign
 var tab_chronicle
 var tab_map
 var tab_viaggio
+var tab_papers
 var top_campaign: Label
 var top_net: Label
 var top_clients: Label
@@ -118,6 +120,7 @@ func _ready() -> void:
 	state.map_event.connect(func(title, lines): toast(title + ": " + " ".join(lines)))
 	state.roll_added.connect(_on_roll_toast)
 	state.react_changed.connect(_react_bar)
+	state.whispered.connect(_on_whisper)
 	state.turn_clock.connect(func(ref, what):
 		if what == "end":
 			toast("Tempo scaduto per %s%s" % [state.find_entity(ref).get("name", "?"), ": il turno passa" if state.turn_auto() else ""]))
@@ -214,7 +217,8 @@ func _build_ui() -> void:
 	tab_chronicle = TabChronicle.new()
 	tab_map = TabMap.new()
 	tab_viaggio = TabViaggio.new()
-	var pairs := [[tab_viaggio, "Viaggio"], [tab_dice, "Dadi"], [tab_init, "Iniziativa"], [tab_map, "Mappa"], [tab_players, "Giocatori"], [tab_bestiary, "Bestiario"],
+	tab_papers = TabPapers.new()
+	var pairs := [[tab_viaggio, "Viaggio"], [tab_dice, "Dadi"], [tab_init, "Iniziativa"], [tab_map, "Mappa"], [tab_players, "Giocatori"], [tab_papers, "Messaggi"], [tab_bestiary, "Bestiario"],
 		[tab_quests, "Missioni"], [tab_log, "Tiri"], [tab_chronicle, "Cronaca"], [tab_campaign, "Campagne"]]
 	for p in pairs:
 		p[0].name = p[1]
@@ -305,6 +309,19 @@ func _refresh_all() -> void:
 	var cur = tabs.get_current_tab_control()
 	if cur and cur.has_method("refresh"):
 		cur.refresh()
+	_mail_badge()
+
+
+func _mail_badge() -> void:
+	var n := Papers.unread(state)
+	tabs.set_tab_title(tab_papers.get_index(), "Messaggi (%d)" % n if n > 0 else "Messaggi")
+
+
+## A player has written: only the name on screen, somebody may be looking.
+func _on_whisper(char_id: String, master: bool) -> void:
+	_mail_badge()
+	if not master and tabs.get_current_tab_control() != tab_papers:
+		toast("Messaggio privato da %s" % state.find_entity(char_id).get("name", "?"))
 
 
 ## A tap anywhere outside a number field being typed in confirms it first:

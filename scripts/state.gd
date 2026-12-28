@@ -11,6 +11,7 @@ signal map_event(title: String, lines: Array)  # attacks of opportunity, effects
 signal turn_clock(ref: String, what: String)  # the turn timer: "warn" (few seconds left) or "end"
 signal react_told(ref: String, title: String, lines: Array)  # the outcome, for the player who reacted
 signal react_changed  # a reaction is asked or decided (Reactions, react_ask)
+signal whispered(char_id: String, master: bool)  # a private message (Papers), written by the master or by the player
 signal fx(ev: Dictionary)  # an action to animate on the maps (Actions._fx_event)
 
 const SAVE_DIR := "user://campagne"
@@ -100,6 +101,12 @@ func touch() -> void:
 	changed.emit()
 
 
+## A change that "Annulla" does not take back (sheets and private messages).
+func touch_quiet() -> void:
+	save_pending = true
+	changed.emit()
+
+
 func _undo_track() -> void:
 	if _restoring:
 		return
@@ -135,14 +142,17 @@ func can_undo() -> bool:
 
 
 ## Goes back to before the last change (damage, healing, an action with its
-## rolls, a condition, a rest...). The phones keep their characters.
+## rolls, a condition, a rest...). The phones keep their characters; sheets and
+## private messages have already been read, so they stay too.
 func undo() -> bool:
 	if _undo.is_empty():
 		return false
 	Reactions.clear(self)
-	var claims = data.get("claims", {})
+	var now := data
 	data = _undo.pop_back()
-	data["claims"] = claims
+	for k in ["claims", "handouts", "whispers"]:
+		data[k] = now.get(k, data.get(k))
+	data["next_id"] = maxi(int(data.next_id), int(now.next_id))
 	_shadow = data.duplicate(true)
 	_shadow_stale = false
 	_restoring = true
@@ -173,6 +183,7 @@ func empty_campaign(cname: String) -> Dictionary:
 		# the picture is user://mappe/<file>.jpg; cell/ox/oy in picture pixels,
 		# token x/y in squares. map_active = the map the players see ("" = none).
 		"maps": [], "map_active": "",
+		"handouts": [], "whispers": {},  # see Papers
 	}
 
 
@@ -2157,6 +2168,8 @@ func player_view(char_id: String) -> Dictionary:
 		"me_img": Art.key_for(me, "pc") if not me.is_empty() else "",
 		"turn": Actions.phone_turn(self, char_id) if not me.is_empty() else {},
 		"react": Reactions.view(self, char_id) if not me.is_empty() else {},
+		"sheets": Papers.for_player(self, char_id) if not me.is_empty() else [],
+		"chat": Papers.for_phone(self, char_id) if not me.is_empty() and not ai_master else null,
 		"ai": {"feed": ai_feed.slice(maxi(0, ai_feed.size() - 8)), "busy": ai_busy, "reading": ai_reading, "lobby": ai_lobby, "gather": ai_gather,
 			"secrets": ai_secrets.get(char_id, []), "fallen": fallen(me), "death_turn": ai_death != "" and ai_death == char_id} if ai_master else null,
 	}
@@ -2175,7 +2188,7 @@ func screen_view() -> Dictionary:
 		"party": _party(), "monsters": _public_monsters(), "init": _public_init(""),
 		"quests": _public_quests(), "log": _public_log(),
 		"chronicle": _public_chronicle().slice(-6),
-		"reading": data.get("viaggio_lettura", {}),
+		"reading": data.get("viaggio_lettura", {}), "sheet": Papers.for_screen(self),
 	}
 
 

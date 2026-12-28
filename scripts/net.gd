@@ -47,6 +47,7 @@ var state: GameState
 var _img_path := RegEx.create_from_string("^/img/(m/|p/)?[a-z0-9_]+[.](jpg|png)$")
 var _portrait_path := RegEx.create_from_string("^/img/r/([a-z0-9_]+)[.]jpg$")
 var _voice_path := RegEx.create_from_string("^/voce/(v[0-9]+_[0-9]+[.]wav)$")
+var _sheet_path := RegEx.create_from_string("^/foglio/([0-9a-f]{24})[.]jpg$")
 var _map_path := RegEx.create_from_string("^/mappa/(map_[0-9_]+)[.]jpg$")
 var http := TCPServer.new()
 var ws_server := TCPServer.new()
@@ -398,6 +399,15 @@ func _respond(tcp: StreamPeer, head: String) -> void:
 		if body.is_empty():
 			code = "404 Not Found"
 			body = "Mappa non disponibile".to_utf8_buffer()
+	elif _sheet_path.search(path):
+		# picture of a sheet (user://fogli), only while it is shown to somebody
+		var want := _sheet_path.search(path).get_string(1)
+		if Papers.served(state, want):
+			body = FileAccess.get_file_as_bytes(Papers.path(want))
+		ctype = "image/jpeg"
+		if body.is_empty():
+			code = "404 Not Found"
+			body = "Foglio non disponibile".to_utf8_buffer()
 	elif _voice_path.search(path):
 		# a sentence of the narrator's Piper voice (Voice.WEB_DIR)
 		body = FileAccess.get_file_as_bytes("user://voce_web/" + _voice_path.search(path).get_string(1))
@@ -771,6 +781,16 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 					player_message.emit("%s smette di concentrarsi su %s" % [me.name, me.concentration])
 					me.concentration = ""
 					state.touch()
+		"msg":
+			# private message to the master
+			if c.role == "player" and c.char_id != "" and not state.ai_master:
+				Papers.write(state, c.char_id, str(msg.get("text", "")), false)
+		"msg_seen":
+			if c.role == "player" and c.char_id != "":
+				Papers.read(state, c.char_id, false)
+		"sheet_seen":
+			if c.role == "player" and c.char_id != "":
+				Papers.seen(state, c.char_id, str(msg.get("id", "")))
 		"say":
 			if c.role == "player" and c.char_id != "" and state.ai_master:
 				var txt := str(msg.get("text", "")).strip_edges().left(400)

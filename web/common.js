@@ -417,7 +417,7 @@
     // Esc chiude la finestra aperta se ha un comando per annullare
     document.addEventListener('keydown', function (ev) {
       if (ev.key !== 'Escape') return;
-      var m = document.querySelector('.modal:not(.hidden)');
+      var m = [].slice.call(document.querySelectorAll('.modal:not(.hidden)')).pop();  // the one on top
       if (!m) return;
       var c = [].slice.call(m.querySelectorAll('button')).filter(function (b) { return /annulla|chiudi|più tardi|piu' tardi|dopo/i.test(b.textContent); })[0];
       if (c) { c.click(); ev.preventDefault(); }

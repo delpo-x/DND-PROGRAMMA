@@ -327,8 +327,8 @@ static func make_theme() -> Theme:
 	tab_sel.border_width_right = 1
 	tab_sel.corner_radius_top_left = 6
 	tab_sel.corner_radius_top_right = 6
-	tab_sel.content_margin_left = 18
-	tab_sel.content_margin_right = 18
+	tab_sel.content_margin_left = 14
+	tab_sel.content_margin_right = 14
 	tab_sel.content_margin_top = 12
 	tab_sel.content_margin_bottom = 12
 	var tab_un: StyleBoxFlat = tab_sel.duplicate()
