@@ -352,7 +352,9 @@ func _build_ui() -> void:
 	chk_ambience.tooltip_text = "Suoni di sottofondo del luogo (grotta, locanda, bosco...)"
 	chk_refine = UI.check("Ragiona", bool(settings.refine), _toggle_refine)
 	chk_refine.tooltip_text = "Il narratore scrive una bozza e poi la ricontrolla prima di raccontare: più lento, più preciso"
-	root.add_child(UI.hbox([title, UI.expand(lbl_campaign), lbl_clients, chk_voice, chk_ambience, chk_refine,
+	lbl_campaign.custom_minimum_size = Vector2(160, 0)
+	# on a narrow window the buttons go to a second line
+	root.add_child(UI.flow([title, UI.expand(lbl_campaign), lbl_clients, chk_voice, chk_ambience, chk_refine,
 		UI.btn("Telefoni", _show_qr, 44), UI.btn("Campagna", _show_campaigns, 44),
 		_make_undo_btn(), UI.btn("Diario", _open_diary, 44), UI.btn("Impostazioni", _show_settings, 44)], 12))
 	lbl_status = UI.lbl(narrator.status, 17, UI.DIM)
