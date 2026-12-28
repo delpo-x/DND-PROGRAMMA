@@ -315,13 +315,21 @@ body.screen.spect { overflow: auto; font-size: 16px; background-attachment: scro
 .maphead button { min-height: 40px; padding: 6px 12px; font-size: 15px; white-space: nowrap; flex: none; }
 .maphead b { min-width: 0; flex: 1; }
 #mapWrap { position: relative; height: calc(100dvh - 345px - var(--safe-b)); min-height: 280px; border-radius: 10px; overflow: hidden; border: 2px solid #6b4f2a; background: #120c08; }
+.inking #mapWrap { height: calc(100dvh - 395px - var(--safe-b)); }
+.inking .voicebtn { visibility: hidden; }  /* it would cover the drawing buttons */
 #mapWrap canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 #mapEmpty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; color: var(--dim); }
 #mapEmpty.hidden { display: none; }
-.maptools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.maptools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .maptools.hidden { display: none; }
-.maptools button { min-height: 42px; padding: 4px 6px; font-size: 15px; }
+.maptools button { min-height: 42px; padding: 4px 2px; font-size: 15px; }
 .maptools button.sel { background: var(--gold); color: #1c120a; font-weight: bold; }
+.inkbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.inkbar.hidden, .maphint.hidden { display: none; }
+.inkbar button { min-height: 44px; padding: 4px 10px; font-size: 15px; flex: 1; white-space: nowrap; }
+.inks { display: flex; gap: 4px; flex: 1 0 100%; }
+.inks button { background: var(--ink); border: 3px solid #120c08; padding: 0; min-width: 0; }
+.inks button.sel { outline: 3px solid var(--gold); outline-offset: -1px; }
 .maphint { min-height: 2.6em; color: var(--dim); font-size: 14px; }
 /* shared screen with a map in play: the map takes the middle, dice fly over it */
 .screen .center #mapWrap { flex: 1; height: auto; min-height: 0; display: none; }

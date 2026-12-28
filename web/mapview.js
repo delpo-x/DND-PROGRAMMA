@@ -135,6 +135,9 @@
   }
   Measure.gap = gap;
 
+  // Free drawing and pointed places: same colours and limits as scripts/map_ink.gd
+  var TINTS = ['#ffd84a', '#ff5a46', '#66ccff', '#7ee08a', '#d79bff', '#ffffff'], INK_STEP = 0.12, INK_MAX = 600, MARK_MS = 4000, HOLD_MS = 600;
+
   function MapView(canvas, opts) {
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
@@ -154,6 +157,12 @@
     this.pending = null;    // {ref, x, y} move sent, waiting for the master
     this.fx = [];           // actions being animated: {ev, at}
     this.slide = {};        // ref -> {x, y, at}: pieces on their way
+    this.ink = [];          // free drawing: {c, p: [x, y, x, y...]}
+    this.inkMap = '';       // the map it belongs to
+    this.sent = [];         // own strokes on their way to the master
+    this.stroke = null;     // own stroke being drawn
+    this.tint = 0;
+    this.marks = [];        // places pointed at: {who, x, y, c, at}
     var self = this;
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', function (e) { self._down(e); });
@@ -173,7 +182,7 @@
     if (!map) { this.map = null; this.draw(); return; }
     var newMap = !this.map || this.map.id !== map.id, was = {};
     if (!newMap && !calm) (this.map.tokens || []).forEach(function (t) { was[t.ref] = t; });
-    if (newMap) { this.fx = []; this.slide = {}; }
+    if (newMap) { this.fx = []; this.slide = {}; this.marks = []; this.sent = []; this.stroke = null; }
     this.map = map;
     (map.tokens || []).forEach(function (t) {
       var o = was[t.ref];
@@ -209,7 +218,7 @@
   // Redraws while something moves.
   MapView.prototype._tick = function () {
     var self = this;
-    if (this.ticking || !(this.fx.length || Object.keys(this.slide).length)) return;
+    if (this.ticking || !(this.fx.length || this.marks.length || Object.keys(this.slide).length)) return;
     this.ticking = true;
     requestAnimationFrame(function () { self.ticking = false; self.draw(); self._tick(); });
   };
@@ -303,6 +312,112 @@
       setTimeout(function () { self.draw(); }, REMOTE_MS + 100);
     } else delete this.remote[id];
     this.draw();
+  };
+
+  MapView.prototype.setInk = function (mapId, l) {
+    this.inkMap = mapId; this.ink = l || []; this.sent = [];
+    this.draw();
+  };
+
+  // A place somebody points at. The master's brings the map there.
+  MapView.prototype.mark = function (m) {
+    if (!this.map) return;
+    this.marks.push({ who: m.who, x: m.x, y: m.y, c: TINTS[m.c] || TINTS[0], at: Date.now() });
+    if (this.marks.length > 8) this.marks.shift();
+    var r = this.c.getBoundingClientRect(), p = this._px(m);
+    if (m.go && r.width > 2 && !this.drag && !this.stroke && !this.drawing && (p.x < 20 || p.y < 20 || p.x > r.width - 20 || p.y > r.height - 20)) {
+      this.pan.x += r.width / 2 - p.x; this.pan.y += r.height / 2 - p.y;
+    }
+    this.draw();
+    this._tick();
+  };
+
+  MapView.prototype._point = function (p) {
+    var b = this._board(p), m = this.map;
+    function fit(v, top) { return Math.round(Math.max(0, Math.min(top, v)) * 100) / 100; }
+    return { x: fit(b.x, m.cols), y: fit(b.y, m.rows) };
+  };
+
+  MapView.prototype._strokeTo = function (p) {
+    var b = this._point(p), s = this.stroke, k = s.length;
+    if (k && Math.hypot(b.x - s[k - 2], b.y - s[k - 1]) < INK_STEP) return;
+    s.push(b.x, b.y);
+    if (s.length >= INK_MAX) { this._strokeEnd(); this.stroke = [b.x, b.y]; }
+  };
+
+  MapView.prototype._strokeEnd = function () {
+    var s = this.stroke;
+    this.stroke = null;
+    if (s && s.length && this.opts.onInk && this.opts.onInk(this.tint, s)) this.sent.push({ c: this.tint, p: s });
+  };
+
+  MapView.prototype._ink = function (c) {
+    var self = this, ctx = this.ctx, l = (this.inkMap === this.map.id ? this.ink : []).concat(this.sent);
+    if (this.stroke) l.push({ c: this.tint, p: this.stroke });
+    var w = Math.max(3, c * 0.1);
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    l.forEach(function (s) {
+      ctx.beginPath();
+      for (var i = 0; i < s.p.length; i += 2) { var q = self._px({ x: s.p[i], y: s.p[i + 1] }); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }
+      if (s.p.length === 2) ctx.lineTo(q.x + 0.1, q.y);
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = w + 3; ctx.stroke();
+      ctx.strokeStyle = TINTS[s.c] || TINTS[0]; ctx.lineWidth = w; ctx.stroke();
+    });
+    ctx.restore();
+  };
+
+  MapView.prototype._marks = function (c) {
+    var self = this, ctx = this.ctx, now = Date.now(), r = Math.max(c, 34), W = this.c.width / (window.devicePixelRatio || 1);
+    this.marks = this.marks.filter(function (k) { return now - k.at < MARK_MS; });
+    ctx.save();
+    this.marks.forEach(function (k) {
+      var p = self._px(k), t = now - k.at, fade = Math.max(0, Math.min(1, (MARK_MS - t) / 600));
+      ctx.strokeStyle = k.c; ctx.lineWidth = 4;
+      for (var i = 0; i < 2; i++) {
+        var g = calm ? 0.35 + i * 0.35 : (t / 1100 + i * 0.5) % 1;
+        ctx.globalAlpha = (1 - g) * fade; ctx.beginPath(); ctx.arc(p.x, p.y, r * (0.2 + 1.1 * g), 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = k.c; ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.15, 0, Math.PI * 2); ctx.fill();
+      if (!k.who) return;
+      ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      var w = ctx.measureText(k.who).width + 14, x = Math.max(2, Math.min(W - w - 2, p.x - w / 2)), y = Math.max(2, p.y - r - 28);
+      ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(x, y, w, 24);
+      ctx.fillStyle = '#fff'; ctx.fillText(k.who, x + 7, y + 13);
+    });
+    ctx.restore();
+  };
+
+  // Doors: a leaf across the opening when shut, against its post when open.
+  // Same drawing as in scripts/tab_map.gd.
+  MapView.prototype._doors = function (c) {
+    var self = this, ctx = this.ctx, d = this.map.doors || {}, on = wallSet(this.map) || {};
+    Object.keys(d).forEach(function (k) {
+      var q = k.split(','), x = +q[0], y = +q[1], n = 0;
+      [[1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1]].forEach(function (o) { var j = (x + o[0]) + ',' + (y + o[1]); if (on[j] || j in d) n += o[2]; });
+      var up = n > 0, along = 0.5, thick = 0.15, a0 = -along, a1 = along;
+      if (d[k]) {
+        // the second leaf of a wide door turns the other way
+        var post = ((up ? x + ',' + (y - 1) : (x - 1) + ',' + y) in d) ? 0.42 : -0.42;
+        a0 = post - 0.08; a1 = post + 0.08; thick = 0.5;
+      }
+      var a = self._px(up ? { x: x + 0.5 - thick, y: y + 0.5 + a0 } : { x: x + 0.5 + a0, y: y + 0.5 - thick });
+      var b = self._px(up ? { x: x + 0.5 + thick, y: y + 0.5 + a1 } : { x: x + 0.5 + a1, y: y + 0.5 + thick });
+      ctx.fillStyle = '#8c5421'; ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+      ctx.strokeStyle = '#facc66'; ctx.lineWidth = 2; ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    });
+  };
+
+  // The door under a finger, or near it when the squares are small.
+  MapView.prototype._doorAt = function (p) {
+    var self = this, best = null, far = Math.max(this.map.cell * this.zoom * 0.7, 20);
+    Object.keys(this.map.doors || {}).forEach(function (k) {
+      var q = k.split(','), o = self._center(+q[0], +q[1]), d = Math.hypot(o.x - p.x, o.y - p.y);
+      if (d < far) { far = d; best = { x: +q[0], y: +q[1] }; }
+    });
+    return best;
   };
 
   // Names of the pieces an area takes.
@@ -414,7 +529,13 @@
     this.pointers[e.pointerId] = p;
     var ids = Object.keys(this.pointers);
     this.tap = ids.length === 1 ? p : null;
-    if (ids.length === 1 && this.tool) {
+    clearTimeout(this.hold);
+    if (ids.length === 1 && this.tool === 'mark') {
+      if (this.opts.onMark) this.opts.onMark(this._point(p));
+    } else if (ids.length === 1 && this.tool === 'ink') {
+      this.stroke = [];
+      this._strokeTo(p);
+    } else if (ids.length === 1 && this.tool) {
       var b = this._board(p), s = Measure.snapStart(this.tool, b.x, b.y);
       this.drawing = { k: this.tool, x0: s.x, y0: s.y };
     } else if (ids.length === 1 && this.opts.onMove) {
@@ -426,7 +547,12 @@
         if (Math.hypot(c.x - p.x, c.y - p.y) <= Math.max(r * side(ts[i]), 22)) { this.drag = { ref: ts[i].ref, x: p.x, y: p.y }; break; }
       }
     }
-    if (ids.length === 2) { this.drag = null; this.drawing = null; }
+    if (ids.length === 2) { this.drag = null; this.drawing = null; this.stroke = null; }
+    // a finger held still on the map points at that place
+    var self = this;
+    if (ids.length === 1 && !this.tool && !this.drag && this.opts.onMark) this.hold = setTimeout(function () {
+      if (self.tap === p && self.map) { self.tap = null; self.opts.onMark(self._point(p)); }
+    }, HOLD_MS);
     this.draw();
   };
 
@@ -439,6 +565,8 @@
       var d0 = Math.hypot(old.x - other.x, old.y - other.y), d1 = Math.hypot(p.x - other.x, p.y - other.y);
       if (d0 > 10) this.zoomBy(d1 / d0, (p.x + other.x) / 2, (p.y + other.y) / 2);
       this.pan.x += (p.x - old.x) / 2; this.pan.y += (p.y - old.y) / 2;
+    } else if (this.stroke) {
+      this._strokeTo(p);
     } else if (this.drawing) {
       var b = this._board(p), e1 = Measure.snapEnd(this.tool, b.x, b.y), d = this.drawing;
       this.setMeasure({ k: d.k, x0: d.x0, y0: d.y0, x1: e1.x, y1: e1.y });
@@ -448,6 +576,7 @@
       this.pan.x += p.x - old.x; this.pan.y += p.y - old.y;
     }
     this.pointers[e.pointerId] = p;
+    if (this.tap && Math.hypot(p.x - this.tap.x, p.y - this.tap.y) >= 8) this.tap = null;
     this.draw();
   };
 
@@ -456,11 +585,19 @@
     var p = this._pos(e);
     delete this.pointers[e.pointerId];
     this.drawing = null;
-    // a tap on a piece: who it is and how far
-    if (!this.tool && this.opts.onTap && this.tap && Math.hypot(p.x - this.tap.x, p.y - this.tap.y) < 8) {
+    clearTimeout(this.hold);
+    if (e.type === 'pointercancel') this.stroke = null;
+    this._strokeEnd();
+    if (!this.map) return;
+    // a tap on a piece: who it is and how far; on a door: open or shut
+    var tapped = this.tap && Math.hypot(p.x - this.tap.x, p.y - this.tap.y) < 8;
+    if (tapped) this.drag = null;  // the own piece may be under the finger too: it stays where it is
+    if (!this.tool && this.opts.onTap && tapped) {
       var hit = this._square(p.x, p.y);
       var on = (this.map.tokens || []).filter(function (o) { return gap(o, hit) === 0; })[0];
+      var door = on ? null : this._doorAt(p);
       if (on) this.opts.onTap(on, this.distance(on));
+      else if (door && this.opts.onDoor) this.opts.onDoor(door);
     }
     if (this.drag) {
       var m = this.map, t = this._tok(this.drag.ref), sq = t && this._drop(t, p);
@@ -505,8 +642,9 @@
     var strong = this.tool ? 0.8 : 0.35;
     [['walls', '230,70,50'], ['low', '250,190,60'], ['tall', '90,205,90'], ['gaps', '90,140,255']].forEach(function (g) {
       ctx.strokeStyle = 'rgba(' + g[1] + ',' + strong + ')'; ctx.lineWidth = 1.5;
-      (m[g[0]] || []).forEach(function (k) { var q = k.split(','); ctx.strokeRect(ox + q[0] * c + 1.5, oy + q[1] * c + 1.5, c - 3, c - 3); });
+      (m[g[0]] || []).forEach(function (k) { if (g[0] === 'walls' && k in (m.doors || {})) return; var q = k.split(','); ctx.strokeRect(ox + q[0] * c + 1.5, oy + q[1] * c + 1.5, c - 3, c - 3); });
     });
+    this._doors(c);
     // difficult terrain: brown hatching
     (m.difficult || []).forEach(function (k) {
       var q = String(k).split(','), X = ox + (+q[0]) * c, Y = oy + (+q[1]) * c;
@@ -517,6 +655,7 @@
       ctx.stroke();
     });
     this._fog(ox, oy, c);
+    this._ink(c);
     var self = this, ts = (m.tokens || []).slice();
     // own turn: the squares still in reach (for a big piece, all the ones it would cover)
     var reach = {}, green = {}, mine = ts.filter(function (t) { return t.me; })[0];
@@ -558,6 +697,7 @@
     });
     if (this.measure) this._shape(this.measure, '#ffc940', '', this.drawing ? 34 : 0);
     if (this.fx.length) this._effects(c);
+    if (this.marks.length) this._marks(c);
   };
 
   // Limited sight: black where nobody has been, dark on what is only remembered,
@@ -660,6 +800,7 @@
   }
 
   MapView.hitLabel = hitLabel;
+  MapView.TINTS = TINTS;
   global.MapView = MapView;
   global.MapMeasure = Measure;
 })(window);

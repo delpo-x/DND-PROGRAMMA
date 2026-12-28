@@ -10,6 +10,7 @@ extends Node
 
 signal clients_changed
 signal player_message(text: String)
+signal marked(who: String, at: Vector2, tint: int)  # a phone points at a place on the map
 signal measured(id: int, who: String, m: Dictionary)  # a phone draws a ruler or an area ({} = gone)
 ## A player ran an action from the turn panel of their phone.
 signal player_action(char_id: String, title: String, lines: Array)
@@ -528,6 +529,30 @@ func broadcast_state() -> void:
 				c.char_id = ""
 				send(id, {"t": "welcome", "token": c.token, "char_id": "", "chars": state.char_choices(c.token), "heroes": state.hero_choices()})
 			send(id, {"t": "state", "s": view_for(id)})
+	_send_ink()
+
+
+## The free drawing on the map in play, to whoever does not have it yet. Apart
+## from the state, which goes out far more often than the drawing changes.
+func _send_ink() -> void:
+	var l := MapInk.for_players(state)
+	var sig := [str(state.data.get("map_active", "")), l.hash()]
+	for id in clients:
+		var c: Dictionary = clients[id]
+		if c.open and c.role != "" and c.get("ink", []) != sig:
+			c["ink"] = sig
+			send(id, {"t": "ink", "map": sig[0], "l": l})
+
+
+## Points at a place of the map in play on every phone and screen. peer 0 is
+## the master, who also brings the phones to look there.
+func share_mark(peer: int, who: String, at: Vector2, tint: int) -> void:
+	for id in clients:
+		var c: Dictionary = clients[id]
+		if c.open and c.role != "":
+			send(id, {"t": "mark", "who": who, "x": at.x, "y": at.y, "c": tint, "go": peer == 0})
+	if peer != 0:
+		marked.emit(who, at, tint)
 
 
 ## Tells phones and screens a narrator sentence is ready at /voce/<file>.
@@ -632,6 +657,7 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 			else:
 				send(id, {"t": "welcome", "token": token, "char_id": "", "chars": []})
 			send(id, {"t": "state", "s": view_for(id)})
+			_send_ink()
 			for peer in measures:
 				if _may_see(c, measures[peer].m):
 					send(id, {"t": "measure", "id": peer, "who": measures[peer].who, "m": measures[peer].m})
@@ -746,6 +772,38 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 			var mp := state.find_map(str(state.data.get("map_active", "")))
 			if c.role == "player" and c.char_id != "" and not mp.is_empty():
 				share_measure(id, str(state.find_entity(c.char_id).get("name", "?")), MapMeasure.clean(msg.get("m"), GameState.map_size(mp)))
+		"mark":
+			# a place pointed at on the phone, at most two a second
+			var mp := state.find_map(str(state.data.get("map_active", "")))
+			var now := Time.get_ticks_msec()
+			if c.role == "player" and c.char_id != "" and not mp.is_empty() and now - int(c.get("marked", -9999)) >= 500:
+				var p := MapInk.clean([msg.get("x"), msg.get("y")], GameState.map_size(mp))
+				if not p.is_empty():
+					c["marked"] = now
+					share_mark(id, str(state.find_entity(c.char_id).get("name", "?")), Vector2(p[0], p[1]), MapInk.tint(state, c.char_id))
+		"ink":
+			# free drawing: a stroke, or the own ones taken away
+			var map_id := str(state.data.get("map_active", ""))
+			if c.role == "player" and c.char_id != "" and map_id != "":
+				match str(msg.get("k", "")):
+					"undo":
+						MapInk.undo(state, map_id, c.char_id)
+					"clear":
+						MapInk.clear(state, map_id, c.char_id)
+					"add":
+						if not MapInk.add(state, map_id, c.char_id, int(msg.get("c", 0)), msg.get("p")):
+							c.erase("ink")  # the stroke already on that phone has to go
+							_send_ink()
+							send(id, {"t": "toast", "text": "Troppi disegni sulla mappa: cancellane qualcuno"})
+		"door":
+			if c.role == "player" and c.char_id != "":
+				var q := Vector2i(int(msg.get("x", -1)), int(msg.get("y", -1)))
+				var err := MapDoor.player_use(state, c.char_id, q)
+				if err != "":
+					send(id, {"t": "toast", "text": err})
+				else:
+					var open := MapDoor.at(state.find_map(str(state.data.map_active)), q) == "open"
+					player_message.emit("%s %s una porta" % [state.find_entity(c.char_id).get("name", "?"), "apre" if open else "chiude"])
 		"act":
 			# turn panel of the phone: action, targets, roll with every effect
 			if c.role == "player" and c.char_id != "":

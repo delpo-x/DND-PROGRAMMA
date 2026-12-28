@@ -387,7 +387,8 @@ static func fights(st, ev: Dictionary) -> Array:
 
 ## Terrain that comes with the picture: {"muri", "ripari", "alti", "vuoti",
 ## "difficili", "luci"}, lists of "x,y" squares (see MapSight for what each one
-## does), and "luce": "penombra" or "buio".
+## does), "porte", "porte_chiave" and "porte_segrete" (MapDoor), and "luce":
+## "penombra" or "buio".
 static func apply_terrain(mp: Dictionary, t: Dictionary) -> void:
 	var n := GameState.map_size(mp)
 	var on := func(l) -> Array:
@@ -395,6 +396,12 @@ static func apply_terrain(mp: Dictionary, t: Dictionary) -> void:
 			var p := str(k).split(",")
 			return p.size() == 2 and int(p[0]) >= 0 and int(p[1]) >= 0 and int(p[0]) < n.x and int(p[1]) < n.y) if l is Array else []
 	mp["walls"] = on.call(t.get("muri", []))
+	mp["doors"] = {}
+	for d in [["porte", "shut"], ["porte_chiave", "lock"], ["porte_segrete", "secret"]]:
+		for k in on.call(t.get(d[0], [])):
+			mp.doors[k] = d[1]
+			if not mp.walls.has(k):
+				mp.walls.append(k)
 	mp["low"] = on.call(t.get("ripari", []))
 	mp["tall"] = on.call(t.get("alti", []))
 	mp["difficult"] = on.call(t.get("difficili", []))

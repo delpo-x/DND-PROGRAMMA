@@ -23,6 +23,8 @@ var vision_row: Control
 var _eyes: Array = [""]  # whose eyes the map is seen through: "" master, "*" the group, a character
 var share_chk: CheckBox
 var measure_lbl: Label
+var ink_opt: OptionButton
+var ink_clear: Button
 var side: VBoxContainer
 var empty_lbl: Label
 var body: HBoxContainer
@@ -48,12 +50,19 @@ func setup(a) -> void:
 	ox_spin = _fspin(-1000, 1000, 0.5, func(v): _set_grid("ox", v))
 	oy_spin = _fspin(-1000, 1000, 0.5, func(v): _set_grid("oy", v))
 	grid_chk = UI.check("Griglia visibile", true, func(on): if cur_id != "": app.state.update_map(cur_id, {"grid": on}))
-	tool_opt = UI.option(["Sposta pedine", "Righello", "Cono", "Cerchio", "Quadrato", "Linea (1,5 m)"], 0, _on_tool, 200)
+	tool_opt = UI.option(["Sposta pedine", "Righello", "Cono", "Cerchio", "Quadrato", "Linea (1,5 m)", "Segnala un punto", "Disegna a mano", "Gomma"], 0, _on_tool, 200)
 	tool_opt.accessibility_name = "Strumento sulla mappa"
-	share_chk = UI.check("Misure visibili ai giocatori", true, func(_on): _share())
+	share_chk = UI.check("Visibile ai giocatori", true, func(_on): _share())
 	measure_lbl = UI.lbl("", 18, UI.GOLD)
-	paint_opt = UI.option(["Disegna terreno: no", "Muro (ferma tutto)", "Riparo basso (mezza copertura)", "Albero o colonna (tre quarti)", "Vuoto (ferma i passi)", "Terreno difficile", "Torcia fissa (luce 6 + 6 m)", "Falò (luce 12 + 12 m)", "Cancella terreno e luci"], 0,
-		func(i): view.set_paint(["", "wall", "low", "tall", "gap", "difficult", "torch", "blaze", "clear"][i]), 260)
+	ink_opt = UI.option(MapInk.TINT_NAMES.map(func(n): return "Colore: " + n.to_lower()), 0, func(i): view.ink_tint = i, 190)
+	ink_opt.accessibility_name = "Colore del disegno"
+	ink_clear = UI.btn("Cancella tutti i disegni", func():
+		var id := cur_id
+		app.confirm("Cancellare tutti i disegni su questa mappa, anche quelli dei giocatori? Non si può annullare.", func(): MapInk.clear(app.state, id)), 48)
+	ink_opt.hide()
+	ink_clear.hide()
+	paint_opt = UI.option(["Disegna terreno: no", "Muro (ferma tutto)", "Porta chiusa", "Porta chiusa a chiave", "Porta segreta", "Riparo basso (mezza copertura)", "Albero o colonna (tre quarti)", "Vuoto (ferma i passi)", "Terreno difficile", "Torcia fissa (luce 6 + 6 m)", "Falò (luce 12 + 12 m)", "Cancella terreno e luci"], 0,
+		func(i): view.set_paint(["", "wall", "door", "lock", "secret", "low", "tall", "gap", "difficult", "torch", "blaze", "clear"][i]), 260)
 	paint_opt.accessibility_name = "Disegna terreno sulla mappa"
 	vision_opt = UI.option(MapLight.VISION.map(func(v): return v[1]), 0, func(i): app.state.set_vision(cur_id, {"vision": MapLight.VISION[i][0]}), 250)
 	vision_opt.accessibility_name = "Che cosa vedono i giocatori sulla mappa"
@@ -65,7 +74,7 @@ func setup(a) -> void:
 		UI.named(UI.btn("−", func(): view.zoom_by(1.0 / 1.25), 48, 48), "Rimpicciolisci la mappa"),
 		UI.named(UI.btn("+", func(): view.zoom_by(1.25), 48, 48), "Ingrandisci la mappa"),
 		UI.btn("Adatta", func(): view.fit(), 48),
-		UI.lbl("Strumento", 18, UI.DIM), tool_opt, share_chk, measure_lbl,
+		UI.lbl("Strumento", 18, UI.DIM), tool_opt, share_chk, ink_opt, ink_clear, measure_lbl,
 	]))
 	ambient_opt = UI.option(MapLight.AMBIENT.map(func(v): return v[1]), 0, func(i): app.state.set_vision(cur_id, {"ambient": MapLight.AMBIENT[i][0]}), 150)
 	ambient_opt.accessibility_name = "Luce sulla mappa"
@@ -83,7 +92,9 @@ func setup(a) -> void:
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.clip_contents = true
 	view.on_measure = _share
+	view.hide_ink = func(): return not share_chk.button_pressed
 	app.net.measured.connect(view.set_remote)
+	app.net.marked.connect(view.add_mark)
 	body.add_child(view)
 	side = UI.vbox([], 6)
 	var sc := UI.scroll(side)
@@ -108,7 +119,9 @@ func _fspin(minv: float, maxv: float, step: float, cb: Callable) -> SpinBox:
 
 
 func _on_tool(i: int) -> void:
-	view.tool = "" if i == 0 else str(MapMeasure.KINDS[i - 1])
+	view.tool = ([""] + MapMeasure.KINDS + ["mark", "ink", "rub"])[i]
+	ink_opt.visible = view.tool == "ink"
+	ink_clear.visible = view.tool in ["ink", "rub"]
 	view.measure = {}
 	if view.tool != "":
 		paint_opt.select(0)
@@ -124,7 +137,8 @@ func _share() -> void:
 	var m := view.measure
 	measure_lbl.text = view.measure_text(m)
 	if m.is_empty() and view.tool != "":
-		measure_lbl.text = "Trascina sulla mappa. Tasto destro premuto per spostarla."
+		measure_lbl.text = {"mark": "Tocca il punto da mostrare a tutti.", "ink": "Disegna sulla mappa. Tasto destro premuto per spostarla.",
+			"rub": "Tocca un disegno per cancellarlo."}.get(view.tool, "Trascina sulla mappa. Tasto destro premuto per spostarla.")
 	var show := not m.is_empty() and share_chk.button_pressed and cur_id == str(st.data.map_active)
 	if show:
 		var from := MapMeasure.from(m)
@@ -227,7 +241,7 @@ func _refresh_side(mp: Dictionary) -> void:
 	if mp.is_empty():
 		return
 	side.add_child(UI.lbl("Pedine", 22, UI.GOLD))
-	side.add_child(UI.wrap_lbl("Trascina le pedine sulle caselle. Rotellina o +/− per lo zoom, trascina il vuoto per spostare la mappa. Tasto destro su una pedina = togli.", 15, UI.DIM))
+	side.add_child(UI.wrap_lbl("Trascina le pedine sulle caselle. Rotellina o +/− per lo zoom, trascina il vuoto per spostare la mappa. Tasto destro su una pedina = togli. Clic su una porta = apri o chiudi. Tieni premuto un punto per segnalarlo a tutti.", 15, UI.DIM))
 	if not st.characters().is_empty():
 		side.add_child(UI.btn("Metti tutto il gruppo", _place_party, 44))
 	for e in st.characters() + st.monsters():
@@ -430,10 +444,16 @@ class MapView extends Control:
 	var measure := {}             # {k, x0, y0, x1, y1} of the master
 	var remote := {}              # peer -> {who, m, until} drawn on the phones
 	var on_measure := Callable()
+	var hide_ink := Callable()    # whether what the master draws stays private
 	var eyes := ""                # "" the master sees everything, "*" as the group, or a character id
 	var _fog_tex: ImageTexture
 	var _fog_key := ""
 	var _measuring := false
+	var ink_tint := 0
+	var _stroke: Array = []       # x, y, x, y... being drawn by the master
+	var _marks: Array = []        # [who, at, colour, since] places pointed at
+	var _hold := 0                # when the finger went down on the empty map
+	var _hold_at := Vector2.ZERO
 
 	const REMOTE_MS := 60000
 	const SLIDE_MS := 320.0
@@ -449,8 +469,99 @@ class MapView extends Control:
 			queue_redraw()
 
 	func _process(_dt: float) -> void:
-		if fx.alive() or not _slide.is_empty():
+		if fx.alive() or not _slide.is_empty() or not _marks.is_empty():
 			queue_redraw()
+		if _hold > 0 and Time.get_ticks_msec() - _hold > 600:
+			_hold = 0
+			if moved < 6.0:
+				moved = 99.0  # not a click any more
+				_mark(_hold_at)
+
+	## A place pointed at by somebody, on this map when it is the one in play.
+	func add_mark(who: String, at: Vector2, tint: int) -> void:
+		if not mp.is_empty() and str(mp.id) == str(app.state.data.get("map_active", "")):
+			_marks.append([who, at, Color(MapInk.TINTS[tint]), Time.get_ticks_msec()])
+
+	func _mark(p: Vector2) -> void:
+		var n := GameState.map_size(mp)
+		var at := board_at(p).clamp(Vector2.ZERO, Vector2(n)).snappedf(0.01)
+		if str(mp.id) == str(app.state.data.get("map_active", "")):
+			add_mark("", at, 0)
+			app.net.share_mark(0, "Master", at, 0)
+		else:
+			app.toast("I giocatori non vedono questa mappa: premi prima «Mostra ai giocatori»")
+
+	func _draw_marks(c: float) -> void:
+		var now := Time.get_ticks_msec()
+		_marks = _marks.filter(func(m): return now - int(m[3]) < MapInk.MARK_MS)
+		for m in _marks:
+			var p := _to_screen(m[1])
+			var t := float(now - int(m[3]))
+			var fade := clampf((MapInk.MARK_MS - t) / 600.0, 0.0, 1.0)
+			var r := maxf(c, 34.0)
+			for i in 2:
+				var k := fposmod(t / 1100.0 + i * 0.5, 1.0)
+				draw_arc(p, r * (0.2 + 1.1 * k), 0, TAU, 40, Color(m[2], (1.0 - k) * fade), 4.0, true)
+			draw_circle(p, r * 0.2, Color(0, 0, 0, 0.6 * fade))
+			draw_circle(p, r * 0.15, Color(m[2], fade))
+			if str(m[0]) != "":
+				var w := ThemeDB.fallback_font.get_string_size(str(m[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+				draw_rect(Rect2(p + Vector2(-w / 2.0 - 6, -r - 28), Vector2(w + 12, 26)), Color(0, 0, 0, 0.75 * fade))
+				draw_string(ThemeDB.fallback_font, p + Vector2(-w / 2.0, -r - 9), str(m[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, fade))
+
+	func _draw_stroke(p: Array, col: Color, c: float) -> void:
+		var pts := PackedVector2Array()
+		for i in range(0, p.size(), 2):
+			pts.append(_to_screen(Vector2(p[i], p[i + 1])))
+		var w := maxf(3.0, c * 0.1)
+		if pts.size() == 1:
+			draw_circle(pts[0], w, col)
+			return
+		draw_polyline(pts, Color(0, 0, 0, 0.55 * col.a), w + 3.0, true)
+		draw_polyline(pts, col, w, true)
+
+	func _stroke_to(at: Vector2) -> void:
+		var n := GameState.map_size(mp)
+		var b := board_at(at).clamp(Vector2.ZERO, Vector2(n)).snappedf(0.01)
+		var k := _stroke.size()
+		if k > 0 and b.distance_to(Vector2(_stroke[k - 2], _stroke[k - 1])) < MapInk.STEP:
+			return
+		_stroke.append_array([b.x, b.y])
+		if _stroke.size() >= MapInk.MAX_STROKE:
+			_stroke_end()
+			_stroke = [b.x, b.y]
+		queue_redraw()
+
+	func _stroke_end() -> void:
+		if not _stroke.is_empty() and not MapInk.add(app.state, str(mp.id), "", ink_tint, _stroke, not hide_ink.is_null() and hide_ink.call()):
+			app.toast("Troppi disegni sulla mappa: cancellane qualcuno")
+		_stroke = []
+
+	## A leaf across the opening when shut, against its post when open. Locked:
+	## a keyhole. Secret: dashed, like the wall it pretends to be.
+	func _draw_door(q: Vector2i, kind: String, c: float) -> void:
+		var up := MapDoor.upright(mp, q)
+		var along := Vector2(0, 1) if up else Vector2(1, 0)
+		var across := Vector2(along.y, along.x)
+		var mid := Vector2(q) + Vector2(0.5, 0.5)
+		var wood := Color(0.55, 0.33, 0.13)
+		var rim := Color(0.98, 0.8, 0.4)
+		if kind == "secret":
+			draw_dashed_line(_to_screen(mid - along * 0.5), _to_screen(mid + along * 0.5), Color(0.85, 0.6, 1.0), maxf(3.0, c * 0.14), maxf(4.0, c * 0.16))
+			return
+		var a := mid - along * 0.5 - across * 0.15
+		var b := mid + along * 0.5 + across * 0.15
+		if kind == "open":
+			# the second leaf of a wide door turns the other way
+			var post := 0.42 if MapDoor.at(mp, q - Vector2i(along)) != "" else -0.42
+			a = mid + along * (post - 0.08) - across * 0.5
+			b = mid + along * (post + 0.08) + across * 0.5
+		var r := Rect2(_to_screen(a), _to_screen(b) - _to_screen(a)).abs()
+		draw_rect(r, wood)
+		draw_rect(r, rim, false, 2.0)
+		if kind == "lock":
+			draw_circle(_to_screen(mid), maxf(3.0, c * 0.11), rim)
+			draw_circle(_to_screen(mid), maxf(1.5, c * 0.05), Color(0.1, 0.05, 0.02))
 
 	## Where to draw a piece: on its way from the square it has just left.
 	func _slid(ref: String, x: int, y: int) -> Vector2:
@@ -577,6 +688,8 @@ class MapView extends Control:
 	func set_map(m: Dictionary) -> void:
 		if str(m.get("id", "")) != str(mp.get("id", "")):
 			measure = {}
+			_stroke = []
+			_marks = []
 			_seen = {}
 			_slide = {}
 			if on_measure.is_valid():
@@ -665,11 +778,15 @@ class MapView extends Control:
 		# walls and low obstacles: plain to see while painting, faint otherwise
 		for kind in [["walls", Color(0.85, 0.2, 0.15)], ["low", Color(0.95, 0.7, 0.2)], ["tall", Color(0.35, 0.8, 0.35)], ["gaps", Color(0.35, 0.55, 1.0)]]:
 			for k in (MapSight.gaps(mp) if kind[0] == "gaps" else mp.get(kind[0], [])):
+				if kind[0] == "walls" and mp.get("doors", {}).has(k):
+					continue
 				var w := str(k).split(",")
 				var wr := Rect2(o + Vector2(int(w[0]), int(w[1])) * c, Vector2(c, c)).grow(-1.0)
 				if paint != "":
 					draw_rect(wr, Color(kind[1], 0.45))
 				draw_rect(wr, Color(kind[1], 0.9 if paint != "" else 0.35), false, 2.0)
+		for k in mp.get("doors", {}):
+			_draw_door(MapDoor.square(k), str(mp.doors[k]), c)
 		for k in mp.get("difficult", []):
 			var q := str(k).split(",")
 			var r0 := Rect2(o + Vector2(int(q[0]), int(q[1])) * c, Vector2(c, c))
@@ -688,6 +805,10 @@ class MapView extends Control:
 		var codes := _codes()
 		if codes != "":
 			_draw_fog(codes, o, c)
+		for s in MapInk.of(app.state, str(mp.id)):
+			_draw_stroke(s.p, Color(Color(MapInk.TINTS[int(s.c)]), 0.5 if bool(s.hide) else 1.0), c)
+		if not _stroke.is_empty():
+			_draw_stroke(_stroke, Color(MapInk.TINTS[ink_tint]), c)
 		# places of the scene, for the master only (never sent to the phones)
 		for s in (mp.get("signs", []) if codes == "" else []):
 			var at := _to_screen(Vector2(float(s.x) + 0.5, float(s.y) + 0.5))
@@ -728,6 +849,7 @@ class MapView extends Control:
 		if not measure.is_empty():
 			_draw_measure(measure, Color(1, 0.8, 0.25), "")
 		fx.draw(self, _to_screen, c)
+		_draw_marks(c)
 
 	func _draw_token(e: Dictionary, pc: bool, p: Vector2, r: float, cur: bool, sel: bool) -> void:
 		var fill := Color(0.18, 0.38, 0.78) if pc else Color(0.72, 0.16, 0.13)
@@ -793,6 +915,18 @@ class MapView extends Control:
 				zoom_by(1.0 / 1.12, mb.position)
 			elif mb.button_index == MOUSE_BUTTON_RIGHT and (tool != "" or paint != ""):
 				panning = mb.pressed
+			elif mb.button_index == MOUSE_BUTTON_LEFT and tool == "mark":
+				if mb.pressed:
+					_mark(mb.position)
+			elif mb.button_index == MOUSE_BUTTON_LEFT and tool == "rub":
+				if mb.pressed:
+					MapInk.rub(app.state, str(mp.id), board_at(mb.position), maxf(0.35, 14.0 / (_cell() * zoom)))
+			elif mb.button_index == MOUSE_BUTTON_LEFT and tool == "ink":
+				if mb.pressed:
+					_stroke = []
+					_stroke_to(mb.position)
+				else:
+					_stroke_end()
 			elif mb.button_index == MOUSE_BUTTON_LEFT and tool != "":
 				if mb.pressed:
 					var p := MapMeasure.snap_start(tool, board_at(mb.position))
@@ -813,7 +947,11 @@ class MapView extends Control:
 					drag_ref = _token_at(mb.position)
 					drag_pos = mb.position
 					panning = drag_ref == ""
+					_hold = Time.get_ticks_msec() if panning else 0
+					_hold_at = mb.position
 				else:
+					_hold = 0
+					var door := square_at(mb.position)
 					if drag_ref != "":
 						_seen.erase(drag_ref)  # it is already there, under the mouse
 						var sq := _drop_square(drag_ref, mb.position)
@@ -823,6 +961,10 @@ class MapView extends Control:
 						if moved > 4.0 and not app.state.drag_token(str(mp.id), ref, sq.x, sq.y):
 							app.toast("Lì la pedina non ci sta: casella occupata, muro o bordo della mappa")
 						app.ui_dirty = true
+					elif moved < 6.0 and MapDoor.at(mp, door) != "":
+						var err := MapDoor.toggle(app.state, str(mp.id), door)
+						if err != "":
+							app.toast(err)
 					elif moved < 4.0 and selected != "":
 						selected = ""
 						app.ui_dirty = true
@@ -832,7 +974,9 @@ class MapView extends Control:
 		elif ev is InputEventMouseMotion:
 			var mm: InputEventMouseMotion = ev
 			moved += mm.relative.length()
-			if _measuring:
+			if not _stroke.is_empty() and mm.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				_stroke_to(mm.position)
+			elif _measuring:
 				_measure_to(mm.position)
 			elif _painting:
 				_paint_at(mm.position)

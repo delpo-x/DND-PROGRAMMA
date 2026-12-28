@@ -67,6 +67,8 @@
     else if (m.t === 'voice') voice.add(m.f);
     else if (m.t === 'fx') { fxs.push(m.e); showFx(); }
     else if (m.t === 'measure') mapView.setRemote(m.id, m.who, m.m);
+    else if (m.t === 'ink') mapView.setInk(m.map, m.l);
+    else if (m.t === 'mark') mapView.mark(m);
   }, function (st) {
     $('conn').className = 'dot ' + (st === 'open' ? 'open' : 'closed');
     $('banner').classList.toggle('hidden', st === 'open');

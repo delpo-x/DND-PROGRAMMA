@@ -143,14 +143,15 @@ func can_undo() -> bool:
 
 ## Goes back to before the last change (damage, healing, an action with its
 ## rolls, a condition, a rest...). The phones keep their characters; sheets and
-## private messages have already been read, so they stay too.
+## private messages have already been read, so they stay too, and drawings
+## have their own way back.
 func undo() -> bool:
 	if _undo.is_empty():
 		return false
 	Reactions.clear(self)
 	var now := data
 	data = _undo.pop_back()
-	for k in ["claims", "handouts", "whispers"]:
+	for k in ["claims", "handouts", "whispers", "ink"]:
 		data[k] = now.get(k, data.get(k))
 	data["next_id"] = maxi(int(data.next_id), int(now.next_id))
 	_shadow = data.duplicate(true)
@@ -184,6 +185,7 @@ func empty_campaign(cname: String) -> Dictionary:
 		# token x/y in squares. map_active = the map the players see ("" = none).
 		"maps": [], "map_active": "",
 		"handouts": [], "whispers": {},  # see Papers
+		"ink": {},  # free drawing on the maps, see MapInk
 	}
 
 
@@ -2279,6 +2281,7 @@ func delete_map(id: String) -> void:
 	if mp.is_empty():
 		return
 	data.maps = data.maps.filter(func(m): return m.id != id)
+	data.ink.erase(id)
 	if data.map_active == id:
 		data.map_active = ""
 	# the picture may be shared with a copy of this campaign
@@ -2504,7 +2507,8 @@ static func is_difficult(mp: Dictionary, x: int, y: int) -> bool:
 ## half cover and stops walking, "tall" (trees, pillars) the same with three
 ## quarters, "gap" (chasm, deep water) only stops walking, "difficult" costs
 ## double, "" clears. "torch" and "blaze" put a fixed light on the square and
-## leave the ground as it is.
+## leave the ground as it is. "door", "lock" and "secret" are the doors of
+## MapDoor, painted shut.
 func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 	var mp := find_map(map_id)
 	if mp.is_empty():
@@ -2526,6 +2530,17 @@ func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 	var into: Array = {"wall": ["blocked", "walls"], "low": ["blocked", "low"],
 		"tall": ["blocked", "tall"], "gap": ["blocked"], "difficult": ["difficult"]}.get(kind, [])
 	var changed_any := false
+	var doors: Dictionary = mp.get("doors", {})
+	var door := str(MapDoor.KINDS.get(kind, ""))
+	if door != str(doors.get(k, "")):
+		changed_any = true
+		if door != "":
+			doors[k] = door
+		else:
+			doors.erase(k)
+		mp["doors"] = doors
+	if door != "":
+		into = ["blocked", "walls"]
 	for key in ["blocked", "walls", "low", "tall", "difficult"]:
 		var l: Array = mp.get(key, [])
 		if l.has(k) == into.has(key):
@@ -2975,6 +2990,7 @@ func _public_map(char_id: String) -> Variant:
 		"cols": n.x, "rows": n.y, "grid": bool(mp.grid), "tokens": toks, "difficult": MapLight.explored(mp, view, mp.get("difficult", [])),
 		"walls": MapLight.explored(mp, view, mp.get("walls", [])), "low": MapLight.explored(mp, view, mp.get("low", [])),
 		"tall": MapLight.explored(mp, view, mp.get("tall", [])), "gaps": MapLight.explored(mp, view, MapSight.gaps(mp)),
+		"doors": MapDoor.for_players(mp, view), "tint": MapInk.tint(self, char_id),
 		"reach": reach,
 		"fog": view, "dark": str(mp.get("ambient", "")) if view != "" else "",
 		"light": str(find_entity(char_id).get("light", "")) if char_id != "" else ""}

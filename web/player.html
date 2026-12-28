@@ -111,9 +111,10 @@
   <!-- mappa -->
   <section id="v-map" class="view hidden">
     <div class="maphead"><b id="mapName">Mappa</b><button id="mapMe">La mia pedina</button><button id="mapFit">Intera</button></div>
-    <div class="maptools hidden" id="mapTools" role="group" aria-label="Strumenti della mappa"><button data-tool="" class="sel">Sposta</button><button data-tool="line">Righello</button><button data-tool="cone">Cono</button><button data-tool="circle">Cerchio</button><button data-tool="square">Quadrato</button><button data-tool="beam">Linea</button></div>
+    <div class="maptools hidden" id="mapTools" role="group" aria-label="Strumenti della mappa"><button data-tool="" class="sel">Sposta</button><button data-tool="line">Righello</button><button data-tool="cone">Cono</button><button data-tool="circle">Cerchio</button><button data-tool="square">Quadrato</button><button data-tool="beam">Linea</button><button data-tool="mark">Segnala</button><button data-tool="ink">Disegna</button></div>
     <label class="maplight hidden" id="mapLight">La tua luce <select id="mapLightSel"><option value="">Nessuna luce</option><option value="candela">Candela (1,5 + 1,5 m)</option><option value="torcia">Torcia, trucchetto Luce (6 + 6 m)</option><option value="lampada">Lampada (4,5 + 9 m)</option><option value="lanterna">Lanterna (9 + 9 m)</option></select></label>
     <div id="mapWrap"><canvas id="mapCanvas"></canvas><div id="mapEmpty">Il master non sta mostrando nessuna mappa.</div></div>
+    <div class="inkbar hidden" id="inkBar"><div class="inks" id="inks" role="group" aria-label="Colore del disegno"></div><button id="inkUndo">Annulla</button><button id="inkClear">Cancella i miei</button></div>
     <div class="maphint" id="mapHint" role="status">Trascina la tua pedina su una casella libera. Un dito sposta la mappa, due dita fanno lo zoom.</div>
   </section>
   <!-- missioni -->
@@ -226,6 +227,11 @@
       runFx();
     } else if (m.t === 'measure') {
       mapView.setRemote(m.id, m.who, m.m);
+    } else if (m.t === 'ink') {
+      mapView.setInk(m.map, m.l);
+    } else if (m.t === 'mark') {
+      mapView.mark(m);
+      if (S.tab !== 'map') { $('mapBadge').classList.remove('hidden'); toast(m.who + ' segnala un punto sulla mappa'); }
     } else if (m.t === 'voice') {
       // the narrator's own voice is here: the browser's must not talk over it
       if (voice.on && voice.unlocked && !Say.piper) { Say.piper = true; Say.stop(); }
@@ -1158,7 +1164,10 @@
     onMove: function (x, y) { link.send({ t: 'move', x: x, y: y }); T.buzz(15); },
     onBusy: function () { toast('Casella occupata'); },
     onTap: function (t, m) { toast(t.name + (m === null ? '' : ': ' + MapMeasure.metres(m) + ' da te' + (t.cover ? ', ' + MapMeasure.cover(t.cover) : ''))); },
-    onMeasure: function (m) { mapHint(); sendMeasure(m); }
+    onMeasure: function (m) { mapHint(); sendMeasure(m); },
+    onMark: function (p) { if (link.send({ t: 'mark', x: p.x, y: p.y })) T.buzz(25); },
+    onDoor: function (q) { link.send({ t: 'door', x: q.x, y: q.y }); T.buzz(15); },
+    onInk: function (c, p) { return link.send({ t: 'ink', k: 'add', c: c, p: p }); }
   });
   // the others see the shape while it is drawn, at most ten times a second
   var measureTimer = 0, measureLast = null;
@@ -1172,10 +1181,24 @@
     cone: 'Parti da chi lancia e trascina nella direzione del cono.',
     circle: 'Parti dal centro e trascina fino al raggio che ti serve.',
     square: 'Parti da un angolo e trascina fino al lato che ti serve.',
+    mark: 'Tocca un punto: lo vedono tutti per qualche secondo.',
+    ink: 'Disegna con un dito.',
     beam: 'Linea larga 1,5 m: parti da chi lancia e trascina nella direzione.'
   };
+  var INK_NAMES = ['Giallo', 'Rosso', 'Azzurro', 'Verde', 'Viola', 'Bianco'], inkPicked = false;
+  $('inks').innerHTML = MapView.TINTS.map(function (c, i) { return '<button data-ink="' + i + '" style="--ink:' + c + '" aria-label="' + INK_NAMES[i] + '"></button>'; }).join('');
+  function pickInk(i) {
+    mapView.tint = i;
+    $('inks').querySelectorAll('button').forEach(function (b, k) { b.classList.toggle('sel', k === i); b.setAttribute('aria-pressed', k === i); });
+  }
+  $('inks').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { inkPicked = true; pickInk(Number(b.getAttribute('data-ink'))); } });
+  $('inkUndo').addEventListener('click', function () { link.send({ t: 'ink', k: 'undo' }); });
+  $('inkClear').addEventListener('click', function () { askYes('Cancellare i tuoi disegni?', 'Spariscono dalla mappa per tutti. Quelli degli altri restano.', 'Cancella', function () { link.send({ t: 'ink', k: 'clear' }); }); });
   function mapHint() {
-    var m = S.view && S.view.map, s = mapView.measure, el = $('mapHint');
+    var m = S.view && S.view.map, s = mapView.measure, el = $('mapHint'), ink = !!m && mapView.tool === 'ink';
+    $('inkBar').classList.toggle('hidden', !ink);
+    el.classList.toggle('hidden', ink);
+    if (document.body.classList.contains('inking') !== ink) { document.body.classList.toggle('inking', ink); mapView.resize(); }
     if (!m) { el.textContent = ''; return; }
     if (s) {
       var a = MapMeasure.area(s), who = s.k === 'line' ? [] : mapView.caught(s);
@@ -1186,7 +1209,7 @@
     } else {
       var mine = (m.tokens || []).some(function (t) { return t.me; });
       el.textContent = !mine ? 'La tua pedina non è ancora sulla mappa: la mette il master.' :
-        (m.fog ? (m.dark === 'dark' ? 'È buio: vedi con la tua luce, quella degli altri o la scurovisione. ' : 'Vedi solo quello che si vede dalla tua pedina. ') : '') + ((m.reach || []).length ? 'In verde le caselle che puoi ancora raggiungere. ' : '') + 'Trascina la tua pedina su una casella libera. Tocca una pedina per sapere quanto dista. Due dita fanno lo zoom.';
+        (m.fog ? (m.dark === 'dark' ? 'È buio: vedi con la tua luce, quella degli altri o la scurovisione. ' : 'Vedi solo quello che si vede dalla tua pedina. ') : '') + ((m.reach || []).length ? 'In verde le caselle che puoi ancora raggiungere. ' : '') + 'Trascina la tua pedina su una casella libera. Tocca una pedina per sapere quanto dista' + (Object.keys(m.doors || {}).length ? ', una porta vicina per aprirla o chiuderla' : '') + '. Tieni premuto un punto per segnalarlo a tutti. Due dita fanno lo zoom.';
     }
   }
   $('mapTools').addEventListener('click', function (e) {
@@ -1213,6 +1236,7 @@
     var id = m ? m.id : '';
     if (id && id !== lastMapId && S.tab !== 'map') $('mapBadge').classList.remove('hidden');
     lastMapId = id;
+    if (m && !inkPicked) pickInk(m.tint || 0);
     mapView.set(m);
     mapHint();
     if (S.tab === 'map') mapView.resize();
