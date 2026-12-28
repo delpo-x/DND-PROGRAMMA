@@ -43,7 +43,7 @@ func _init() -> void:
 
 	# spells
 	check("find spell by Italian and English name", not Actions.find_spell("Palla di Fuoco").is_empty() and not Actions.find_spell("Magic Missile").is_empty())
-	check("no false match on short names", Actions.find_spell("Scudo della fede").is_empty())
+	check("no false match on short names", Actions.find_spell("Scudo del nonno").is_empty())
 	check("upcast dice", Actions.add_dice("8d6", "1d6", 2) == "10d6" and Actions.add_dice("2d8+3", "2d8", 1) == "4d8+3")
 	var fb := Actions.spell_action(Actions.find_spell("dardo di fuoco"), "Dardo di fuoco", 5, 7, 15, 4)
 	check("cantrip grows at 5th level", fb.dmg == "2d10", fb.dmg)

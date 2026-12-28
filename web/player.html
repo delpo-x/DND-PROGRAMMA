@@ -131,6 +131,7 @@
 <div id="pickModal" class="modal hidden"><div class="box pick" id="pickBox"></div></div>
 <div id="rollMenu" class="modal hidden"><div class="box" id="rollMenuBox"></div></div>
 <div id="toast" class="toast hidden"></div>
+<div id="hurt" role="status"></div>
 
 <script src="/common.js"></script>
 <script src="/dice3d.js"></script>
@@ -202,6 +203,9 @@
       toast(m.text);
     } else if (m.t === 'error') {
       toast(m.text);
+    } else if (m.t === 'fx') {
+      fxs.push(m.e);
+      runFx();
     } else if (m.t === 'measure') {
       mapView.setRemote(m.id, m.who, m.m);
     } else if (m.t === 'voice') {
@@ -209,6 +213,32 @@
       if (voice.on && voice.unlocked && !Say.piper) { Say.piper = true; Say.stop(); }
       voice.add(m.f);
     }
+  }
+  // ---------- effetti: quando i dadi in coda sono stati letti
+  var fxs = [], fxTimer = 0;
+  function runFx() {
+    clearTimeout(fxTimer);
+    if (!fxs.length) return;
+    if (fPlaying || S.rolling || FQ.length) { fxTimer = setTimeout(runFx, 300); return; }
+    var covered = S.tab === 'map' && document.body.classList.contains('rolling');
+    fxTimer = setTimeout(function () {
+      if (fPlaying || S.rolling || FQ.length) { runFx(); return; }
+      if (covered) document.body.classList.remove('rolling');
+      fxs.splice(0).forEach(function (e) {
+        mapView.animate(e);
+        (e.hits || []).filter(function (h) { return S.myId && h.ref === S.myId; }).forEach(function (h, i) { setTimeout(function () { onMe(h); }, 300 + i * 650); });
+      });
+    }, covered ? 900 : 0);
+  }
+  // what just happened to this character, over any page
+  function onMe(h) {
+    var l = MapView.hitLabel(h), el = $('hurt');
+    if (!l[0] || h.r === 'miss' || h.r === 'save') return;
+    var bad = h.r === 'dmg' || h.r === 'crit';
+    el.style.setProperty('--c', l[1]);
+    el.innerHTML = '<b>' + esc(l[0]) + '</b>' + (h.t ? '<span>' + esc(h.t.toLowerCase()) + '</span>' : '');
+    el.className = ''; void el.offsetWidth; el.className = bad ? 'on bad' : 'on';
+    if (bad) T.buzz(h.r === 'crit' ? [80, 40, 160] : [90]);
   }
   var voice = new T.NarratorVoice('dnd_voce_tel', true);
   // con la tastiera aperta la barra in basso non copre il campo in cui si scrive
@@ -1077,6 +1107,7 @@
     if (a.lvl > 0 && a.upcast) p.push('+' + a.upcast + ' per ogni livello di slot in più');
     if (a.up_times) p.push('+1 per ogni livello di slot in più');
     if (a.conc) p.push('Concentrazione');
+    if (a.mast) p.push('Padronanza, ' + a.mast);
     if (a.note) p.push(a.note);
     return p.join(' · ');
   }
@@ -1372,6 +1403,7 @@
           ADV_LABELS.map(function (x) { return '<button data-adv="' + x[0] + '"' + (st.adv === x[0] ? ' class="sel"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
           (S.me.inspiration ? '<button class="tinsp insp' + (st.insp ? ' sel' : '') + '">&#10022; Usa ispirazione: vantaggio</button>' : '') + '</details>';
       }
+      if (a.mastery === 'push') h += '<button class="tpush' + (st.push ? ' sel' : '') + '" aria-pressed="' + !!st.push + '">' + (st.push ? '&#10003; ' : '') + 'Se colpisci, spingi di 3 m</button>';
       var n = Object.keys(st.targets).length;
       h += '<button class="primary tgo"' + (st.busy || !n ? ' disabled' : '') + '>' + (st.busy ? 'Tiro in corso...' : (n ? 'TIRA!' : 'Scegli un bersaglio')) + '</button>';
     }
@@ -1410,6 +1442,7 @@
     else if (b.classList.contains('tact')) { chooseAction(tr, +b.getAttribute('data-i')); }
     else if (b.classList.contains('tslot')) { st.slot = +b.getAttribute('data-l'); }
     else if (b.hasAttribute('data-adv')) { st.adv = b.getAttribute('data-adv'); st.insp = false; }
+    else if (b.classList.contains('tpush')) { st.push = !st.push; }
     else if (b.classList.contains('tinsp')) { st.insp = !st.insp; st.adv = st.insp ? 'adv' : 'auto'; }
     else if (b.classList.contains('ttarget')) {
       var ref = b.getAttribute('data-ref'), a = tr.actions[turnAction(tr)];
@@ -1425,7 +1458,7 @@
       if (i < 0) return;
       var go = function () {
         st.busy = true;
-        if (!link.send({ t: 'act', i: i, name: tr.actions[i].name, targets: Object.keys(st.targets), adv: st.adv, slot: st.slot, insp: !!st.insp })) { st.busy = false; toast('Non collegato al tavolo'); }
+        if (!link.send({ t: 'act', i: i, name: tr.actions[i].name, targets: Object.keys(st.targets), adv: st.adv, slot: st.slot, insp: !!st.insp, push: !!st.push })) { st.busy = false; toast('Non collegato al tavolo'); }
         st.insp = false;
         renderTurn();
       };

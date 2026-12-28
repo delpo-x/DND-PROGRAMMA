@@ -29,7 +29,7 @@
     <div id="initBox" style="overflow:hidden"></div>
   </div>
   <div class="center" id="center">
-    <div id="mapWrap"><canvas id="mapCanvas"></canvas></div>
+    <div id="mapWrap"><canvas id="mapCanvas"></canvas><div id="fxCap" aria-hidden="true"></div></div>
     <div id="trayWrap"><canvas id="tray"></canvas></div>
     <div class="col" id="lastRoll"><span class="dim">In attesa dei tiri pubblici...</span></div>
   </div>
@@ -64,11 +64,34 @@
     if (m.t === 'state') { view = m.s; render(); }
     else if (m.t === 'roll' && !m.e.secret) { queue.push(m.e); if (queue.length > 4) queue.shift(); play(); }
     else if (m.t === 'voice') voice.add(m.f);
+    else if (m.t === 'fx') { fxs.push(m.e); showFx(); }
     else if (m.t === 'measure') mapView.setRemote(m.id, m.who, m.m);
   }, function (st) {
     $('conn').className = 'dot ' + (st === 'open' ? 'open' : 'closed');
     $('banner').classList.toggle('hidden', st === 'open');
   });
+
+  // the action is shown on the map once its dice have been read
+  var fxs = [], fxTimer = 0;
+  function showFx() {
+    clearTimeout(fxTimer);
+    if (!fxs.length) return;
+    if (playing || queue.length) { fxTimer = setTimeout(showFx, 300); return; }
+    var covered = $('center').classList.contains('rolling');
+    fxTimer = setTimeout(function () {
+      if (playing || queue.length) { showFx(); return; }
+      if (view && view.map) $('center').classList.remove('rolling');
+      fxs.splice(0).forEach(function (e) { mapView.animate(e); caption(e); });
+    }, covered ? 900 : 0);
+  }
+  function caption(e) {
+    var el = $('fxCap');
+    if (!e.name || !view || !view.map) return;
+    el.textContent = (e.who ? e.who + ': ' : '') + e.name;
+    el.classList.add('on');
+    clearTimeout(caption.tm);
+    caption.tm = setTimeout(function () { el.classList.remove('on'); }, 2600);
+  }
 
   function play() {
     if (playing || !queue.length) return;

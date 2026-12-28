@@ -71,6 +71,7 @@ func setup(s: GameState) -> void:
 	state = s
 	state.changed.connect(func(): broadcast_pending = true)
 	state.roll_added.connect(_on_roll_added)
+	state.fx.connect(_on_fx)
 	state.request_added.connect(_on_request_added)
 
 
@@ -550,6 +551,17 @@ func _on_roll_added(entry: Dictionary) -> void:
 		var c: Dictionary = clients[id]
 		if c.open and c.role != "":
 			send(id, {"t": "roll", "e": pub})
+
+
+## An action to animate, without what the players cannot see.
+func _on_fx(ev: Dictionary) -> void:
+	var pub := Actions.public_fx(state, ev)
+	if pub.is_empty():
+		return
+	for id in clients:
+		var c: Dictionary = clients[id]
+		if c.open and c.role != "":
+			send(id, {"t": "fx", "e": pub})
 
 
 func _on_request_added(req: Dictionary) -> void:

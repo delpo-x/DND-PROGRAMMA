@@ -18,93 +18,12 @@ extends RefCounted
 ##   up_times / up_targets (a higher slot adds a ray / a target)
 ##   conc (concentration), ranged, drain (heals half the damage dealt)
 ##   hit_save {save, dc, cond} (a hit also forces a save), note
+##   mastery (weapon mastery the actor may use), cast (A, B, R, L: see Spells),
+##   area ("circle6"), flags (those of the Spells table), spell (its name when
+##   the action is a spell already cast, used again)
 
 const ABILITY_NAMES := {"FOR": "Forza", "DES": "Destrezza", "COS": "Costituzione",
 	"INT": "Intelligenza", "SAG": "Saggezza", "CAR": "Carisma"}
-
-## Spells of the Player's Handbook 2024 that matter in a fight (SRD 5.2).
-## [names (Italian first, then aliases), level, mode, save, damage, type,
-##  half, condition, targets (0 = area), concentration, upcast, flags, note]
-## flags: scale (cantrip dice grow at 5/11/17), beams (cantrip rays grow),
-##        times3 (three darts/rays), upt (+1 dart/ray per level), upn (+1
-##        target per level), mod (adds the spell ability modifier), drain,
-##        touch (melee spell attack), d2=<dice> <type> (second damage)
-const SPELLS: Array = [
-	["Dardo di fuoco|fire bolt", 0, "attack", "", "1d10", "Fuoco", false, "", 1, false, "", "scale", "Accende gli oggetti infiammabili non indossati"],
-	["Raggio di gelo|ray of frost", 0, "attack", "", "1d8", "Freddo", false, "", 1, false, "", "scale", "Se colpisce, velocità -3 m fino al tuo prossimo turno"],
-	["Stretta folgorante|shocking grasp", 0, "attack", "", "1d8", "Fulmine", false, "", 1, false, "", "scale touch", "Se colpisce, niente attacchi di opportunità fino al suo prossimo turno"],
-	["Tocco gelido|chill touch", 0, "attack", "", "1d10", "Necrotico", false, "", 1, false, "", "scale touch", "Se colpisce, non recupera PF fino alla fine del tuo prossimo turno"],
-	["Spruzzo velenoso|poison spray", 0, "attack", "", "1d12", "Veleno", false, "", 1, false, "", "scale", ""],
-	["Produrre fiamma|produce flame", 0, "attack", "", "1d8", "Fuoco", false, "", 1, false, "", "scale", ""],
-	["Frusta di spine|thorn whip", 0, "attack", "", "1d6", "Perforante", false, "", 1, false, "", "scale touch", "Se colpisce, lo tiri di 3 m verso di te"],
-	["Deflagrazione occulta|scarica occulta|eldritch blast", 0, "attack", "", "1d10", "Forza", false, "", 1, false, "", "beams", "Un raggio in più al 5°, 11° e 17° livello"],
-	["Fiamma sacra|sacred flame", 0, "save", "DES", "1d8", "Radioso", false, "", 1, false, "", "scale", "La copertura non aiuta"],
-	["Fiotto acido|spruzzo acido|acid splash", 0, "save", "DES", "1d6", "Acido", false, "", 2, false, "", "scale", ""],
-	["Beffa crudele|scherno crudele|vicious mockery", 0, "save", "SAG", "1d6", "Psichico", false, "", 1, false, "", "scale", "Se fallisce, svantaggio al suo prossimo tiro per colpire"],
-	["Rintocco dei morti|toll the dead", 0, "save", "SAG", "1d8", "Necrotico", false, "", 1, false, "", "scale", "d12 invece di d8 se il bersaglio è già ferito"],
-	["Parola del radioso|word of radiance", 0, "save", "COS", "1d6", "Radioso", false, "", 0, false, "", "scale", ""],
-	["Dardo incantato|missile magico|magic missile", 1, "auto", "", "1d4+1", "Forza", false, "", 0, false, "", "times3 upt", "Colpisce sempre: i dardi vanno ai bersagli scelti, a turno"],
-	["Mani brucianti|burning hands", 1, "save", "DES", "3d6", "Fuoco", true, "", 0, false, "1d6", "", "Cono di 4,5 m"],
-	["Onda tonante|thunderwave", 1, "save", "COS", "2d8", "Tuono", true, "", 0, false, "1d8", "", "Cubo di 4,5 m; chi fallisce è spinto di 3 m"],
-	["Cura ferite|cure wounds", 1, "heal", "", "2d8", "", false, "", 1, false, "2d8", "mod", "Contatto"],
-	["Parola guaritrice|healing word", 1, "heal", "", "2d4", "", false, "", 1, false, "2d4", "mod", "Azione bonus, gittata 18 m"],
-	["Dardo tracciante|guiding bolt", 1, "attack", "", "4d6", "Radioso", false, "", 1, false, "1d6", "", "Il prossimo attacco contro il bersaglio ha vantaggio"],
-	["Intimorire infernale|rimprovero infernale|hellish rebuke", 1, "save", "DES", "2d10", "Fuoco", true, "", 1, false, "1d10", "", "Reazione quando subisci danni"],
-	["Dardo stregato|witch bolt", 1, "attack", "", "2d12", "Fulmine", false, "", 1, true, "1d12", "", "Nei turni seguenti, con un'azione bonus: 1d12 fulmine automatico"],
-	["Infliggi ferite|infliggere ferite|inflict wounds", 1, "save", "COS", "2d10", "Necrotico", true, "", 1, false, "1d10", "touch", ""],
-	["Raggio di malattia|ray of sickness", 1, "attack", "", "2d8", "Veleno", false, "Avvelenato", 1, false, "1d8", "", "Avvelenato fino alla fine del tuo prossimo turno"],
-	["Sonno|sleep", 1, "save", "SAG", "", "", false, "Incapacitato", 0, true, "", "", "Se fallisce di nuovo alla fine del suo turno cade Privo di sensi"],
-	["Charme su persone|ammaliare persone|charm person", 1, "save", "SAG", "", "", false, "Affascinato", 1, false, "", "upn", "Vantaggio al TS se lo state combattendo"],
-	["Comando|command", 1, "save", "SAG", "", "", false, "", 1, false, "", "upn", "Ordine: Avvicinati, Lascia cadere, Fuggi, A terra (Prono) o Fermo"],
-	["Intralciare|entangle", 1, "save", "FOR", "", "", false, "Trattenuto", 0, true, "", "", "Quadrato di 6 m"],
-	["Fuoco fatato|faerie fire", 1, "save", "DES", "", "", false, "", 0, true, "", "", "Chi fallisce brilla: gli attacchi contro di lui hanno vantaggio"],
-	["Risata incontrollabile|risata orribile di tasha|tasha's hideous laughter", 1, "save", "SAG", "", "", false, "Prono, Incapacitato", 1, true, "", "", "Ripete il TS alla fine di ogni suo turno e quando subisce danni"],
-	["Benedizione|bless", 1, "effect", "", "", "", false, "", 3, true, "", "upn", "+1d4 ai tiri per colpire e ai tiri salvezza"],
-	["Anatema|bane", 1, "save", "CAR", "", "", false, "", 3, true, "", "upn", "Chi fallisce: -1d4 ai tiri per colpire e ai tiri salvezza"],
-	["Scudo|shield", 1, "effect", "", "", "", false, "", 1, false, "", "", "Reazione: +5 CA fino al tuo prossimo turno"],
-	["Armatura magica|mage armor", 1, "effect", "", "", "", false, "", 1, false, "", "", "CA 13 + Destrezza per 8 ore"],
-	["Marchio del cacciatore|hunter's mark", 1, "effect", "", "", "", false, "", 1, true, "", "", "+1d6 forza ai tuoi colpi contro il bersaglio"],
-	["Punizione divina|divine smite", 1, "auto", "", "2d8", "Radioso", false, "", 1, false, "1d8", "", "Dopo un colpo in mischia; +1d8 contro immondi e non morti"],
-	["Punizione tonante|thunderous smite", 1, "auto", "", "2d6", "Tuono", false, "", 1, false, "1d6", "", "Dopo un colpo in mischia; TS For o spinto di 3 m e Prono"],
-	["Raggio rovente|scorching ray", 2, "attack", "", "2d6", "Fuoco", false, "", 0, false, "", "times3 upt", "Tre raggi, anche su bersagli diversi"],
-	["Frantumare|shatter", 2, "save", "COS", "3d8", "Tuono", true, "", 0, false, "1d8", "", "Sfera di 3 m"],
-	["Blocca persone|immobilizzare persone|hold person", 2, "save", "SAG", "", "", false, "Paralizzato", 1, true, "", "upn", "Solo umanoidi; ripete il TS alla fine di ogni suo turno"],
-	["Arma spirituale|spiritual weapon", 2, "attack", "", "1d8", "Forza", false, "", 1, true, "1d8", "mod touch", "Azione bonus per muoverla e attaccare di nuovo"],
-	["Invisibilità|invisibility", 2, "effect", "", "", "", false, "Invisibile", 1, true, "", "upn", "Finisce se attacca, infligge danni o lancia un incantesimo"],
-	["Raggio di luna|raggio lunare|moonbeam", 2, "save", "COS", "2d10", "Radioso", true, "", 0, true, "1d10", "", "Cilindro di 1,5 m"],
-	["Sfera infuocata|flaming sphere", 2, "save", "DES", "2d6", "Fuoco", true, "", 1, true, "1d6", "", ""],
-	["Ragnatela|web", 2, "save", "DES", "", "", false, "Trattenuto", 0, true, "", "", "Cubo di 6 m"],
-	["Freccia acida|freccia acida di melf|acid arrow", 2, "attack", "", "4d4", "Acido", false, "", 1, false, "1d4", "", "Se colpisce, altri 2d4 acido alla fine del suo prossimo turno"],
-	["Preghiera di guarigione|prayer of healing", 2, "heal", "", "2d8", "", false, "", 5, false, "1d8", "mod", "Richiede 10 minuti: fuori dal combattimento"],
-	["Palla di fuoco|fireball", 3, "save", "DES", "8d6", "Fuoco", true, "", 0, false, "1d6", "", "Sfera di 6 m"],
-	["Fulmine|lightning bolt", 3, "save", "DES", "8d6", "Fulmine", true, "", 0, false, "1d6", "", "Linea di 30 m"],
-	["Guardiani spirituali|spiriti guardiani|spirit guardians", 3, "save", "SAG", "3d8", "Radioso", true, "", 0, true, "1d8", "", "Emanazione di 4,5 m; velocità dimezzata nell'area"],
-	["Parola guaritrice di massa|mass healing word", 3, "heal", "", "2d4", "", false, "", 6, false, "1d4", "mod", "Azione bonus"],
-	["Paura|fear", 3, "save", "SAG", "", "", false, "Spaventato", 0, true, "", "", "Cono di 9 m; chi fallisce lascia cadere ciò che tiene e fugge"],
-	["Trama ipnotica|schema ipnotico|hypnotic pattern", 3, "save", "SAG", "", "", false, "Affascinato, Incapacitato", 0, true, "", "", "Cubo di 9 m"],
-	["Lentezza|slow", 3, "save", "SAG", "", "", false, "", 6, true, "", "", "-2 CA e TS Des, velocità dimezzata, niente reazioni"],
-	["Tocco del vampiro|tocco vampirico|vampiric touch", 3, "attack", "", "3d6", "Necrotico", false, "", 1, true, "1d6", "drain touch", "Recuperi PF pari a metà dei danni"],
-	["Velocità|haste", 3, "effect", "", "", "", false, "", 1, true, "", "", "+2 CA, velocità doppia, vantaggio TS Des, un'azione in più"],
-	["Controincantesimo|counterspell", 3, "effect", "", "", "", false, "", 1, false, "", "", "Reazione: il nemico fa un TS Cos o l'incantesimo fallisce"],
-	["Tempesta di ghiaccio|ice storm", 4, "save", "DES", "2d10", "Contundente", true, "", 0, false, "1d10", "d2=4d6 Freddo", "Cilindro di 6 m; terreno difficile"],
-	["Muro di fuoco|wall of fire", 4, "save", "DES", "5d8", "Fuoco", true, "", 0, true, "1d8", "", ""],
-	["Esilio|banishment", 4, "save", "CAR", "", "", false, "Incapacitato", 1, true, "", "upn", "Bandito in un semipiano"],
-	["Cono di freddo|cone of cold", 5, "save", "COS", "8d8", "Freddo", true, "", 0, false, "1d8", "", "Cono di 18 m"],
-	["Colpo infuocato|colpo di fiamma|flame strike", 5, "save", "DES", "5d6", "Fuoco", true, "", 0, false, "1d6", "d2=5d6 Radioso", "Cilindro di 3 m"],
-	["Cura ferite di massa|mass cure wounds", 5, "heal", "", "5d8", "", false, "", 6, false, "1d8", "mod", ""],
-	["Blocca mostri|hold monster", 5, "save", "SAG", "", "", false, "Paralizzato", 1, true, "", "upn", "Ripete il TS alla fine di ogni suo turno"],
-]
-
-## Range in metres of the spells aimed at someone (1.5 = touch). Areas that
-## start from the caster and spells on oneself are not here.
-const SPELL_RANGE := {"Dardo di fuoco": 36, "Raggio di gelo": 18, "Spruzzo velenoso": 9, "Produrre fiamma": 18,
-	"Frusta di spine": 9, "Deflagrazione occulta": 36, "Fiamma sacra": 18, "Fiotto acido": 18, "Beffa crudele": 18,
-	"Rintocco dei morti": 18, "Dardo incantato": 36, "Cura ferite": 1.5, "Parola guaritrice": 18, "Dardo tracciante": 36,
-	"Intimorire infernale": 18, "Dardo stregato": 18, "Raggio di malattia": 18, "Charme su persone": 9, "Comando": 18,
-	"Risata incontrollabile": 9, "Benedizione": 9, "Anatema": 9, "Armatura magica": 1.5, "Marchio del cacciatore": 27,
-	"Raggio rovente": 36, "Blocca persone": 18, "Arma spirituale": 18, "Invisibilità": 1.5, "Sfera infuocata": 18,
-	"Freccia acida": 27, "Preghiera di guarigione": 9, "Parola guaritrice di massa": 18, "Lentezza": 36, "Velocità": 9,
-	"Controincantesimo": 18, "Esilio": 9, "Cura ferite di massa": 18, "Blocca mostri": 27}
 
 ## Words of the damage types as they appear in stat blocks (plural too).
 const TYPE_WORDS := [["acid", "Acido"], ["contundent", "Contundente"], ["forza", "Forza"], ["fredd", "Freddo"],
@@ -249,32 +168,20 @@ static func blank_action() -> Dictionary:
 		"save": "DES", "dmg": "1d6+2", "type": "", "dmg2": "", "type2": "", "half": true, "cond": "",
 		"times": 1, "targets": 1, "lvl": -1, "upcast": "", "up_times": false, "up_targets": false,
 		"conc": false, "ranged": false, "drain": false, "hit_save": {}, "note": "", "spell_idx": -1,
-		"reach": 0.0, "range": [], "thrown": false, "props": "", "contest": false}
+		"reach": 0.0, "range": [], "thrown": false, "props": "", "contest": false,
+		"mastery": "", "cast": "", "area": "", "flags": ""}
 
 
 static func find_spell(name: String) -> Array:
-	var n := norm(name)
-	if n == "":
-		return []
-	for sp in SPELLS:
-		for alias in str(sp[0]).split("|"):
-			if norm(alias) == n:
-				return sp
-	if n.length() < 8:
-		return []
-	for sp in SPELLS:
-		for alias in str(sp[0]).split("|"):
-			var a := norm(alias)
-			if a.length() >= 8 and (n.contains(a) or a.contains(n)):
-				return sp
-	return []
+	return Spells.find(name)
 
 
 ## Action of a spell, for a caster of `level` with spell attack bonus `atk`,
 ## save DC `dc` and spellcasting ability modifier `ab_mod`.
 static func spell_action(sp: Array, shown_name: String, level: int, atk: int, dc: int, ab_mod: int) -> Dictionary:
 	var a := blank_action()
-	var flags := str(sp[11])
+	var flags := str(sp[11]).split(" ", false)
+	a.flags = str(sp[11])
 	a.name = shown_name
 	a.group = "Incantesimi"
 	a.lvl = int(sp[1])
@@ -290,31 +197,34 @@ static func spell_action(sp: Array, shown_name: String, level: int, atk: int, dc
 	a.note = str(sp[12])
 	a.bonus = atk
 	a.dc = dc
-	a.ranged = not flags.contains("touch")
-	var far := float(SPELL_RANGE.get(str(sp[0]).get_slice("|", 0), 0.0))
+	a.cast = str(sp[13])
+	a.area = str(sp[15])
+	a.ranged = not flags.has("touch")
+	var far := float(sp[14])
 	if far > 0.0:
 		a.range = [far, far]
-	a.drain = flags.contains("drain")
-	a.up_times = flags.contains("upt")
-	a.up_targets = flags.contains("upn")
-	if flags.contains("times3"):
+	a.drain = flags.has("drain")
+	a.up_times = flags.has("upt")
+	a.up_targets = flags.has("upn")
+	if flags.has("times3"):
 		a.times = 3
 	var tier := 1 + int(level >= 5) + int(level >= 11) + int(level >= 17)
-	if flags.contains("scale") and str(a.dmg) != "":
+	if flags.has("scale") and str(a.dmg) != "":
 		var p := parse_dice(a.dmg)
 		for d in p.dice:
 			d[0] = int(d[0]) * tier
 		a.dmg = dice_text(p)
-	if flags.contains("beams"):
+	if flags.has("beams"):
 		a.times = tier
 		a.targets = 0
-	if flags.contains("mod") and ab_mod != 0:
+	if flags.has("mod") and ab_mod != 0:
 		a.dmg = str(a.dmg) + ("%+d" % ab_mod)
-	var d2 := flags.find("d2=")
-	if d2 >= 0:
-		var rest := flags.substr(d2 + 3).split(" ")
-		a.dmg2 = rest[0]
-		a.type2 = rest[1] if rest.size() > 1 else ""
+	var d2 := Spells.flag(a.flags, "d2")
+	a.dmg2 = d2.get_slice(" ", 0)
+	a.type2 = d2.get_slice(" ", 1) if d2 != "" else ""
+	var hs := Spells.flag(a.flags, "hs")
+	if hs != "":
+		a.hit_save = {"save": hs.get_slice(":", 0), "dc": dc, "cond": hs.get_slice(":", 1)}
 	return a
 
 
@@ -336,6 +246,8 @@ static func list_for(st, id: String) -> Array:
 			a.type = weapon_type(a.name)
 			a.ranged = is_ranged(a.name)
 			Weapons.fill(a)
+			if not Weapons.trained(e, a.name):
+				a.mastery = ""
 			out.append(a)
 		var nums: Array = Rules.spell_numbers(e)
 		var atk := int(nums[1]) if nums.size() > 0 else int(e.get("prof", 2))
@@ -357,6 +269,7 @@ static func list_for(st, id: String) -> Array:
 			else:
 				a = spell_action(sp, str(s.name), int(e.get("level", 1)), atk, dc, ab_mod)
 				a.lvl = maxi(int(s.lvl), int(sp[1])) if int(sp[1]) > 0 else 0
+				_go_on(a, Marks.again(st, id, a.name))
 			a.spell_idx = i
 			out.append(a)
 		out.append_array(bare_hands(e))
@@ -364,6 +277,22 @@ static func list_for(st, id: String) -> Array:
 		out.append_array(parse_monster(str(e.get("notes", ""))))
 	out.append(blank_action())
 	return out
+
+
+## A spell the caster is holding becomes "use it again": no slot, its own
+## cost in the turn, the dice of the slot it was cast with.
+static func _go_on(a: Dictionary, held: Dictionary) -> void:
+	if held.is_empty():
+		return
+	a["spell"] = a.name
+	a.name = "%s (continua)" % a.name
+	a.lvl = -1
+	a.conc = false
+	a.cast = str(held.cast)
+	a.dmg = str(held.dmg)
+	if Spells.flag(a.flags, "next") != "":
+		a.mode = "auto"
+		a.dmg = Spells.flag(a.flags, "next")
 
 
 ## What anybody can do without a weapon (PHB 2024, unarmed strike): hit, grab
@@ -432,6 +361,7 @@ static func parse_monster(notes: String) -> Array:
 					a.dmg2 = am.get_string(5)
 					a.type2 = type_of_word(am.get_string(6))
 				Weapons.fill(a)
+				a.mastery = ""
 				a.thrown = false  # the master picks throw or thrust by the name
 				a.ranged = is_ranged(nm) and not norm(nm).contains(" o ")
 				if not a.ranged:
@@ -486,15 +416,10 @@ static func parse_monster(notes: String) -> Array:
 	var sdc := _re_spell_dc.search(notes)
 	if sdc:
 		var dc := int(sdc.get_string(1))
-		var low := norm(notes)
-		for sp in SPELLS:
-			for alias in str(sp[0]).split("|"):
-				var al := norm(alias)
-				if al.length() >= 5 and low.contains(al):
-					var a := spell_action(sp, str(sp[0]).get_slice("|", 0), 5, dc - 8, dc, 0)
-					a.lvl = -1  # no slots: uses per day are tracked by the master
-					out.append(a)
-					break
+		for sp in Spells.in_text(notes):
+			var a := spell_action(sp, str(sp[0]).get_slice("|", 0), 5, dc - 8, dc, 0)
+			a.lvl = -1  # no slots: uses per day are tracked by the master
+			out.append(a)
 	return out
 
 
@@ -584,6 +509,8 @@ static func map_check(st, actor_id: String, a: Dictionary, tid: String) -> Array
 ## Areas that start from whoever makes them; the others start where the shape
 ## was drawn on the map.
 static func from_self(a: Dictionary) -> bool:
+	if str(a.get("cast", "")) != "":
+		return str(a.flags).split(" ").has("self") or a.range.is_empty()
 	var t := norm(str(a.get("name", "")) + " " + str(a.get("note", "")))
 	for w in ["cono", "linea di", "emanazione", "onda tonante", "parola del radioso", "soffio"]:
 		if t.contains(w):
@@ -623,10 +550,10 @@ static func area_cover(st, actor_id: String, a: Dictionary, targets: Array, shap
 
 
 ## state 1 = advantage, -1 = disadvantage, 0 = normal.
-static func auto_adv(attacker: Dictionary, target: Dictionary, ranged: bool, extra_dis := []) -> Array:
-	var adv := false
+static func auto_adv(attacker: Dictionary, target: Dictionary, ranged: bool, extra_dis := [], extra_adv := []) -> Array:
+	var adv := not extra_adv.is_empty()
 	var dis := not extra_dis.is_empty()
-	var why: Array = extra_dis.duplicate()
+	var why: Array = extra_dis + extra_adv
 	for c in ["Accecato", "Avvelenato", "Prono", "Spaventato", "Trattenuto"]:
 		if has_cond(attacker, c):
 			dis = true
@@ -657,6 +584,16 @@ static func auto_adv(attacker: Dictionary, target: Dictionary, ranged: bool, ext
 	elif dis and not adv:
 		s = -1
 	return [s, why]
+
+
+## Advantage for an attack in this fight, with the effects under way.
+static func attack_adv(st, actor_id: String, a: Dictionary, tid: String, chk: Array) -> Array:
+	var actor: Dictionary = st.find_entity(actor_id)
+	var why_dis: Array = chk[1].duplicate()
+	if too_heavy(actor, a, bool(chk[3])):
+		why_dis.append("arma pesante")
+	var sides := Marks.on_attack(st, actor_id, tid)
+	return auto_adv(actor, st.find_entity(tid), bool(chk[3]), why_dis + sides[1], sides[0]) + [sides[2]]
 
 
 ## PHB 2024: a heavy weapon asks for Strength 13, or Dexterity 13 to shoot.
@@ -724,6 +661,7 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 	var actor: Dictionary = st.find_entity(actor_id)
 	if actor.is_empty():
 		return {"ok": false, "error": "Chi agisce non esiste più", "lines": []}
+	_shown = []
 	var tg: Array = []
 	for t in targets:
 		if not st.find_entity(str(t)).is_empty():
@@ -734,6 +672,9 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 	var lines: Array = []
 	var aname := str(actor.name)
 	var title := str(a.name)
+	var spell := str(a.get("spell", title))
+	var flags := str(a.get("flags", ""))
+	var held := a.has("spell")
 	var dmg := str(a.get("dmg", ""))
 	var dmg2 := str(a.get("dmg2", ""))
 	var times := maxi(1, int(a.get("times", 1)))
@@ -755,7 +696,10 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 				return {"ok": false, "error": "%s: dietro un muro, l'area non arriva" % names, "lines": []}
 			tg = tg.filter(func(x): return not stopped.has(x))
 			lines.append("Il muro ripara %s" % names)
-	elif mode == "attack" or lvl >= 0 or bool(a.get("contest", false)):
+	elif held and not a.range.is_empty() and float(a.range[0]) > 1.5:
+		for tid in tg:  # it strikes from where the spell is
+			checks[tid] = ["", [], 0, bool(a.ranged)]
+	elif mode == "attack" or lvl >= 0 or held or bool(a.get("contest", false)):
 		for tid in tg:
 			var mc := map_check(st, actor_id, a, tid)
 			if str(mc[0]) != "":
@@ -764,7 +708,9 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 	if norm(str(a.get("note", ""))).contains("copertura non aiuta"):
 		for tid in checks:
 			checks[tid][2] = 0
+	var by_map: Dictionary = _area_shape(st, actor_id, a, tg, opts.get("shape", {}))
 	# spell slot
+	var slot_used := lvl
 	if lvl >= 1 and st.is_pc(actor_id):
 		var slot := clampi(int(opts.get("slot", lvl)), lvl, 9)
 		Rules.sync_slots(actor)
@@ -772,6 +718,7 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 			return {"ok": false, "error": "%s non ha slot di %d° livello liberi" % [aname, slot], "lines": []}
 		st.use_slot(actor_id, slot, 1)
 		var extra := slot - lvl
+		slot_used = slot
 		dmg = add_dice(dmg, str(a.get("upcast", "")), extra)
 		if bool(a.get("up_times", false)):
 			times += extra
@@ -784,26 +731,39 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 		var old := str(actor.get("concentration", ""))
 		if old != "":
 			lines.append("%s smette di concentrarsi su %s" % [aname, old])
-		actor["concentration"] = title
+			lines.append_array(Marks.let_go(st, actor_id))
+		actor["concentration"] = spell
+		var again := Spells.flag(flags, "again")
+		if again != "" and lvl >= 1 and st.is_pc(actor_id):
+			Marks.add(st, {"on": actor_id, "by": actor_id, "name": spell, "conc": spell, "again": {"cast": again, "dmg": dmg}})
 	var forced: int = int({"adv": 1, "dis": -1, "none": 0}.get(str(opts.get("adv", "auto")), 99))
 	match mode:
 		"attack":
+			var weapon := str(a.get("group", "")) == "Attacchi"
+			var mastery := str(a.get("mastery", ""))
+			if flags.split(" ").has("multi"):
+				times = tg.size()
+			var rolls: Array = []  # [target, damage, name shown]
 			for i in times:
-				var tid: String = tg[i % tg.size()]
+				rolls.append([tg[i % tg.size()], dmg, title + ((" #%d" % (i + 1)) if times > 1 else "")])
+			while not rolls.is_empty():
+				var now: Array = rolls.pop_front()
+				var tid: String = now[0]
+				var hit_dmg: String = now[1]
 				var chk: Array = checks[tid]
 				var ranged := bool(chk[3])
-				var why_dis: Array = chk[1].duplicate()
-				if too_heavy(actor, a, ranged):
-					why_dis.append("arma pesante")
 				var t: Dictionary = st.find_entity(tid)
-				var aa := auto_adv(actor, t, ranged, why_dis)
+				var aa := attack_adv(st, actor_id, a, tid, chk)
 				var adv: int = int(aa[0]) if forced == 99 else forced
 				var r := _d20(st.rng, adv)
 				var nat: int = r[0]
-				var bonus: int = int(a.bonus) - 2 * Rules.exhaustion(actor)
+				var extra := Marks.bonus(st, actor_id, "atk")
+				var ward := Marks.bonus(st, tid, "ward")
+				Marks.drop(st, aa[2])
+				var bonus: int = int(a.bonus) - 2 * Rules.exhaustion(actor) + int(extra[0]) + int(ward[0])
 				var total: int = nat + bonus
 				var cov := int(chk[2])
-				var ac := int(t.get("ac", 10)) + cov
+				var ac := Marks.ac(st, tid, int(t.get("ac", 10))) + cov
 				var hit := nat == 20 or (nat != 1 and total >= ac)
 				var crit := nat == 20
 				if hit and not ranged and not is_reach(a) and (has_cond(t, "Paralizzato") or has_cond(t, "Privo di sensi")):
@@ -813,7 +773,9 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 					"kind": "Attacco", "dice": r[1], "mod": bonus, "adv": _adv_name(adv),
 					"reason": "%s contro %s: %s" % [title, t.name, res_txt], "formula": "1d20%+d" % bonus,
 					"res": "crit" if crit else ("hit" if hit else "miss"), "target": str(t.name)}, false)
-				var line := "%s%s contro %s: %d (%d%+d) vs CA %d, %s" % [title, (" #%d" % (i + 1)) if times > 1 else "", t.name, total, nat, bonus, ac, res_txt]
+				var line := "%s contro %s: %d (%d%+d) vs CA %d, %s" % [now[2], t.name, total, nat, bonus, ac, res_txt]
+				if extra[1] != "" or ward[1] != "":
+					line += " (compreso%s%s)" % [extra[1], ward[1]]
 				if cov > 0:
 					line += " (%s +%d)" % [MapSight.NAMES[cov], cov]
 				if nat == 1:
@@ -824,18 +786,39 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 						line += " (%s)" % ", ".join(aa[1])
 				lines.append(line)
 				if not hit:
+					_show(st, tid, "miss")
+					if mastery == "graze" and weapon_mod(actor, a) > 0:
+						lines.append("   Colpo di striscio")
+						_apply_damage(st, tid, weapon_mod(actor, a), str(a.get("type", "")), lines)
+					_blast(st, actor_id, tid, a, slot_used, lines)
 					continue
-				var dealt := _deal(st, actor_id, tid, dmg, str(a.get("type", "")), crit, lines, title)
+				var dealt := _deal(st, actor_id, tid, hit_dmg, str(a.get("type", "")), crit, lines, title)
 				if dmg2 != "":
 					dealt += _deal(st, actor_id, tid, dmg2, str(a.get("type2", "")), crit, lines, title)
+				for r2 in Marks.riders(st, actor_id, tid, weapon):
+					lines.append("   " + str(r2[2]))
+					dealt += _deal(st, actor_id, tid, str(r2[0]), str(r2[1]) if str(r2[1]) != "" else str(a.get("type", "")), crit, lines, str(r2[2]))
+				var sneak := sneak_dice(st, actor_id, a, tid, bool(chk[3]), adv)
+				if sneak != "":
+					lines.append("   Attacco furtivo")
+					dealt += _deal(st, actor_id, tid, sneak, str(a.get("type", "")), crit, lines, "Attacco furtivo")
+					if bool(st.ini().active):
+						st.set_turn_flag("sneak", actor_id)
+				_blast(st, actor_id, tid, a, slot_used, lines)
+				if mastery != "" and int(t.get("hp", 0)) > 0:
+					_mastery(st, actor_id, tid, a, mastery, dealt, bool(opts.get("push", false)), lines)
+				if mastery == "cleave" and not st.turn_flag("cleave", actor_id):
+					var second := _cleave_target(st, actor_id, a, tid)
+					if second != "":
+						if bool(st.ini().active):
+							st.set_turn_flag("cleave", actor_id)
+						checks[second] = map_check(st, actor_id, a, second)
+						rolls.push_front([second, without_mod(actor, a, dmg), "Falciare"])
 				if bool(a.get("drain", false)) and dealt > 0:
 					st.change_hp(actor_id, int(dealt / 2))
 					lines.append("   %s recupera %d PF" % [aname, int(dealt / 2)])
-				if str(a.get("cond", "")) != "":
-					_apply_conds(st, tid, str(a.cond), lines)
-				var hs: Dictionary = a.get("hit_save", {})
-				if not hs.is_empty():
-					_save(st, tid, str(hs.save), int(hs.dc), "", false, str(hs.get("cond", "")), title, lines, 0)
+				_impose(st, actor_id, tid, a, str(a.get("cond", "")), spell, lines)
+				_hit_save(st, actor_id, tid, a, spell, lines)
 		"save":
 			var shared: Dictionary = roll(st.rng, dmg) if dmg != "" else {}
 			var shared2: Dictionary = roll(st.rng, dmg2) if dmg2 != "" else {}
@@ -856,59 +839,370 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 				var ab := str(a.save)
 				if bool(a.get("contest", false)) and save_bonus(st, tid, "DES") > save_bonus(st, tid, "FOR"):
 					ab = "DES"
-				_save(st, tid, ab, int(a.dc), str(a.get("type", "")), bool(a.get("half", false)), str(a.get("cond", "")),
-					title, lines, int(shared.get("total", 0)), str(a.get("type2", "")), int(shared2.get("total", 0)),
-					int(checks[tid][2]) if ab == "DES" and checks.has(tid) else 0)
+				if not _save(st, tid, ab, int(a.dc), str(a.get("type", "")), bool(a.get("half", false)), "",
+						title, lines, int(shared.get("total", 0)), str(a.get("type2", "")), int(shared2.get("total", 0)),
+						int(checks[tid][2]) if ab == "DES" and checks.has(tid) else 0):
+					_impose(st, actor_id, tid, a, str(a.get("cond", "")), spell, lines)
 		"auto":
 			for i in times:
 				var tid: String = tg[i % tg.size()]
 				_deal(st, actor_id, tid, dmg, str(a.get("type", "")), false, lines, title + ((" #%d" % (i + 1)) if times > 1 else ""))
 				if dmg2 != "":
 					_deal(st, actor_id, tid, dmg2, str(a.get("type2", "")), false, lines, title)
-				if str(a.get("cond", "")) != "":
-					_apply_conds(st, tid, str(a.cond), lines)
+				if i < tg.size():
+					_impose(st, actor_id, tid, a, str(a.get("cond", "")), spell, lines)
+					_hit_save(st, actor_id, tid, a, spell, lines)
 		"heal":
 			for tid in tg:
 				var t: Dictionary = st.find_entity(tid)
 				var r := roll(st.rng, dmg)
 				var before := int(t.hp)
+				if flags.split(" ").has("temp"):
+					st.give_temp_hp(tid, int(r.total))
+					_show(st, tid, "temp", int(r.total))
+					lines.append("%s ha %d PF temporanei (%s)" % [t.name, int(t.get("hp_temp", 0)), dmg])
+					_cure(st, tid, flags, lines)
+					continue
+				if flags.split(" ").has("revive") and st.is_pc(tid) and st.is_dead(t):
+					t.death_ok = 0
+					t.death_ko = 0
 				st.change_hp(tid, int(r.total))
+				_show(st, tid, "heal", int(t.hp) - before)
 				st.add_roll({"who": aname, "who_id": actor_id, "who_type": _who_type(st, actor_id), "kind": "Libero",
 					"dice": r.dice, "mod": int(r.mod), "reason": "%s su %s" % [title, t.name], "formula": dmg}, false)
 				lines.append("%s recupera %d PF (%s): %d → %d" % [t.name, int(r.total), dmg, before, int(t.hp)])
+				_cure(st, tid, flags, lines)
 		_:
 			for tid in tg:
-				if str(a.get("cond", "")) != "":
-					_apply_conds(st, tid, str(a.cond), lines)
-				else:
-					lines.append("   Bersaglio: %s" % st.find_entity(tid).name)
+				var e: Dictionary = st.find_entity(tid)
+				if str(a.get("cond", "")) == "":
+					lines.append("   Bersaglio: %s" % e.name)
+				_show(st, tid, "aura")
+				_impose(st, actor_id, tid, a, str(a.get("cond", "")), spell, lines)
+				_cure(st, tid, flags, lines)
+				if flags.split(" ").has("stable") and st.is_pc(tid) and int(e.hp) <= 0 and not st.is_dead(e):
+					e.death_ok = 3
+					lines.append("   %s è stabile" % e.name)
+	# whoever is invisible by a spell shows up by attacking or casting
+	lines.append_array(Marks.drop(st, Marks.of(st, actor_id).filter(func(m): return bool(m.get("fragile", false)) and str(m.name) != spell)))
 	if str(a.get("note", "")) != "":
 		lines.append("Nota: " + str(a.note))
 	st.touch()
+	st.fx.emit(_fx_event(st, actor_id, a, by_map))
 	return {"ok": true, "error": "", "lines": lines}
 
 
-## One saving throw of a target. `rolled` = damage already rolled (shared by
-## all targets of an area); half of it on a success when `half`.
-static func _save(st, tid: String, ab: String, dc: int, dtype: String, half: bool, cond: String, title: String,
-		lines: Array, rolled: int, dtype2 := "", rolled2 := 0, cov := 0) -> void:
+# --------------------------------------------------- weapons, sneak attack
+## Ability modifier a weapon attack uses.
+static func weapon_mod(e: Dictionary, a: Dictionary) -> int:
+	var ab: Dictionary = e.get("ab", {})
+	var s := Rules.mod(ab.get("FOR", 10))
+	var d := Rules.mod(ab.get("DES", 10))
+	if str(a.get("props", "")).contains("finesse"):
+		return maxi(s, d)
+	return d if float(a.get("reach", 0.0)) == 0.0 and bool(a.get("ranged", false)) else s
+
+
+## Damage of a weapon without the ability modifier, unless it is negative.
+static func without_mod(e: Dictionary, a: Dictionary, dmg: String) -> String:
+	var m := weapon_mod(e, a)
+	var p := parse_dice(dmg)
+	if m > 0:
+		p.mod = maxi(0, int(p.mod) - m) if int(p.mod) > 0 else int(p.mod)
+	return dice_text(p)
+
+
+## Sneak Attack dice for this hit, "" when it does not apply: rogue, finesse or
+## ranged weapon, once a turn, with advantage or a friend next to the target
+## and no disadvantage. Left alone when the sheet already has its own entry.
+static func sneak_dice(st, actor_id: String, a: Dictionary, tid: String, _ranged: bool, adv: int) -> String:
+	var e: Dictionary = st.find_entity(actor_id)
+	if not st.is_pc(actor_id) or str(a.get("group", "")) != "Attacchi" or adv < 0 or st.is_pc(tid) or st.turn_flag("sneak", actor_id):
+		return ""
+	var cls := norm(str(e.get("cls", "")))
+	if not (cls.contains("ladr") or cls.contains("rogue")):
+		return ""
+	if not str(a.get("props", "")).contains("finesse") and not (float(a.get("reach", 0.0)) == 0.0 and not a.get("range", []).is_empty()):
+		return ""
+	for at in e.get("attacks", []):
+		var n := norm(str(at.get("name", "")))
+		if n.contains("furtiv") or n.contains("sneak"):
+			return ""
+	if adv == 0:
+		var near := false
+		for c in st.ini().get("combatants", []):
+			var ref := str(c.ref)
+			var f: Dictionary = st.find_entity(ref)
+			if ref == actor_id or not st.is_pc(ref) or f.is_empty() or int(f.get("hp", 0)) <= 0:
+				continue
+			if GameState.INCAPACITATING.any(func(k): return has_cond(f, k)):
+				continue
+			var d: float = st.map_dist_m(ref, tid)
+			near = near or d < 0 or d <= 1.51  # without a map the friend is taken as close
+		if not near:
+			return ""
+	var m := RegEx.create_from_string("(?:ladr[oa]|rogue)\\s*(\\d+)").search(cls)  # "Guerriero 3 / Ladro 2"
+	var lv := int(m.get_string(1)) if m else int(e.get("level", 1))
+	return "%dd6" % ceili(lv / 2.0)
+
+
+static func _huge(e: Dictionary) -> bool:
+	var t := norm(str(e.get("kind", "")) + " " + str(e.get("size", "")) + " " + str(e.get("notes", "")))
+	return t.contains("enorme") or t.contains("mastodontic") or t.contains("gargantu")
+
+
+## Weapon mastery after a hit (PHB 2024). Cleave, Graze and Nick are elsewhere.
+static func _mastery(st, actor_id: String, tid: String, a: Dictionary, kind: String, dealt: int, push: bool, lines: Array) -> void:
 	var t: Dictionary = st.find_entity(tid)
+	var shown: String = Weapons.MASTERY.get(kind, [""])[0]
+	match kind:
+		"vex":
+			if dealt > 0:
+				Marks.add(st, {"on": tid, "by": actor_id, "name": shown, "vs": 1, "only": actor_id, "once": true,
+					"until": Marks.until(st, actor_id, tid, "mine")})
+				lines.append("   %s: vantaggio al prossimo attacco contro %s" % [shown, t.name])
+		"sap":
+			Marks.add(st, {"on": tid, "by": actor_id, "name": shown, "own": -1, "once": true, "until": Marks.until(st, actor_id, tid, "start")})
+			lines.append("   %s: %s ha svantaggio al prossimo attacco" % [shown, t.name])
+		"slow":
+			if dealt > 0:
+				Marks.add(st, {"on": tid, "by": actor_id, "name": shown, "speed": -3, "until": Marks.until(st, actor_id, tid, "start")})
+				lines.append("   %s: %s perde 3 m di velocità" % [shown, t.name])
+		"push":
+			if push and not _huge(t):
+				_push(st, actor_id, tid, 3.0, lines)
+		"topple":
+			if not has_cond(t, "Prono"):
+				var e: Dictionary = st.find_entity(actor_id)
+				_save(st, tid, "COS", 8 + weapon_mod(e, a) + int(e.get("prof", 2)), "", false, "Prono", shown, lines, 0)
+
+
+## Who gets the second blow of Cleave: a foe next to the first one, in reach.
+static func _cleave_target(st, actor_id: String, a: Dictionary, tid: String) -> String:
+	var from: Vector2i = st.map_pos(tid)
+	if from.x < 0:
+		return ""
+	for c in st.ini().get("combatants", []):
+		var ref := str(c.ref)
+		var p: Vector2i = st.map_pos(ref)
+		if ref == tid or p.x < 0 or st.is_pc(ref) == st.is_pc(actor_id) or not target_visible(st, ref) or int(st.find_entity(ref).get("hp", 0)) <= 0:
+			continue
+		if maxi(absi(p.x - from.x), absi(p.y - from.y)) <= 1 and st.map_dist_m(actor_id, ref) <= reach_m(a) + 0.01 and st.sees(actor_id, ref):
+			return ref
+	return ""
+
+
+## Moves a target straight away (or closer, with negative metres) on the map,
+## until a wall or another piece stops it.
+static func _push(st, actor_id: String, tid: String, metres: float, lines: Array) -> void:
+	var me: Vector2i = st.map_pos(actor_id)
+	var p: Vector2i = st.map_pos(tid)
+	var t: Dictionary = st.find_entity(tid)
+	var way := "tirato" if metres < 0 else "spinto"
+	if me.x < 0 or p.x < 0:
+		lines.append("   %s è %s di %s m" % [t.name, way, GameState._m(absf(metres))])
+		return
+	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
+	var dir := Vector2(p - me).normalized() * signf(metres)
+	var done := 0
+	for i in range(1, roundi(absf(metres) / 1.5) + 1):
+		var q := Vector2i((Vector2(p) + dir * i).round())
+		if q == me or st.is_blocked(mp, q.x, q.y) or not st.place_token(str(mp.id), tid, q.x, q.y):
+			break
+		done = i
+	lines.append("   %s è %s di %s m" % [t.name, way, GameState._m(1.5 * done)] if done > 0 else "   %s non può essere %s: c'è un ostacolo" % [t.name, way])
+
+
+# ------------------------------------------------- what a spell leaves behind
+## Conditions, lasting effects and pushes of an action on one target.
+static func _impose(st, actor_id: String, tid: String, a: Dictionary, conds: String, spell: String, lines: Array) -> void:
+	var t: Dictionary = st.find_entity(tid)
+	var flags := str(a.get("flags", ""))
+	var fl := flags.split(" ", false)
 	if t.is_empty():
 		return
+	var base := {"on": tid, "by": actor_id, "name": spell}
+	if bool(a.get("conc", false)):
+		base["conc"] = spell
+	if fl.has("wake"):
+		base["wake"] = true
+	var when := Spells.flag(flags, "t")
+	if when != "":
+		base["until"] = Marks.until(st, actor_id, tid, when)
+	var rep := Spells.flag(flags, "rep")
+	if fl.has("rep") or rep != "":
+		base["rep"] = {"save": rep if rep != "" else str(a.save), "dc": int(a.dc), "then": Spells.flag(flags, "then")}
+	var lasts := base.has("conc") or base.has("wake") or base.has("until") or base.has("rep")
+	var tied := false
+	for c in conds.split(",", false):
+		var cc := c.strip_edges()
+		if cc == "" or has_cond(t, cc):
+			continue
+		_apply_conds(st, tid, cc, lines)
+		if lasts and cc != "Prono":  # getting up is up to them
+			var m := base.duplicate(true)
+			m["cond"] = cc
+			if cc == "Invisibile" and not fl.has("keep"):
+				m["fragile"] = true
+			Marks.add(st, m)
+			tied = true
+	var kind := Spells.flag(flags, "m")
+	if kind != "":
+		Marks.put(st, kind, actor_id, tid, spell, bool(a.get("conc", false)))
+		if not _shown.any(func(h): return h.ref == tid and h.r in ["dmg", "crit"]):
+			_show(st, tid, "cond", 0, spell)  # the damage already says it
+	if base.has("rep") and not tied:
+		if kind != "":
+			for m in Marks.of(st, tid):
+				if str(m.name) == spell and str(m.by) == actor_id:
+					m["rep"] = base.rep
+		else:
+			Marks.add(st, base)
+	var push := float(Spells.flag(flags, "push"))
+	if push != 0.0 and a.get("hit_save", {}).is_empty():
+		_push(st, actor_id, tid, push, lines)
+
+
+## The save that comes with a hit (a ghoul's claws, a smite).
+static func _hit_save(st, actor_id: String, tid: String, a: Dictionary, spell: String, lines: Array) -> void:
+	var hs: Dictionary = a.get("hit_save", {})
+	if hs.is_empty() or int(st.find_entity(tid).get("hp", 0)) <= 0 and not st.is_pc(tid):
+		return
+	if not _save(st, tid, str(hs.save), int(hs.dc), "", false, "", spell, lines, 0):
+		_impose(st, actor_id, tid, a, str(hs.get("cond", "")), spell, lines)
+		var push := float(Spells.flag(str(a.get("flags", "")), "push"))
+		if push != 0.0:
+			_push(st, actor_id, tid, push, lines)
+
+
+## Burst around the target of an attack ("blast=DES:2d6:Freddo:1d6").
+static func _blast(st, actor_id: String, tid: String, a: Dictionary, slot: int, lines: Array) -> void:
+	var b := Spells.flag(str(a.get("flags", "")), "blast").split(":")
+	if b.size() < 4:
+		return
+	var dice := add_dice(b[1], b[3], maxi(0, slot - int(a.lvl)) if int(a.lvl) > 0 else 0)
+	var hit := [tid]
+	var p: Vector2i = st.map_pos(tid)
+	for c in st.ini().get("combatants", []):
+		var q: Vector2i = st.map_pos(str(c.ref))
+		if p.x >= 0 and q.x >= 0 and not hit.has(str(c.ref)) and maxi(absi(p.x - q.x), absi(p.y - q.y)) <= 1:
+			hit.append(str(c.ref))
+	var r := roll(st.rng, dice)
+	st.add_roll({"who": st.find_entity(actor_id).get("name", "?"), "who_id": actor_id, "who_type": _who_type(st, actor_id), "kind": "Danni",
+		"dice": r.dice, "mod": int(r.mod), "reason": "%s, esplosione" % a.name, "formula": dice}, false)
+	lines.append("   Esplosione: %d %s (%s)" % [int(r.total), b[2].to_lower(), dice])
+	for ref in hit:
+		_save(st, ref, b[0], int(a.dc), b[2], false, "", str(a.name), lines, int(r.total))
+
+
+## Conditions a spell takes away: every one of "cure", the first of "cure1".
+static func _cure(st, tid: String, flags: String, lines: Array) -> void:
+	for key in ["cure", "cure1"]:
+		for c in Spells.flag(flags, key).split(",", false):
+			var t: Dictionary = st.find_entity(tid)
+			if not has_cond(t, c):
+				continue
+			Marks.drop(st, Marks.of(st, tid).filter(func(m): return str(m.get("cond", "")) == c))
+			if has_cond(t, c):
+				st.toggle_condition(tid, c)
+			lines.append("   %s non è più %s" % [t.name, c.to_lower()])
+			if key == "cure1":
+				return
+
+
+# ---------------------------------------------------------- effects to watch
+## What happened to each target of the action being resolved, for the
+## animation on the maps: {ref, x, y, r, n, t, c}. r: dmg, crit, miss, save,
+## heal, temp, aura, cond.
+static var _shown: Array = []
+
+
+static func _show(st, tid: String, r: String, n := 0, txt := "", dtype := "") -> void:
+	var p: Vector2i = st.map_pos(tid)
+	_shown.append({"ref": tid, "x": p.x, "y": p.y, "r": r, "n": n, "c": txt, "t": dtype})
+
+
+## The area an action covers on the map: the one its author drew, or one of
+## the right size over the targets. {} without a map or an area.
+static func _area_shape(st, actor_id: String, a: Dictionary, tg: Array, drawn: Dictionary) -> Dictionary:
+	if str(a.get("mode", "")) != "save" or int(a.get("targets", 1)) != 0:
+		return {}
+	var on: Array = tg.map(func(x): return st.map_pos(x)).filter(func(p): return p.x >= 0)
+	if on.is_empty():
+		return {}
+	if not drawn.is_empty() and str(drawn.k) != "line":
+		var cells: Array = MapMeasure.area(str(drawn.k), MapMeasure.from(drawn), MapMeasure.to(drawn)).cells
+		if on.all(func(p): return cells.has(p)):
+			return {"k": drawn.k, "x0": drawn.x0, "y0": drawn.y0, "x1": drawn.x1, "y1": drawn.y1}
+	var mid := Vector2.ZERO
+	for p in on:
+		mid += Vector2(p) + Vector2(0.5, 0.5)
+	mid /= on.size()
+	var me: Vector2i = st.map_pos(actor_id)
+	var from := Vector2(me) + Vector2(0.5, 0.5)
+	var zone := str(a.get("area", ""))
+	var low := norm(str(a.get("name", "")) + " " + str(a.get("note", "")))
+	var kind := "cone" if zone.begins_with("cone") or (zone == "" and (low.contains("cono") or low.contains("soffio"))) else ("beam" if zone.begins_with("beam") else "circle")
+	var size := float(zone.lstrip("abcdefghijklmnopqrstuvwxyz")) / 1.5
+	if zone.begins_with("square"):
+		size /= 2.0
+	var far := 1.0
+	for p in on:
+		far = maxf(far, (Vector2(p) + Vector2(0.5, 0.5)).distance_to(from if kind != "circle" and me.x >= 0 else mid) + 0.5)
+	if size <= 0.0:
+		size = far
+	if kind != "circle" and me.x >= 0:
+		var to := from + (mid - from).normalized() * size
+		return {"k": kind, "x0": from.x, "y0": from.y, "x1": to.x, "y1": to.y}
+	if from_self(a) and me.x >= 0:
+		mid = from
+	return {"k": "circle", "x0": mid.x, "y0": mid.y, "x1": mid.x + size, "y1": mid.y}
+
+
+## One animation: {k, t, name, by, x, y, area, hits}. k: slash, shot, ray,
+## burst, heal, aura.
+static func _fx_event(st, actor_id: String, a: Dictionary, zone: Dictionary) -> Dictionary:
+	var p: Vector2i = st.map_pos(actor_id)
+	var k := "ray"
+	match str(a.get("mode", "")):
+		"attack":
+			var far: bool = bool(a.get("ranged", false)) or _shown.any(func(h): return h.x >= 0 and p.x >= 0 and maxi(absi(h.x - p.x), absi(h.y - p.y)) > 2)
+			if not far:
+				k = "slash"
+			elif str(a.get("group", "")) == "Attacchi":
+				k = "shot"
+		"save":
+			k = "burst" if not zone.is_empty() or int(a.get("targets", 1)) == 0 else ("slash" if bool(a.get("contest", false)) else "ray")
+		"heal", "effect":
+			k = "heal" if str(a.mode) == "heal" else "aura"
+	return {"k": k, "t": str(a.get("type", "")), "name": str(a.get("name", "")), "by": actor_id, "x": p.x, "y": p.y,
+		"area": zone, "hits": _shown.duplicate(true)}
+
+
+## One saving throw of a target. `rolled` = damage already rolled (shared by
+## all targets of an area); half of it on a success when `half`. True when saved.
+static func _save(st, tid: String, ab: String, dc: int, dtype: String, half: bool, cond: String, title: String,
+		lines: Array, rolled: int, dtype2 := "", rolled2 := 0, cov := 0) -> bool:
+	var t: Dictionary = st.find_entity(tid)
+	if t.is_empty():
+		return true
 	var ok := false
 	var txt := ""
 	if _auto_fail(t, ab):
 		txt = "fallito in automatico (condizione)"
 	else:
-		var adv := -1 if (ab == "DES" and has_cond(t, "Trattenuto")) else 0
+		var adv := signi(Marks.save_state(st, tid, ab) - int(ab == "DES" and has_cond(t, "Trattenuto")))
 		var r := _d20(st.rng, adv)
-		var bonus := save_bonus(st, tid, ab) + cov
+		var more := Marks.bonus(st, tid, "save")
+		var bonus := save_bonus(st, tid, ab) + cov + int(more[0]) + Marks.save_malus(st, tid, ab)
 		var total: int = int(r[0]) + bonus
 		ok = total >= dc
 		st.add_roll({"who": t.name, "who_id": tid, "who_type": _who_type(st, tid), "kind": "Tiro salvezza",
 			"dice": r[1], "mod": bonus, "dc": dc, "adv": _adv_name(adv), "reason": "%s contro %s" % [ABILITY_NAMES.get(ab, ab), title],
 			"formula": "1d20%+d" % bonus}, false)
 		txt = "%d (%d%+d) vs CD %d, %s" % [total, int(r[0]), bonus, dc, "riuscito" if ok else "fallito"]
+		if more[1] != "":
+			txt += " (compreso%s)" % more[1]
 		if cov > 0:
 			txt += " (%s +%d)" % [MapSight.NAMES[cov], cov]
 	lines.append("%s - TS %s: %s" % [t.name, ABILITY_NAMES.get(ab, ab), txt])
@@ -921,8 +1215,11 @@ static func _save(st, tid: String, ab: String, dc: int, dtype: String, half: boo
 		_apply_damage(st, tid, amount, dtype, lines)
 	if amount2 > 0:
 		_apply_damage(st, tid, amount2, dtype2, lines)
+	if ok and amount + amount2 <= 0:
+		_show(st, tid, "save")
 	if not ok and cond != "":
 		_apply_conds(st, tid, cond, lines)
+	return ok
 
 
 ## Rolls and applies damage to one target. Returns the damage really dealt.
@@ -940,8 +1237,12 @@ static func _deal(st, actor_id: String, tid: String, formula: String, dtype: Str
 static func _apply_damage(st, tid: String, amount: int, dtype: String, lines: Array, formula := "", crit := false) -> int:
 	var t: Dictionary = st.find_entity(tid)
 	var before := int(t.hp)
-	var r: Array = st.damage(tid, amount, dtype, crit)
+	var spared := Marks.resists(st, tid, dtype) and str(Rules.apply_defenses(t, amount, dtype)[1]) == ""
+	var r: Array = st.damage(tid, int(amount / 2) if spared else amount, dtype, crit)
+	if spared:
+		r[1] = "resistenza"
 	var dealt := int(r[0])
+	_show(st, tid, "crit" if crit else "dmg", dealt, "giù" if int(t.hp) <= 0 and before > 0 else "", dtype)
 	var txt := "   %s subisce %d danni%s" % [t.name, dealt, (" " + dtype.to_lower()) if dtype != "" else ""]
 	if formula != "":
 		txt += " (%s = %d)" % [formula, amount]
@@ -956,6 +1257,7 @@ static func _apply_damage(st, tid: String, amount: int, dtype: String, lines: Ar
 			else "%s al tiro contro la morte, ora %d su 3" % ["due fallimenti" if crit else "un fallimento", int(t.death_ko)]])
 	if dealt > 0:
 		_concentration_check(st, tid, dealt, lines)
+		lines.append_array(Marks.hurt(st, tid))
 	return dealt
 
 
@@ -969,10 +1271,11 @@ static func _concentration_check(st, tid: String, dealt: int, lines: Array) -> v
 	if int(t.hp) <= 0:
 		t.concentration = ""
 		lines.append("   %s perde la concentrazione su %s (0 PF)" % [t.name, spell])
+		lines.append_array(Marks.let_go(st, tid))
 		return
 	var dc := mini(30, maxi(10, int(dealt / 2)))
-	var r := _d20(st.rng, 0)
-	var bonus := save_bonus(st, tid, "COS")
+	var r := _d20(st.rng, Marks.save_state(st, tid, "COS"))
+	var bonus := save_bonus(st, tid, "COS") + int(Marks.bonus(st, tid, "save")[0])
 	var total: int = int(r[0]) + bonus
 	st.add_roll({"who": t.name, "who_id": tid, "who_type": _who_type(st, tid), "kind": "Tiro salvezza",
 		"dice": r[1], "mod": bonus, "dc": dc, "reason": "Concentrazione su %s" % spell, "formula": "1d20%+d" % bonus}, false)
@@ -981,6 +1284,7 @@ static func _concentration_check(st, tid: String, dealt: int, lines: Array) -> v
 	else:
 		t.concentration = ""
 		lines.append("   %s perde la concentrazione su %s (TS Cos %d vs CD %d)" % [t.name, spell, total, dc])
+		lines.append_array(Marks.let_go(st, tid))
 
 
 static func _apply_conds(st, tid: String, conds: String, lines: Array) -> void:
@@ -992,6 +1296,7 @@ static func _apply_conds(st, tid: String, conds: String, lines: Array) -> void:
 		var conc := str(t.get("concentration", ""))
 		st.toggle_condition(tid, cc)
 		lines.append("   %s ora è %s" % [t.name, cc.to_lower()])
+		_show(st, tid, "cond", 0, cc)
 		if conc != "" and str(t.get("concentration", "")) == "":
 			lines.append("   %s perde la concentrazione su %s (%s)" % [t.name, conc, cc.to_lower()])
 
@@ -1015,8 +1320,9 @@ static func phone_turn(st, char_id: String) -> Dictionary:
 			"save": ABILITY_NAMES.get(str(a.save), str(a.save)), "dmg": a.dmg, "type": a.type, "dmg2": a.dmg2, "type2": a.type2,
 			"half": bool(a.half), "cond": a.cond, "times": int(a.times), "targets": int(a.targets), "lvl": int(a.lvl),
 			"conc": bool(a.conc), "ranged": bool(a.ranged), "note": a.note, "rng": range_text(a), "area": a.mode == "save" and int(a.targets) == 0, "upcast": a.upcast, "up_times": bool(a.up_times),
-			"ok": action_cost(st, char_id, a) != "",
-			"friendly": a.mode == "heal" or (a.mode == "effect" and str(a.cond) in ["", "Invisibile"] and not norm(a.name).contains("anatema"))})
+			"ok": action_cost(st, char_id, a) != "", "cast": a.cast, "mastery": a.mastery,
+			"mast": ": ".join(Weapons.MASTERY.get(a.mastery, [])),
+			"friendly": a.mode == "heal" or (a.mode == "effect" and str(a.cond) in ["", "Invisibile"] and not str(a.flags).split(" ").has("foe"))})
 	var targets: Array = []
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	for c in ini.combatants:
@@ -1033,7 +1339,7 @@ static func phone_turn(st, char_id: String) -> Dictionary:
 			if cov > 0:
 				where += ", " + ("dietro un muro" if cov == MapSight.TOTAL else str(MapSight.NAMES[cov]))
 		targets.append({"where": where, "hidden": behind, "ref": c.ref, "name": e.name, "ally": st.is_pc(c.ref), "me": c.ref == char_id,
-			"status": st.status_of(e), "cond": str(e.get("conditions", "")), "down": int(e.hp) <= 0,
+			"status": st.status_of(e), "cond": ", ".join([str(e.get("conditions", "")), Marks.text(st, str(c.ref))].filter(func(x): return x != "")), "down": int(e.hp) <= 0,
 			"img": Art.key_for(e, "pc" if st.is_pc(c.ref) else "monster")})
 	return {"actions": acts, "targets": targets, "round": int(ini.round), "econ": economy_text(st, char_id),
 		"concentration": str(me.get("concentration", "")),
@@ -1061,9 +1367,6 @@ static func phone_actions(st, char_id: String) -> Array:
 ## PHB 2024, one turn: one action (the Attack action gives one attack, more
 ## with Extra Attack), one bonus action, movement. Kept in ini().econ:
 ## {ref: {action: bool, attacks: int, bonus: bool}}, cleared at every turn.
-const BONUS_SPELLS := ["parola guaritrice", "healing word", "arma spirituale", "spiritual weapon", "passo velato",
-	"misty step", "marchio del cacciatore", "hunter's mark", "maledizione", "hex", "scudo della fede", "shield of faith",
-	"punizione", "smite", "colpo intrappolante", "ensnaring strike", "parola di guarigione"]
 const LIGHT_WEAPONS := ["pugnale", "dagger", "spada corta", "shortsword", "scimitarra", "scimitar", "ascia", "handaxe",
 	"martello leggero", "light hammer", "falcetto", "sickle", "randello", "club"]
 
@@ -1092,24 +1395,36 @@ static func economy(st, ref: String) -> Dictionary:
 	var all: Dictionary = st.ini().get("econ", {})
 	var ec: Dictionary = all.get(ref, {})
 	return {"action": bool(ec.get("action", false)), "attacks": int(ec.get("attacks", 0)), "bonus": bool(ec.get("bonus", false)),
-		"loaded": bool(ec.get("loaded", false))}
+		"loaded": bool(ec.get("loaded", false)), "off": bool(ec.get("off", false))}
 
 
 static func _is_bonus(a: Dictionary) -> bool:
 	if str(a.get("group", "")) != "Incantesimi":
 		return norm(str(a.get("name", ""))).contains("azione bonus")
-	var n := norm(str(a.get("name", "")))
-	for w in BONUS_SPELLS:
-		if n.contains(w):
-			return true
-	return false
+	return str(a.get("cast", "")) == "B"
 
 
-## What doing `a` now costs: "attack", "action", "bonus", or "" when the
-## turn has nothing left for it.
+## A blow with the light weapon in the other hand: no ability modifier, unless
+## the sheet speaks of Two-Weapon Fighting.
+static func off_hand(e: Dictionary, a: Dictionary) -> Dictionary:
+	var notes := norm(str(e.get("notes", "")) + " " + str(e.get("cls", "")))
+	if notes.contains("due armi") or notes.contains("two-weapon"):
+		return a
+	var b := a.duplicate(true)
+	b.dmg = without_mod(e, a, str(a.dmg))
+	return b
+
+
+## What doing `a` now costs: "attack", "action", "bonus", "react" (reaction),
+## "nick" (light weapon with that mastery: part of the attack), "free" (a
+## spell under way), or "" when the turn has nothing left for it.
 static func action_cost(st, ref: String, a: Dictionary) -> String:
 	var ec := economy(st, ref)
 	var e: Dictionary = st.find_entity(ref)
+	if str(a.get("cast", "")) == "R":
+		return "" if st.turn_flag("reacted", ref) else "react"
+	if str(a.get("cast", "")) == "0":
+		return "free"
 	if _is_bonus(a):
 		return "" if ec.bonus else "bonus"
 	if str(a.get("group", "")) == "Attacchi" and (str(a.get("mode", "")) == "attack" or bool(a.get("contest", false))):
@@ -1132,7 +1447,11 @@ static func action_cost(st, ref: String, a: Dictionary) -> String:
 			light = str(known[4]).contains("light")
 		if bool(a.get("contest", false)):
 			light = false
-		if ec.attacks > 0 and not ec.bonus and ((_has_cls(e, ["monac", "monk"]) and unarmed) or light):
+		if ec.attacks > 0 and light and not ec.off:
+			if str(a.get("mastery", "")) == "nick":
+				return "nick"
+			return "" if ec.bonus else "bonus"
+		if ec.attacks > 0 and not ec.bonus and _has_cls(e, ["monac", "monk"]) and unarmed:
 			return "bonus"
 		return ""
 	return "" if ec.action else "action"
@@ -1151,6 +1470,12 @@ static func spend(st, ref: String, cost: String, a := {}) -> void:
 			ec["action"] = true
 		"bonus":
 			ec["bonus"] = true
+			if str(a.get("group", "")) == "Attacchi" and str(a.get("props", "")).contains("light"):
+				ec["off"] = true
+		"nick":
+			ec["off"] = true
+		"react":
+			st.set_turn_flag("reacted", ref)
 	all[ref] = ec
 	st.ini()["econ"] = all
 
@@ -1192,7 +1517,7 @@ static func phone_act(st, char_id: String, msg: Dictionary) -> Dictionary:
 	var a: Dictionary = acts[i]
 	var cost := action_cost(st, char_id, a)
 	if cost == "":
-		return {"ok": false, "error": "Hai già usato %s in questo turno: muoviti o premi Fine turno" % ("l'azione bonus" if _is_bonus(a) else "la tua azione"), "lines": []}
+		return {"ok": false, "error": "Hai già usato %s in questo turno: muoviti o premi Fine turno" % ("la reazione" if str(a.cast) == "R" else ("l'azione bonus" if _is_bonus(a) else "la tua azione")), "lines": []}
 	var combat: Dictionary = {}
 	for c in st.ini().combatants:
 		combat[str(c.ref)] = true
@@ -1211,12 +1536,26 @@ static func phone_act(st, char_id: String, msg: Dictionary) -> Dictionary:
 		adv = "auto"
 	if bool(msg.get("insp", false)) and a.get("mode", "") == "attack" and st.use_inspiration(char_id):
 		adv = "adv"  # advantage paid with inspiration
+	if cost in ["bonus", "nick"] and str(a.group) == "Attacchi" and str(a.props).contains("light"):
+		a = off_hand(st.find_entity(char_id), a)
 	var res: Dictionary = resolve(st, char_id, a, targets, {"adv": adv, "slot": clampi(int(msg.get("slot", a.lvl)), 0, 9),
-		"shape": msg.get("shape", {})})
+		"shape": msg.get("shape", {}), "push": bool(msg.get("push", false))})
 	if bool(res.get("ok", false)):
 		spend(st, char_id, cost, a)
 		st.touch()
 	return res
+
+
+## An animation as the phones may see it: without hidden creatures; when the
+## one acting is hidden, nobody sees where it comes from or its name.
+static func public_fx(st, ev: Dictionary) -> Dictionary:
+	var e: Dictionary = ev.duplicate(true)
+	e.hits = e.hits.filter(func(h): return target_visible(st, str(h.ref)))
+	if not target_visible(st, str(e.by)):
+		e.merge({"by": "", "x": -1, "y": -1, "name": ""}, true)
+	else:
+		e["who"] = str(st.find_entity(str(e.by)).get("name", ""))
+	return {} if e.hits.is_empty() and e.area.is_empty() else e
 
 
 static var _re_ca := RegEx.create_from_string(" vs CA [0-9]+")

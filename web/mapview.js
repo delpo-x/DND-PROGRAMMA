@@ -100,6 +100,27 @@
   Measure.cover = function (c) { return COVER[c] || ''; };
   var REMOTE_MS = 60000;  // a shape drawn by somebody else fades after a minute
 
+  // Animations of the actions: same events and colours as scripts/map_fx.gd
+  var COLORS = {
+    Acido: '#9be15d', Contundente: '#e8dcc8', Forza: '#c58bff', Freddo: '#8fdcff', Fulmine: '#6fa8ff', Fuoco: '#ff8a2a', Necrotico: '#8f5fbf',
+    Perforante: '#e8dcc8', Psichico: '#ff7ac8', Radioso: '#ffe27a', Tagliente: '#e8dcc8', Tuono: '#b8c8ff', Veleno: '#74c04a'
+  };
+  var LAND = { slash: 220, shot: 380, ray: 320, burst: 260, heal: 120, aura: 120 }, NUMBERS_MS = 1700, GAP_MS = 900, SLIDE_MS = 320;
+  var calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function dmgColor(t) { return COLORS[t] || '#ffd9a0'; }
+  function hitLabel(h) {
+    switch (h.r) {
+      case 'dmg': case 'crit': return h.n > 0 ? ['-' + h.n + (h.r === 'crit' ? '!' : ''), dmgColor(h.t), h.r === 'crit'] : ['immune', '#cfc6b8'];
+      case 'miss': return ['mancato', '#cfc6b8'];
+      case 'save': return ['resiste', '#cfc6b8'];
+      case 'heal': return ['+' + h.n, '#6fe08a'];
+      case 'temp': return ['+' + h.n + ' temp.', '#8fdcff'];
+      case 'cond': return [h.c, '#ffd27a'];
+    }
+    return ['', '#fff'];
+  }
+  function out(t) { return 1 - Math.pow(1 - t, 3); }
+
   function MapView(canvas, opts) {
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
@@ -117,6 +138,8 @@
     this.remote = {};       // the others' ones: id -> {who, m, until}
     this.tap = null;        // where the finger went down
     this.pending = null;    // {ref, x, y} move sent, waiting for the master
+    this.fx = [];           // actions being animated: {ev, at}
+    this.slide = {};        // ref -> {x, y, at}: pieces on their way
     var self = this;
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', function (e) { self._down(e); });
@@ -134,8 +157,15 @@
   MapView.prototype.set = function (map) {
     var self = this;
     if (!map) { this.map = null; this.draw(); return; }
-    var newMap = !this.map || this.map.id !== map.id;
+    var newMap = !this.map || this.map.id !== map.id, was = {};
+    if (!newMap && !calm) (this.map.tokens || []).forEach(function (t) { was[t.ref] = t; });
+    if (newMap) { this.fx = []; this.slide = {}; }
     this.map = map;
+    (map.tokens || []).forEach(function (t) {
+      var o = was[t.ref];
+      if (o && (o.x !== t.x || o.y !== t.y) && !(self.pending && self.pending.ref === t.ref)) self.slide[t.ref] = { x: o.x, y: o.y, at: Date.now() };
+    });
+    this._tick();
     if (this.pending) {
       // the master answered: drop the optimistic position
       var t = this._tok(this.pending.ref);
@@ -151,6 +181,91 @@
     }
     if (this.fitNext && this.img) this.fit();
     this.draw();
+  };
+
+  // An action to show: {k, t, name, x, y, area, hits}
+  MapView.prototype.animate = function (ev) {
+    if (!this.map) return;
+    var last = this.fx[this.fx.length - 1], now = Date.now();
+    this.fx.push({ ev: ev, at: last ? Math.max(now, last.at + GAP_MS) : now });
+    if (this.fx.length > 8) this.fx.shift();
+    this._tick();
+  };
+
+  // Redraws while something moves.
+  MapView.prototype._tick = function () {
+    var self = this;
+    if (this.ticking || !(this.fx.length || Object.keys(this.slide).length)) return;
+    this.ticking = true;
+    requestAnimationFrame(function () { self.ticking = false; self.draw(); self._tick(); });
+  };
+
+  MapView.prototype._slid = function (t) {
+    var s = this.slide[t.ref], k = s ? (Date.now() - s.at) / SLIDE_MS : 1;
+    if (k >= 1) { delete this.slide[t.ref]; return t; }
+    k = out(k);
+    return { x: s.x + (t.x - s.x) * k, y: s.y + (t.y - s.y) * k };
+  };
+
+  MapView.prototype._effects = function (c) {
+    var self = this, now = Date.now(), ctx = this.ctx;
+    this.fx = this.fx.filter(function (f) { return now < f.at + (LAND[f.ev.k] || 200) + NUMBERS_MS; });
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    this.fx.forEach(function (f) { if (now >= f.at) self._effect(f.ev, now - f.at, c); });
+    ctx.restore();
+  };
+
+  MapView.prototype._effect = function (ev, ms, c) {
+    var ctx = this.ctx, self = this, land = LAND[ev.k] || 200, seen = ev.x >= 0;
+    var go = calm ? 1 : Math.min(1, ms / land), after = Math.max(0, Math.min(1, (ms - land) / 450)), left = 1 - after;
+    var col = ev.k === 'heal' ? '#6fe08a' : ev.k === 'aura' ? '#ffe9b0' : dmgColor(ev.t), from = this._center(ev.x, ev.y);
+    function line(a, b, color, w, alpha) { ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+    if (ev.k === 'burst' && ev.area && ev.area.k && after < 1) {
+      var m = ev.area, a = this._px({ x: m.x0, y: m.y0 }), grow = out(go);
+      ctx.fillStyle = ctx.strokeStyle = col;
+      ctx.beginPath();
+      if (m.k === 'circle') ctx.arc(a.x, a.y, Math.hypot(m.x1 - m.x0, m.y1 - m.y0) * c * grow, 0, Math.PI * 2);
+      else { Measure.outline(m).forEach(function (o) { var p = self._px(o); ctx.lineTo(a.x + (p.x - a.x) * grow, a.y + (p.y - a.y) * grow); }); ctx.closePath(); }
+      ctx.globalAlpha = 0.5 * left; ctx.fill();
+      ctx.globalAlpha = left; ctx.lineWidth = 4; ctx.stroke();
+    }
+    var done = {}, stack = {};
+    (ev.hits || []).forEach(function (h) {
+      if (h.x < 0) return;
+      var p = self._center(h.x, h.y), d = Math.hypot(p.x - from.x, p.y - from.y);
+      var way = seen && d > 0 ? { x: (p.x - from.x) / d, y: (p.y - from.y) / d } : { x: 0.7, y: -0.7 };
+      var tip = { x: from.x + (p.x - from.x) * go, y: from.y + (p.y - from.y) * go };
+      if (!done[h.ref]) {
+        done[h.ref] = 1;
+        if (ev.k === 'slash' && after < 1) {
+          var ang = Math.atan2(way.y, way.x) - Math.PI / 2 - 0.2;
+          ctx.globalAlpha = left; ctx.strokeStyle = col; ctx.lineWidth = Math.max(3, c * 0.11 * (1 - after * 0.6));
+          ctx.beginPath(); ctx.arc(p.x - way.x * c * 0.35, p.y - way.y * c * 0.35, c * 0.62, ang, ang + go * 2.2); ctx.stroke();
+        } else if (ev.k === 'shot' && seen && go < 1) {
+          var tail = { x: tip.x - way.x * c * 0.7, y: tip.y - way.y * c * 0.7 };
+          line(tail, tip, '#000', 6, 0.6); line(tail, tip, col, 3, 1);
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(tip.x, tip.y, Math.max(3, c * 0.07), 0, Math.PI * 2); ctx.fill();
+        } else if (ev.k === 'ray' && seen && after < 1 && d > 0) {
+          line(from, tip, col, Math.max(8, c * 0.26), 0.35 * left); line(from, tip, col, Math.max(3, c * 0.1), left); line(from, tip, '#fff', Math.max(1.5, c * 0.03), 0.9 * left);
+        }
+        if (go >= 1 && after < 1 && h.r !== 'miss' && h.r !== 'save') {
+          ctx.globalAlpha = left; ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, c * 0.1 * left);
+          ctx.beginPath(); ctx.arc(p.x, p.y, c * (0.45 + (calm ? 0.1 : 0.5 * after)), 0, Math.PI * 2); ctx.stroke();
+          if (!calm && (h.r === 'dmg' || h.r === 'crit')) { ctx.globalAlpha = 0.55 * left; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, c * 0.42, 0, Math.PI * 2); ctx.fill(); }
+        }
+      }
+      var l = hitLabel(h);
+      if (ms < land || !l[0]) return;
+      var n = stack[h.ref] = (stack[h.ref] || 0) + 1, t = (ms - land) / NUMBERS_MS;
+      var fs = h.n ? Math.max(20, Math.min(44, c * (l[2] ? 0.62 : 0.46))) : Math.max(13, Math.min(24, c * 0.3));
+      var y = p.y - c * (0.45 + 0.5 * (calm ? 1 : out(t))) + (n - 1) * fs * 1.05;
+      ctx.globalAlpha = Math.max(0, Math.min(1, (1 - t) * 3));
+      ctx.font = 'bold ' + Math.round(fs) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(4, fs / 5); ctx.strokeText(l[0], p.x, y);
+      ctx.fillStyle = l[1]; ctx.fillText(l[0], p.x, y);
+    });
+    ctx.globalAlpha = 1;
   };
 
   MapView.prototype.setTool = function (k) {
@@ -388,7 +503,7 @@
     // pieces: the own one is drawn last (on top)
     ts.sort(function (a, b) { return (a.me ? 1 : 0) - (b.me ? 1 : 0); });
     ts.forEach(function (t) {
-      var x = t.x, y = t.y;
+      var at = self._slid(t), x = at.x, y = at.y;
       if (self.pending && self.pending.ref === t.ref) { x = self.pending.x; y = self.pending.y; }
       var p = self._center(x, y);
       if (self.drag && self.drag.ref === t.ref) {
@@ -412,6 +527,7 @@
       else self._shape(r.m, '#66ccff', r.who, 0);
     });
     if (this.measure) this._shape(this.measure, '#ffc940', '', this.drawing ? 34 : 0);
+    if (this.fx.length) this._effects(c);
   };
 
   // One ruler or area with its size; `lift` keeps the label above the finger.
@@ -487,6 +603,7 @@
     return s;
   }
 
+  MapView.hitLabel = hitLabel;
   global.MapView = MapView;
   global.MapMeasure = Measure;
 })(window);

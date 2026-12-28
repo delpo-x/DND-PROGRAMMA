@@ -116,6 +116,7 @@ func _ready() -> void:
 	state.notice.connect(toast)
 	state.map_event.connect(func(title, lines): toast(title + ": " + " ".join(lines)))
 	state.roll_added.connect(_on_roll_toast)
+	state.fx.connect(func(ev): tab_map.view.animate(ev))
 	_refresh_all()
 	if selftest_path != "":
 		var st = SelfTest.new()

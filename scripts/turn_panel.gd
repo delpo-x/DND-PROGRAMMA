@@ -10,6 +10,7 @@ var p_name := ""  # name of the chosen action
 var p_edit: Dictionary = {}  # chosen action, with the master's changes
 var p_targets: Dictionary = {}  # ref -> true
 var p_adv := "auto"
+var p_push := false        # mastery Push: shove the target
 var p_slot := 0
 var p_result: Array = []
 var p_result_title := ""
@@ -237,8 +238,13 @@ func _details(actor: Dictionary, pc: bool) -> Control:
 			if not levels.has(p_slot):
 				p_slot = levels[0]
 			f.add_child(UI.option(items, levels.find(p_slot), func(i): p_slot = levels[i], 210))
+	var mastery := str(a.get("mastery", ""))
+	if mastery == "push":
+		f.add_child(UI.check("Spingi di 3 m", p_push, func(on): p_push = on))
 	var col := UI.vbox([f], 4)
 	var info: Array = []
+	if mastery != "":
+		info.append("Padronanza, %s: %s" % Weapons.MASTERY[mastery])
 	var hs: Dictionary = a.get("hit_save", {})
 	if not hs.is_empty():
 		info.append("Se colpisce: TS %s CD %d%s" % [Actions.ABILITY_NAMES.get(str(hs.save), hs.save), int(hs.dc), (" o " + str(hs.cond).to_lower()) if str(hs.cond) != "" else ""])
@@ -307,7 +313,7 @@ func _targets_box(actor_id: String) -> Control:
 	var col := UI.vbox([UI.lbl(hint, 18, UI.DIM), f], 4)
 	if str(p_edit.mode) == "attack" and p_targets.size() == 1 and p_adv == "auto":
 		var t := st.find_entity(str(p_targets.keys()[0]))
-		var aa := Actions.auto_adv(st.find_entity(actor_id), t, bool(p_edit.get("ranged", false)), Actions.map_check(st, actor_id, p_edit, str(p_targets.keys()[0]))[1])
+		var aa := Actions.attack_adv(st, actor_id, p_edit, str(p_targets.keys()[0]), Actions.map_check(st, actor_id, p_edit, str(p_targets.keys()[0])))
 		if int(aa[0]) != 0:
 			col.add_child(UI.lbl("Tirerà con %s (%s)" % ["vantaggio" if int(aa[0]) > 0 else "svantaggio", ", ".join(aa[1])], 17, UI.GOLD))
 	return col
@@ -343,7 +349,7 @@ func _execute() -> void:
 		if p_targets.has(c.ref):
 			targets.append(c.ref)
 	var actor_name := str(st.find_entity(p_actor).get("name", "?"))
-	var res := Actions.resolve(st, p_actor, p_edit, targets, {"adv": p_adv, "slot": p_slot, "shape": app.tab_map.view.shape()})
+	var res := Actions.resolve(st, p_actor, p_edit, targets, {"adv": p_adv, "slot": p_slot, "shape": app.tab_map.view.shape(), "push": p_push})
 	if not res.ok:
 		app.toast(str(res.error))
 		return

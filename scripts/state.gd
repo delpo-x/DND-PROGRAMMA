@@ -7,7 +7,8 @@ signal changed
 signal roll_added(entry: Dictionary)
 signal request_added(req: Dictionary)
 signal notice(text: String)  # short message for the master (shown as a toast)
-signal map_event(title: String, lines: Array)  # attacks of opportunity on the map
+signal map_event(title: String, lines: Array)  # attacks of opportunity, effects that end with a turn
+signal fx(ev: Dictionary)  # an action to animate on the maps (Actions._fx_event)
 
 const SAVE_DIR := "user://campagne"
 const SETTINGS := "user://impostazioni.json"
@@ -76,6 +77,7 @@ func new_id(prefix: String) -> String:
 
 
 func touch() -> void:
+	Marks.sweep(self)
 	_undo_track()
 	save_pending = true
 	changed.emit()
@@ -1439,7 +1441,7 @@ func in_combat(id: String) -> bool:
 
 
 func combat_start(refs: Array) -> void:
-	data.initiative = {"active": true, "round": 1, "current": "", "combatants": [], "defeated": []}
+	data.initiative = {"active": true, "round": 1, "current": "", "combatants": [], "defeated": [], "marks": Marks.lasting(self)}
 	for r in refs:
 		_combat_add(str(r))
 	sort_combatants()
@@ -1546,12 +1548,14 @@ func next_turn() -> void:
 	if list.is_empty():
 		return
 	var idx := -1
+	var ended: Array = []  # new saves and effects that run out with the turns
 	for i in list.size():
 		if list[i].id == ini().current:
 			idx = i
 	if idx < 0:
 		ini().current = list[0].id
 	else:
+		ended = Marks.turn_end(self, str(list[idx].ref))
 		idx += 1
 		if idx >= list.size():
 			idx = 0
@@ -1563,10 +1567,15 @@ func next_turn() -> void:
 	ini()["econ"] = {}  # action, attacks and bonus action start again
 	ini()["dash"] = {}
 	ini()["disengage"] = {}
+	ini()["sneak"] = {}  # Attacco furtivo and Falciare: once in every turn
+	ini()["cleave"] = {}
 	var reacted: Dictionary = ini().get("reacted", {})
 	reacted.erase(str(current_combatant().get("ref", "")))
 	ini()["reacted"] = reacted
+	ended.append_array(Marks.turn_start(self, str(current_combatant().get("ref", ""))))
 	touch()
+	if not ended.is_empty():
+		map_event.emit("Fine del turno", Actions.public_lines(self, ended))
 
 
 func prev_turn() -> void:
@@ -1623,7 +1632,7 @@ func combat_end() -> void:
 		chronicle_add("combattimento", txt)
 		if xp > 0:
 			award_xp(xp, "combattimento")
-	data.initiative = {"active": false, "round": 1, "current": "", "combatants": [], "defeated": []}
+	data.initiative = {"active": false, "round": 1, "current": "", "combatants": [], "defeated": [], "marks": Marks.lasting(self)}
 	for r in data.requests.duplicate():
 		if r.type == "init":
 			data.requests.erase(r)
@@ -2237,7 +2246,7 @@ func speed_squares(e: Dictionary) -> int:
 	for c in ["Afferrato", "Trattenuto"] + INCAPACITATING:
 		if Actions.has_cond(e, c):
 			return 0
-	return maxi(0, int(float(e.get("speed", 9)) / 1.5) - Rules.exhaustion(e))
+	return Marks.speed(self, str(e.get("id", "")), maxi(0, int(float(e.get("speed", 9)) / 1.5) - Rules.exhaustion(e)))
 
 
 static func _sq_key(x: int, y: int) -> String:
@@ -2451,7 +2460,7 @@ func _opportunity_attacks(ref: String, from: Vector2i) -> void:
 	for tok in mp.get("tokens", []).duplicate():
 		var oref := str(tok.ref)
 		var o := find_entity(oref)
-		if o.is_empty() or is_pc(oref) or int(o.get("hp", 0)) <= 0 or not _fighting(oref) or turn_flag("reacted", oref):
+		if o.is_empty() or is_pc(oref) or int(o.get("hp", 0)) <= 0 or not _fighting(oref) or turn_flag("reacted", oref) or not Marks.can_react(self, oref):
 			continue
 		var free := true
 		for c in INCAPACITATING:

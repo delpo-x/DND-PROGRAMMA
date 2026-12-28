@@ -47,4 +47,4 @@ Progetto Godot 4.5.2 (GDScript). Le pagine per telefono e schermo condiviso sono
 
 ## Licenze
 
-Le schede delle creature del bestiario e i testi delle regole contengono materiale del System Reference Document 5.2 di Wizards of the Coast LLC, disponibile su https://www.dndbeyond.com/srd, rilasciato con licenza [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). I valori dell'orco vengono dal System Reference Document 5.1 (stessa licenza).
+Le schede delle creature del bestiario, i dati degli incantesimi e delle armi e i testi delle regole contengono materiale del System Reference Document 5.2 di Wizards of the Coast LLC, disponibile su https://www.dndbeyond.com/srd, rilasciato con licenza [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). I valori dell'orco vengono dal System Reference Document 5.1 (stessa licenza).

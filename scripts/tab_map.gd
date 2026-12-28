@@ -356,6 +356,35 @@ class MapView extends Control:
 	var _measuring := false
 
 	const REMOTE_MS := 60000
+	const SLIDE_MS := 320.0
+
+	var fx := MapFx.new()
+	var _seen := {}               # ref -> square, to slide the pieces that moved
+	var _slide := {}              # ref -> [from, since]
+
+	## An action to animate (GameState.fx), when this map is the one in play.
+	func animate(ev: Dictionary) -> void:
+		if not mp.is_empty() and str(mp.id) == str(app.state.data.get("map_active", "")):
+			fx.add(ev)
+			queue_redraw()
+
+	func _process(_dt: float) -> void:
+		if fx.alive() or not _slide.is_empty():
+			queue_redraw()
+
+	## Where to draw a piece: on its way from the square it has just left.
+	func _slid(ref: String, x: int, y: int) -> Vector2:
+		var to := Vector2(x, y)
+		if _seen.has(ref) and _seen[ref] != to and ref != drag_ref:
+			_slide[ref] = [_seen[ref], Time.get_ticks_msec()]
+		_seen[ref] = to
+		if not _slide.has(ref):
+			return to
+		var t := (Time.get_ticks_msec() - int(_slide[ref][1])) / SLIDE_MS
+		if t >= 1.0:
+			_slide.erase(ref)
+			return to
+		return (_slide[ref][0] as Vector2).lerp(to, ease(t, 0.4))
 
 	func set_remote(id: int, who: String, m: Dictionary) -> void:
 		if m.is_empty():
@@ -442,6 +471,8 @@ class MapView extends Control:
 	func set_map(m: Dictionary) -> void:
 		if str(m.get("id", "")) != str(mp.get("id", "")):
 			measure = {}
+			_seen = {}
+			_slide = {}
 			if on_measure.is_valid():
 				on_measure.call_deferred()
 		mp = m
@@ -542,7 +573,7 @@ class MapView extends Control:
 			var e := st.find_entity(t.ref)
 			if e.is_empty():
 				continue
-			var p := square_center(int(t.x), int(t.y))
+			var p := _to_screen(_slid(str(t.ref), int(t.x), int(t.y)) + Vector2(0.5, 0.5))
 			if t.ref == drag_ref:
 				# where it will land, and the piece under the finger
 				var sq := square_at(drag_pos)
@@ -563,6 +594,7 @@ class MapView extends Control:
 					_draw_measure(remote[id].m, Color(0.4, 0.8, 1.0), remote[id].who)
 		if not measure.is_empty():
 			_draw_measure(measure, Color(1, 0.8, 0.25), "")
+		fx.draw(self, _to_screen, c)
 
 	func _draw_token(e: Dictionary, pc: bool, p: Vector2, r: float, cur: bool, sel: bool) -> void:
 		var fill := Color(0.18, 0.38, 0.78) if pc else Color(0.72, 0.16, 0.13)
@@ -650,6 +682,7 @@ class MapView extends Control:
 					panning = drag_ref == ""
 				else:
 					if drag_ref != "":
+						_seen.erase(drag_ref)  # it is already there, under the mouse
 						var sq := square_at(mb.position)
 						var ref := drag_ref
 						drag_ref = ""

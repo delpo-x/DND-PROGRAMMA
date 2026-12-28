@@ -495,3 +495,19 @@ body.aimode.manual #trayWrap { height: auto; }
 .voicebtn { position: fixed; left: 8px; bottom: calc(72px + var(--safe-b, 0px)); z-index: 40; min-height: 44px; padding: 6px 12px; border-radius: 22px; border: 1px solid #8a6a40; background: rgba(20, 16, 12, 0.85); color: #f0e2c4; font-size: 15px; }
 .voicebtn[aria-pressed="true"] { border-color: #d9a441; color: #ffd98a; }
 body.typing .voicebtn, body.aimode .voicebtn { display: none; }
+
+/* ---------- effetti in combattimento ---------- */
+#mapWrap { position: relative; }
+#fxCap { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: 90%; padding: 8px 18px; border-radius: 8px;
+  background: rgba(12,8,5,.86); color: #ffe9b0; font-size: 26px; font-weight: bold; opacity: 0; transition: opacity .25s; pointer-events: none; }
+#fxCap.on { opacity: 1; }
+#hurt { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  pointer-events: none; opacity: 0; color: var(--c, #fff); background: radial-gradient(circle, transparent 45%, var(--c, #fff) 135%); }
+#hurt b { font-size: 84px; line-height: 1; text-shadow: 0 3px 0 #000, 0 0 14px #000, 0 0 4px #000; }
+#hurt span { font-size: 22px; font-weight: bold; text-shadow: 0 0 6px #000, 0 0 3px #000; }
+#hurt.on { animation: hurt 1.5s ease-out; }
+#hurt.on.bad b { animation: hurtb .3s ease-out; }
+@keyframes hurt { 0% { opacity: 0; } 8% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes hurtb { 0% { transform: scale(1.8); } 100% { transform: none; } }
+.tpush { width: 100%; margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { #hurt.on.bad b { animation: none; } #fxCap { transition: none; } }
