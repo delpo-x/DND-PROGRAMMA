@@ -121,6 +121,20 @@
   }
   function out(t) { return 1 - Math.pow(1 - t, 3); }
 
+  // Big creatures take a block of t.s x t.s squares from t.x, t.y: same rules as
+  // scripts/map_piece.gd.
+  function side(t) { return t.s || 1; }
+  function squaresOf(t) {
+    var l = [];
+    for (var y = 0; y < side(t); y++) for (var x = 0; x < side(t); x++) l.push((t.x + x) + ',' + (t.y + y));
+    return l;
+  }
+  function takes(cells, t) { return squaresOf(t).some(function (k) { return cells[k]; }); }
+  function gap(a, b) {
+    return Math.max(0, 1 + Math.max(b.x - a.x - side(a), a.x - b.x - side(b), b.y - a.y - side(a), a.y - b.y - side(b)));
+  }
+  Measure.gap = gap;
+
   function MapView(canvas, opts) {
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
@@ -233,6 +247,7 @@
     var done = {}, stack = {};
     (ev.hits || []).forEach(function (h) {
       if (h.x < 0) return;
+      var big = ((h.s || 1) - 1) / 2;
       var p = self._center(h.x, h.y), d = Math.hypot(p.x - from.x, p.y - from.y);
       var way = seen && d > 0 ? { x: (p.x - from.x) / d, y: (p.y - from.y) / d } : { x: 0.7, y: -0.7 };
       var tip = { x: from.x + (p.x - from.x) * go, y: from.y + (p.y - from.y) * go };
@@ -251,8 +266,8 @@
         }
         if (go >= 1 && after < 1 && h.r !== 'miss' && h.r !== 'save') {
           ctx.globalAlpha = left; ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, c * 0.1 * left);
-          ctx.beginPath(); ctx.arc(p.x, p.y, c * (0.45 + (calm ? 0.1 : 0.5 * after)), 0, Math.PI * 2); ctx.stroke();
-          if (!calm && (h.r === 'dmg' || h.r === 'crit')) { ctx.globalAlpha = 0.55 * left; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, c * 0.42, 0, Math.PI * 2); ctx.fill(); }
+          ctx.beginPath(); ctx.arc(p.x, p.y, c * (0.45 + big + (calm ? 0.1 : 0.5 * after)), 0, Math.PI * 2); ctx.stroke();
+          if (!calm && (h.r === 'dmg' || h.r === 'crit')) { ctx.globalAlpha = 0.55 * left; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, c * (0.42 + big), 0, Math.PI * 2); ctx.fill(); }
         }
       }
       var l = hitLabel(h);
@@ -293,7 +308,7 @@
   // Names of the pieces an area takes.
   MapView.prototype.caught = function (m) {
     var cells = Measure.on(this.map, m).cells;
-    return ((this.map && this.map.tokens) || []).filter(function (t) { return cells[t.x + ',' + t.y]; }).map(function (t) { return t.name; });
+    return ((this.map && this.map.tokens) || []).filter(function (t) { return takes(cells, t); }).map(function (t) { return t.name; });
   };
 
   // The own area, when there is one: {name, m, refs of the pieces it takes}.
@@ -301,13 +316,13 @@
     var m = this.measure;
     if (!m || m.k === 'line' || !this.map) return null;
     var a = Measure.on(this.map, m);
-    return { name: Measure.NAMES[m.k], m: a.m, refs: (this.map.tokens || []).filter(function (t) { return a.cells[t.x + ',' + t.y]; }).map(function (t) { return t.ref; }) };
+    return { name: Measure.NAMES[m.k], m: a.m, refs: (this.map.tokens || []).filter(function (t) { return takes(a.cells, t); }).map(function (t) { return t.ref; }) };
   };
 
   // Metres between the own piece and another one, or null.
   MapView.prototype.distance = function (t) {
     var me = ((this.map && this.map.tokens) || []).filter(function (o) { return o.me; })[0];
-    return me && t !== me ? 1.5 * Math.max(Math.abs(me.x - t.x), Math.abs(me.y - t.y)) : null;
+    return me && t !== me ? 1.5 * gap(me, t) : null;
   };
 
   MapView.prototype._tok = function (ref) {
@@ -341,7 +356,7 @@
     (m.tokens || []).forEach(function (t) { if (t.me) me = t; });
     if (!me) { this.fit(); return; }
     this.zoom = Math.max(this.zoom, 56 / m.cell);
-    var p = this._center(me.x, me.y);
+    var p = this._mid(me);
     this.pan.x += r.width / 2 - p.x; this.pan.y += r.height / 2 - p.y;
     this.draw();
   };
@@ -360,6 +375,16 @@
     var m = this.map;
     return { x: this.pan.x + (m.ox + (x + 0.5) * m.cell) * this.zoom, y: this.pan.y + (m.oy + (y + 0.5) * m.cell) * this.zoom };
   };
+
+  // Middle of a piece on the canvas.
+  MapView.prototype._mid = function (t) { return this._center(t.x + (side(t) - 1) / 2, t.y + (side(t) - 1) / 2); };
+
+  // Top-left square of a piece held by its middle at that point.
+  MapView.prototype._drop = function (t, p) {
+    var b = this._board(p), h = (side(t) - 1) / 2;
+    return { x: Math.floor(b.x - h), y: Math.floor(b.y - h), s: side(t) };
+  };
+  function onBoard(m, q) { return q.x >= 0 && q.y >= 0 && q.x + side(q) <= m.cols && q.y + side(q) <= m.rows; }
 
   MapView.prototype._square = function (px, py) {
     var m = this.map;
@@ -397,8 +422,8 @@
       var ts = this.map.tokens || [], r = this.map.cell * this.zoom * 0.5;
       for (var i = 0; i < ts.length; i++) {
         if (!ts[i].me) continue;
-        var c = this._center(ts[i].x, ts[i].y);
-        if (Math.hypot(c.x - p.x, c.y - p.y) <= Math.max(r, 22)) { this.drag = { ref: ts[i].ref, x: p.x, y: p.y }; break; }
+        var c = this._mid(ts[i]);
+        if (Math.hypot(c.x - p.x, c.y - p.y) <= Math.max(r * side(ts[i]), 22)) { this.drag = { ref: ts[i].ref, x: p.x, y: p.y }; break; }
       }
     }
     if (ids.length === 2) { this.drag = null; this.drawing = null; }
@@ -434,14 +459,14 @@
     // a tap on a piece: who it is and how far
     if (!this.tool && this.opts.onTap && this.tap && Math.hypot(p.x - this.tap.x, p.y - this.tap.y) < 8) {
       var hit = this._square(p.x, p.y);
-      var on = (this.map.tokens || []).filter(function (o) { return o.x === hit.x && o.y === hit.y; })[0];
+      var on = (this.map.tokens || []).filter(function (o) { return gap(o, hit) === 0; })[0];
       if (on) this.opts.onTap(on, this.distance(on));
     }
     if (this.drag) {
-      var sq = this._square(p.x, p.y), m = this.map, t = this._tok(this.drag.ref);
+      var m = this.map, t = this._tok(this.drag.ref), sq = t && this._drop(t, p);
       this.drag = null;
-      if (t && (sq.x !== t.x || sq.y !== t.y) && sq.x >= 0 && sq.y >= 0 && sq.x < m.cols && sq.y < m.rows) {
-        var busy = (m.tokens || []).some(function (o) { return o.x === sq.x && o.y === sq.y; });
+      if (t && (sq.x !== t.x || sq.y !== t.y) && onBoard(m, sq)) {
+        var busy = (m.tokens || []).some(function (o) { return o !== t && gap(o, sq) === 0; });
         if (busy) { if (this.opts.onBusy) this.opts.onBusy(); }
         else { this.pending = { ref: t.ref, x: sq.x, y: sq.y, t: Date.now() }; this.opts.onMove(sq.x, sq.y); }
       }
@@ -493,12 +518,16 @@
     });
     this._fog(ox, oy, c);
     var self = this, ts = (m.tokens || []).slice();
-    // own turn: the squares still in reach
-    var reach = {};
+    // own turn: the squares still in reach (for a big piece, all the ones it would cover)
+    var reach = {}, green = {}, mine = ts.filter(function (t) { return t.me; })[0];
     ctx.fillStyle = 'rgba(80,200,120,0.22)';
     (m.reach || []).forEach(function (k) {
       var q = k.split(',');
       reach[k] = 1;
+      squaresOf({ x: +q[0], y: +q[1], s: mine && mine.s }).forEach(function (g) { green[g] = 1; });
+    });
+    Object.keys(green).forEach(function (k) {
+      var q = k.split(',');
       ctx.fillRect(ox + q[0] * c + 1, oy + q[1] * c + 1, c - 2, c - 2);
     });
     // pieces: the own one is drawn last (on top)
@@ -506,20 +535,20 @@
     ts.forEach(function (t) {
       var at = self._slid(t), x = at.x, y = at.y;
       if (self.pending && self.pending.ref === t.ref) { x = self.pending.x; y = self.pending.y; }
-      var p = self._center(x, y);
+      var n = side(t), p = self._mid({ x: x, y: y, s: n });
       if (self.drag && self.drag.ref === t.ref) {
-        var sq = self._square(self.drag.x, self.drag.y);
-        if (sq.x >= 0 && sq.y >= 0 && sq.x < m.cols && sq.y < m.rows) {
+        var sq = self._drop(t, self.drag);
+        if (onBoard(m, sq)) {
           ctx.fillStyle = 'rgba(255,215,80,0.35)';
-          ctx.fillRect(ox + sq.x * c, oy + sq.y * c, c, c);
+          ctx.fillRect(ox + sq.x * c, oy + sq.y * c, c * n, c * n);
         }
         // lifted above the finger so it stays visible
         p = { x: self.drag.x, y: self.drag.y - Math.max(0, 30 - c * 0.3) };
       }
-      self._piece(t, p.x, p.y, Math.max(6, c * 0.42));
+      self._piece(t, p.x, p.y, Math.max(6, c * (n / 2 - 0.08)));
       if (self.drag && self.drag.ref === t.ref && (sq.x !== t.x || sq.y !== t.y)) {
         var far = (m.reach || []).length && !reach[sq.x + ',' + sq.y];
-        self._shape({ k: 'line', x0: t.x + 0.5, y0: t.y + 0.5, x1: sq.x + 0.5, y1: sq.y + 0.5 }, far ? '#ff5a46' : '#ffd84a', far ? 'Troppo lontano' : '', 46);
+        self._shape({ k: 'line', x0: t.x + n / 2, y0: t.y + n / 2, x1: sq.x + n / 2, y1: sq.y + n / 2 }, far ? '#ff5a46' : '#ffd84a', far ? 'Troppo lontano' : '', 46);
       }
     });
     Object.keys(this.remote).forEach(function (id) {
@@ -579,9 +608,9 @@
     ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
     ctx.strokeStyle = '#ff5a1a'; ctx.lineWidth = 4;
     (m.tokens || []).forEach(function (t) {
-      if (!ar.cells[t.x + ',' + t.y]) return;
-      var p = self._center(t.x, t.y);
-      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(8, c * 0.5), 0, Math.PI * 2); ctx.stroke();
+      if (!takes(ar.cells, t)) return;
+      var p = self._mid(t);
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(8, c * 0.5 * side(t)), 0, Math.PI * 2); ctx.stroke();
     });
     var txt = (who ? who + ': ' : '') + Measure.metres(ar.m), dpr = window.devicePixelRatio || 1;
     ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';

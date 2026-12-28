@@ -444,7 +444,7 @@ static func prepare_fight(st, ev: Dictionary, fight := {}) -> String:
 				var spots: Array = fight.get("nemici", [])
 				var placed := 0
 				for i in mini(made.size(), spots.size()):
-					var free: Vector2i = st.free_square(mp.id, int(spots[i].x), int(spots[i].y))
+					var free: Vector2i = st.free_square(mp.id, int(spots[i].x), int(spots[i].y), made[i].id)
 					if free.x >= 0 and st.place_token(mp.id, made[i].id, free.x, free.y):
 						placed += 1
 				if made.size() > placed:
@@ -459,7 +459,7 @@ static func prepare_fight(st, ev: Dictionary, fight := {}) -> String:
 					var j := i / area.size()
 					var w := maxi(1, int(a.get("larghezza", 1)))
 					var at := Vector2i(int(a.x) + j % w, int(a.y) + j / w)
-					var free: Vector2i = st.free_square(mp.id, at.x, at.y)
+					var free: Vector2i = st.free_square(mp.id, at.x, at.y, chars[i].id)
 					if free.x >= 0:
 						st.place_token(mp.id, chars[i].id, free.x, free.y)
 				map_note = ", mappa %s aperta" % str(fight.id) + map_note

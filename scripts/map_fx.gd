@@ -69,16 +69,17 @@ func _one(ci: CanvasItem, at: Callable, c: float, ev: Dictionary, ms: int) -> vo
 	var go := clampf(float(ms) / land, 0.0, 1.0)
 	var after := clampf((ms - land) / 450.0, 0.0, 1.0)  # fades once it has landed
 	var col := HEAL if str(ev.k) == "heal" else (Color("ffe9b0") if str(ev.k) == "aura" else color(str(ev.t)))
-	var from: Vector2 = at.call(Vector2(int(ev.x) + 0.5, int(ev.y) + 0.5))
-	var seen: bool = int(ev.x) >= 0
+	var from: Vector2 = at.call(Vector2(float(ev.x) + 0.5, float(ev.y) + 0.5))
+	var seen: bool = float(ev.x) >= 0
 	if str(ev.k) == "burst" and not ev.area.is_empty() and after < 1.0:
 		_zone(ci, at, c, ev.area, Color(col, 0.55 * (1.0 - after)), ease(go, 0.4))
 	var stack := {}  # one label under the other on the same creature
 	var hit := {}
 	for h in ev.hits:
-		if int(h.x) < 0:
+		if float(h.x) < 0:
 			continue
-		var p: Vector2 = at.call(Vector2(int(h.x) + 0.5, int(h.y) + 0.5))
+		var p: Vector2 = at.call(Vector2(float(h.x) + 0.5, float(h.y) + 0.5))
+		var big := (int(h.get("s", 1)) - 1) * 0.5  # half the squares beyond the first
 		var ref := str(h.ref)
 		if not hit.has(ref):
 			hit[ref] = true
@@ -101,9 +102,9 @@ func _one(ci: CanvasItem, at: Callable, c: float, ev: Dictionary, ms: int) -> vo
 						ci.draw_line(from, tip, Color(col, 1.0 - after), maxf(3.0, c * 0.1), true)
 						ci.draw_line(from, tip, Color(1, 1, 1, 0.9 * (1.0 - after)), maxf(1.5, c * 0.03), true)
 			if go >= 1.0 and after < 1.0 and not str(h.r) in ["miss", "save"]:
-				ci.draw_arc(p, c * (0.45 + 0.5 * after), 0, TAU, 40, Color(col, 1.0 - after), maxf(2.0, c * 0.1 * (1.0 - after)), true)
+				ci.draw_arc(p, c * (0.45 + big + 0.5 * after), 0, TAU, 40, Color(col, 1.0 - after), maxf(2.0, c * 0.1 * (1.0 - after)), true)
 				if str(h.r) in ["dmg", "crit"]:
-					ci.draw_circle(p, c * 0.42, Color(1, 1, 1, 0.55 * (1.0 - after)))
+					ci.draw_circle(p, c * (0.42 + big), Color(1, 1, 1, 0.55 * (1.0 - after)))
 		if ms < land:
 			continue
 		var l := label(h)

@@ -2323,7 +2323,7 @@ func _battle_map() -> void:
 		var refs: Array = side[0]
 		for i in refs.size():
 			var y: int = n.y / 2 - refs.size() + i * 2
-			var sq := state.free_square(str(mp.id), int(side[1]), clampi(y, 0, n.y - 1))
+			var sq := state.free_square(str(mp.id), int(side[1]), clampi(y, 0, n.y - 1), str(refs[i]))
 			if sq.x >= 0:
 				state.place_token(str(mp.id), str(refs[i]), sq.x, sq.y)
 	state.set_map_active(str(mp.id))

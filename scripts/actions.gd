@@ -521,9 +521,9 @@ static func map_check(st, actor_id: String, a: Dictionary, tid: String) -> Array
 	var t: Dictionary = st.find_entity(tid)
 	var pc: bool = st.is_pc(actor_id)
 	var dm := GameState._m(d)
-	var me: Vector2i = st.map_pos(actor_id)
+	var me: Rect2i = st.map_rect(actor_id)
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
-	var cov := MapSight.cover(mp, me, st.map_pos(tid))
+	var cov: int = st.map_cover(actor_id, tid)
 	if cov == MapSight.TOTAL:
 		if pc:
 			return ["%s è dietro un muro: copertura totale. Spostati per vederlo." % t.name, [], 0, ranged]
@@ -550,7 +550,7 @@ static func map_check(st, actor_id: String, a: Dictionary, tid: String) -> Array
 		var o: Dictionary = st.find_entity(str(tok.ref))
 		if o.is_empty() or str(tok.ref) == actor_id or st.is_pc(str(tok.ref)) == pc or int(o.get("hp", 0)) <= 0:
 			continue
-		if maxi(absi(int(tok.x) - me.x), absi(int(tok.y) - me.y)) <= 1:
+		if MapPiece.gap(MapPiece.rect(st, tok), me) <= 1:
 			var free := true
 			for c in GameState.INCAPACITATING:
 				if has_cond(o, c):
@@ -578,28 +578,28 @@ static func from_self(a: Dictionary) -> bool:
 static func area_cover(st, actor_id: String, a: Dictionary, targets: Array, shape := {}) -> Dictionary:
 	var out := {}
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
-	var me: Vector2i = st.map_pos(actor_id)
+	var me: Rect2i = st.map_rect(actor_id)
 	if mp.is_empty():
 		return out
 	var from := Vector2(-1, -1)
 	if from_self(a):
-		if me.x >= 0:
-			from = Vector2(me) + Vector2(0.5, 0.5)
+		if me.position.x >= 0:
+			from = MapPiece.center(me)
 	elif not shape.is_empty() and str(shape.k) != "line":
 		# an old drawing somewhere else says nothing about this spell
 		var cells: Array = MapMeasure.area(str(shape.k), MapMeasure.from(shape), MapMeasure.to(shape)).cells
-		if targets.all(func(t): return st.map_pos(t).x < 0 or cells.has(st.map_pos(t))):
+		if targets.all(func(t): return st.map_pos(t).x < 0 or MapPiece.caught(st.map_rect(t), cells)):
 			from = MapMeasure.from(shape)
 	if from.x < 0:
 		return out
 	for tid in targets:
-		var p: Vector2i = st.map_pos(tid)
-		if p.x < 0:
+		var r: Rect2i = st.map_rect(tid)
+		if r.position.x < 0:
 			continue
-		if not MapSight.lit(mp, from, p):
+		if not MapPiece.cells(r).any(func(q): return MapSight.lit(mp, from, q)):
 			out[tid] = MapSight.TOTAL
 		else:
-			var c := MapSight.cover(mp, Vector2i(from.floor()), p)
+			var c := MapPiece.cover(mp, Rect2i(Vector2i(from.floor()), Vector2i.ONE), r)
 			out[tid] = 0 if c == MapSight.TOTAL else c
 	return out
 
@@ -1046,6 +1046,8 @@ static func sneak_dice(st, actor_id: String, a: Dictionary, tid: String, _ranged
 
 
 static func _huge(e: Dictionary) -> bool:
+	if MapPiece.space(e) >= 3:
+		return true
 	var t := norm(str(e.get("kind", "")) + " " + str(e.get("size", "")) + " " + str(e.get("notes", "")))
 	return t.contains("enorme") or t.contains("mastodontic") or t.contains("gargantu")
 
@@ -1078,15 +1080,13 @@ static func _mastery(st, actor_id: String, tid: String, a: Dictionary, kind: Str
 
 ## Who gets the second blow of Cleave: a foe next to the first one, in reach.
 static func _cleave_target(st, actor_id: String, a: Dictionary, tid: String) -> String:
-	var from: Vector2i = st.map_pos(tid)
-	if from.x < 0:
+	if st.map_pos(tid).x < 0:
 		return ""
 	for c in st.ini().get("combatants", []):
 		var ref := str(c.ref)
-		var p: Vector2i = st.map_pos(ref)
-		if ref == tid or p.x < 0 or st.is_pc(ref) == st.is_pc(actor_id) or not target_visible(st, ref) or int(st.find_entity(ref).get("hp", 0)) <= 0:
+		if ref == tid or st.map_pos(ref).x < 0 or st.is_pc(ref) == st.is_pc(actor_id) or not target_visible(st, ref) or int(st.find_entity(ref).get("hp", 0)) <= 0:
 			continue
-		if maxi(absi(p.x - from.x), absi(p.y - from.y)) <= 1 and st.map_dist_m(actor_id, ref) <= reach_m(a) + 0.01 and st.sees(actor_id, ref):
+		if st.map_dist_m(tid, ref) <= 1.51 and st.map_dist_m(actor_id, ref) <= reach_m(a) + 0.01 and st.sees(actor_id, ref):
 			return ref
 	return ""
 
@@ -1102,11 +1102,11 @@ static func _push(st, actor_id: String, tid: String, metres: float, lines: Array
 		lines.append("   %s è %s di %s m" % [t.name, way, GameState._m(absf(metres))])
 		return
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
-	var dir := Vector2(p - me).normalized() * signf(metres)
+	var dir := (MapPiece.center(st.map_rect(tid)) - MapPiece.center(st.map_rect(actor_id))).normalized() * signf(metres)
 	var done := 0
 	for i in range(1, roundi(absf(metres) / 1.5) + 1):
 		var q := Vector2i((Vector2(p) + dir * i).round())
-		if q == me or st.is_blocked(mp, q.x, q.y) or not st.place_token(str(mp.id), tid, q.x, q.y):
+		if not st.place_token(str(mp.id), tid, q.x, q.y):
 			break
 		done = i
 	lines.append("   %s è %s di %s m" % [t.name, way, GameState._m(1.5 * done)] if done > 0 else "   %s non può essere %s: c'è un ostacolo" % [t.name, way])
@@ -1185,10 +1185,9 @@ static func _blast(st, actor_id: String, tid: String, a: Dictionary, slot: int, 
 		return
 	var dice := add_dice(b[1], b[3], maxi(0, slot - int(a.lvl)) if int(a.lvl) > 0 else 0)
 	var hit := [tid]
-	var p: Vector2i = st.map_pos(tid)
 	for c in st.ini().get("combatants", []):
-		var q: Vector2i = st.map_pos(str(c.ref))
-		if p.x >= 0 and q.x >= 0 and not hit.has(str(c.ref)) and maxi(absi(p.x - q.x), absi(p.y - q.y)) <= 1:
+		var far: float = st.map_dist_m(tid, str(c.ref))
+		if far >= 0 and far <= 1.51 and not hit.has(str(c.ref)):
 			hit.append(str(c.ref))
 	var r := roll(st.rng, dice)
 	st.add_roll({"who": st.find_entity(actor_id).get("name", "?"), "who_id": actor_id, "who_type": _who_type(st, actor_id), "kind": "Danni",
@@ -1215,14 +1214,19 @@ static func _cure(st, tid: String, flags: String, lines: Array) -> void:
 
 # ---------------------------------------------------------- effects to watch
 ## What happened to each target of the action being resolved, for the
-## animation on the maps: {ref, x, y, r, n, t, c}. r: dmg, crit, miss, save,
-## heal, temp, aura, cond.
+## animation on the maps: {ref, x, y, s, r, n, t, c}. r: dmg, crit, miss, save,
+## heal, temp, aura, cond. x, y: the square in the middle (half squares for an
+## even size); s: squares a side.
 static var _shown: Array = []
 
 
 static func _show(st, tid: String, r: String, n := 0, txt := "", dtype := "") -> void:
-	var p: Vector2i = st.map_pos(tid)
-	_shown.append({"ref": tid, "x": p.x, "y": p.y, "r": r, "n": n, "c": txt, "t": dtype})
+	var p := _middle(st, tid)
+	_shown.append({"ref": tid, "x": p.x, "y": p.y, "s": st.map_rect(tid).size.x, "r": r, "n": n, "c": txt, "t": dtype})
+
+
+static func _middle(st, ref: String) -> Vector2:
+	return MapPiece.center(st.map_rect(ref)) - Vector2(0.5, 0.5)
 
 
 ## The area an action covers on the map: the one its author drew, or one of
@@ -1230,19 +1234,19 @@ static func _show(st, tid: String, r: String, n := 0, txt := "", dtype := "") ->
 static func _area_shape(st, actor_id: String, a: Dictionary, tg: Array, drawn: Dictionary) -> Dictionary:
 	if str(a.get("mode", "")) != "save" or int(a.get("targets", 1)) != 0:
 		return {}
-	var on: Array = tg.map(func(x): return st.map_pos(x)).filter(func(p): return p.x >= 0)
+	var on: Array = tg.map(func(x): return st.map_rect(x)).filter(func(r): return r.position.x >= 0)
 	if on.is_empty():
 		return {}
 	if not drawn.is_empty() and str(drawn.k) != "line":
 		var cells: Array = MapMeasure.area(str(drawn.k), MapMeasure.from(drawn), MapMeasure.to(drawn)).cells
-		if on.all(func(p): return cells.has(p)):
+		if on.all(func(r): return MapPiece.caught(r, cells)):
 			return {"k": drawn.k, "x0": drawn.x0, "y0": drawn.y0, "x1": drawn.x1, "y1": drawn.y1}
 	var mid := Vector2.ZERO
-	for p in on:
-		mid += Vector2(p) + Vector2(0.5, 0.5)
+	for r in on:
+		mid += MapPiece.center(r)
 	mid /= on.size()
 	var me: Vector2i = st.map_pos(actor_id)
-	var from := Vector2(me) + Vector2(0.5, 0.5)
+	var from := MapPiece.center(st.map_rect(actor_id))
 	var zone := str(a.get("area", ""))
 	var low := norm(str(a.get("name", "")) + " " + str(a.get("note", "")))
 	var kind := "cone" if zone.begins_with("cone") or (zone == "" and (low.contains("cono") or low.contains("soffio"))) else ("beam" if zone.begins_with("beam") else "circle")
@@ -1250,8 +1254,8 @@ static func _area_shape(st, actor_id: String, a: Dictionary, tg: Array, drawn: D
 	if zone.begins_with("square"):
 		size /= 2.0
 	var far := 1.0
-	for p in on:
-		far = maxf(far, (Vector2(p) + Vector2(0.5, 0.5)).distance_to(from if kind != "circle" and me.x >= 0 else mid) + 0.5)
+	for r in on:
+		far = maxf(far, MapPiece.center(r).distance_to(from if kind != "circle" and me.x >= 0 else mid) + 0.5)
 	if size <= 0.0:
 		size = far
 	if kind != "circle" and me.x >= 0:
@@ -1265,11 +1269,11 @@ static func _area_shape(st, actor_id: String, a: Dictionary, tg: Array, drawn: D
 ## One animation: {k, t, name, by, x, y, area, hits}. k: slash, shot, ray,
 ## burst, heal, aura.
 static func _fx_event(st, actor_id: String, a: Dictionary, zone: Dictionary) -> Dictionary:
-	var p: Vector2i = st.map_pos(actor_id)
+	var p := _middle(st, actor_id)
 	var k := "ray"
 	match str(a.get("mode", "")):
 		"attack":
-			var far: bool = bool(a.get("ranged", false)) or _shown.any(func(h): return h.x >= 0 and p.x >= 0 and maxi(absi(h.x - p.x), absi(h.y - p.y)) > 2)
+			var far: bool = bool(a.get("ranged", false)) or _shown.any(func(h): return st.map_dist_m(actor_id, str(h.ref)) > 3.01)
 			if not far:
 				k = "slash"
 			elif str(a.get("group", "")) == "Attacchi":
@@ -1457,7 +1461,7 @@ static func phone_turn(st, char_id: String) -> Dictionary:
 		var far: float = st.map_dist_m(char_id, str(c.ref))
 		if far >= 0 and str(c.ref) != char_id:
 			where = GameState._m(far) + " m"
-			var cov := MapSight.cover(mp, st.map_pos(char_id), st.map_pos(str(c.ref)))
+			var cov: int = st.map_cover(char_id, str(c.ref))
 			behind = cov == MapSight.TOTAL
 			if cov > 0:
 				where += ", " + ("dietro un muro" if cov == MapSight.TOTAL else str(MapSight.NAMES[cov]))

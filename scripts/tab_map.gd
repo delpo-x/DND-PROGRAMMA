@@ -218,7 +218,7 @@ func _refresh_side(mp: Dictionary) -> void:
 	# rebuild only when something shown here changed
 	var sig := str(cur_id) + str(on.keys()) + str(view.selected)
 	for e in st.characters() + st.monsters():
-		sig += str(e.id) + str(e.name) + str(e.get("revealed", true)) + str(e.get("light", ""))
+		sig += str(e.id) + str(e.name) + str(e.get("revealed", true)) + str(e.get("light", "")) + str(MapPiece.space(e))
 	sig += str(mp.get("ambient", "")) + str(mp.get("vision", ""))
 	if sig == _sig:
 		return
@@ -247,6 +247,9 @@ func _refresh_side(mp: Dictionary) -> void:
 		var row := UI.hbox([l, b], 6)
 		if ref == view.selected:
 			var box := UI.vbox([row], 4)
+			var so := UI.option(MapPiece.SIZES.map(func(c): return c[1]), MapPiece.space(e) - 1, func(i): _resize(ref, i + 1), 240)
+			so.accessibility_name = "Taglia di " + str(e.name)
+			box.add_child(so)
 			if MapLight.on(mp) and str(mp.get("ambient", "")) != "":
 				var held := MapLight.CARRIED.map(func(c): return c[0]).find(str(e.get("light", "")))
 				var lo := UI.option(MapLight.CARRIED.map(func(c): return c[1]), maxi(0, held), func(i): st.set_light(ref, MapLight.CARRIED[i][0]), 240)
@@ -257,11 +260,19 @@ func _refresh_side(mp: Dictionary) -> void:
 			side.add_child(row)
 
 
+## Larger or smaller piece (Ingrandire, a wrong size in the bestiary).
+func _resize(ref: String, s: int) -> void:
+	if not app.state.set_space(ref, s):
+		app.toast("Non c'è posto sulla mappa per una pedina così grande")
+		_sig = ""
+		app.ui_dirty = true
+
+
 func _place(ref: String) -> void:
 	var c := view.center_square()
-	var p: Vector2i = app.state.free_square(cur_id, c.x, c.y)
+	var p: Vector2i = app.state.free_square(cur_id, c.x, c.y, ref)
 	if p.x < 0:
-		app.toast("La mappa è piena")
+		app.toast("Sulla mappa non c'è posto")
 		return
 	app.state.place_token(cur_id, ref, p.x, p.y)
 	view.selected = ref
@@ -514,7 +525,7 @@ class MapView extends Control:
 		if m.is_empty():
 			return []
 		var cells: Array = MapSight.area(mp, m).cells
-		return mp.tokens.filter(func(t): return cells.has(Vector2i(int(t.x), int(t.y)))).map(func(t): return str(t.ref))
+		return mp.tokens.filter(func(t): return MapPiece.caught(MapPiece.rect(app.state, t), cells)).map(func(t): return str(t.ref))
 
 	## "Cono 9 m: prende Aria, Goblin" (every piece, hidden ones too: master only).
 	func measure_text(m: Dictionary) -> String:
@@ -527,7 +538,7 @@ class MapView extends Control:
 		var hit: Array = []
 		for t in mp.tokens:
 			var e: Dictionary = app.state.find_entity(t.ref)
-			if not e.is_empty() and a.cells.has(Vector2i(int(t.x), int(t.y))):
+			if not e.is_empty() and MapPiece.caught(MapPiece.rect(app.state, t), a.cells):
 				hit.append(str(e.name))
 		return txt + (": prende " + ", ".join(hit) if not hit.is_empty() else ": nessuna pedina")
 
@@ -553,8 +564,9 @@ class MapView extends Control:
 			pts.append(pts[0])
 			draw_polyline(pts, col, 3.0, true)
 		for t in mp.tokens:
-			if ar.cells.has(Vector2i(int(t.x), int(t.y))):
-				draw_arc(square_center(int(t.x), int(t.y)), c * 0.5, 0, TAU, 40, Color(1, 0.35, 0.1), 4.0, true)
+			var r := MapPiece.rect(app.state, t)
+			if MapPiece.caught(r, ar.cells):
+				draw_arc(_to_screen(MapPiece.center(r)), c * 0.5 * r.size.x, 0, TAU, 40, Color(1, 0.35, 0.1), 4.0, true)
 		var txt := ("%s: " % who if who != "" else "") + GameState._m(ar.m) + " m"
 		var font := ThemeDB.fallback_font
 		var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
@@ -623,11 +635,16 @@ class MapView extends Control:
 		return square_at(size / 2.0)
 
 	func _token_at(p: Vector2) -> String:
-		var r := _cell() * zoom * 0.45
+		var q := board_at(p)
 		for t in mp.tokens:
-			if square_center(int(t.x), int(t.y)).distance_to(p) <= r:
+			var r := MapPiece.rect(app.state, t)
+			if MapPiece.center(r).distance_to(q) <= 0.45 * r.size.x:
 				return str(t.ref)
 		return ""
+
+	## Top-left square of a piece held by its middle at that point of the screen.
+	func _drop_square(ref: String, p: Vector2) -> Vector2i:
+		return MapPiece.anchor(board_at(p), MapPiece.space(app.state.find_entity(ref)))
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.07, 0.05, 0.04))
@@ -686,21 +703,22 @@ class MapView extends Control:
 			var e := st.find_entity(t.ref)
 			if e.is_empty():
 				continue
-			if codes != "" and not st.is_pc(str(t.ref)) and not (bool(e.get("revealed", false)) and MapLight.in_sight(mp, codes, int(t.x), int(t.y))):
+			if codes != "" and not st.is_pc(str(t.ref)) and not (bool(e.get("revealed", false)) and MapLight.any_in_sight(mp, codes, MapPiece.rect(st, t))):
 				continue
-			var p := _to_screen(_slid(str(t.ref), int(t.x), int(t.y)) + Vector2(0.5, 0.5))
+			var s := MapPiece.space(e)
+			var half := Vector2.ONE * s / 2.0
+			var p := _to_screen(_slid(str(t.ref), int(t.x), int(t.y)) + half)
+			var to := _drop_square(str(t.ref), drag_pos)
 			if t.ref == drag_ref:
 				# where it will land, and the piece under the finger
-				var sq := square_at(drag_pos)
-				if sq.x >= 0 and sq.y >= 0 and sq.x < n.x and sq.y < n.y:
-					draw_rect(Rect2(o + Vector2(sq) * c, Vector2(c, c)), Color(1, 0.85, 0.3, 0.35))
+				if Rect2i(Vector2i.ZERO, n).encloses(Rect2i(to.x, to.y, s, s)):
+					draw_rect(Rect2(o + Vector2(to) * c, Vector2(c, c) * s), Color(1, 0.85, 0.3, 0.35))
 				p = drag_pos
-			_draw_token(e, st.is_pc(t.ref), p, c * 0.42, t.ref == cur_ref, t.ref == selected)
+			_draw_token(e, st.is_pc(t.ref), p, c * (0.5 * s - 0.08), t.ref == cur_ref, t.ref == selected)
 			if t.ref == drag_ref:
-				var to := square_at(drag_pos)
 				var far := maxi(absi(to.x - int(t.x)), absi(to.y - int(t.y)))
 				if far > 0:
-					_draw_measure({"k": "line", "x0": int(t.x) + 0.5, "y0": int(t.y) + 0.5, "x1": to.x + 0.5, "y1": to.y + 0.5}, Color(1, 0.85, 0.3), "")
+					_draw_measure({"k": "line", "x0": int(t.x) + half.x, "y0": int(t.y) + half.y, "x1": to.x + half.x, "y1": to.y + half.y}, Color(1, 0.85, 0.3), "")
 		if str(mp.id) == str(st.data.get("map_active", "")):
 			for id in remote.keys():
 				if Time.get_ticks_msec() > int(remote[id].until):
@@ -798,12 +816,12 @@ class MapView extends Control:
 				else:
 					if drag_ref != "":
 						_seen.erase(drag_ref)  # it is already there, under the mouse
-						var sq := square_at(mb.position)
+						var sq := _drop_square(drag_ref, mb.position)
 						var ref := drag_ref
 						drag_ref = ""
 						selected = ref
 						if moved > 4.0 and not app.state.drag_token(str(mp.id), ref, sq.x, sq.y):
-							app.toast("Casella occupata o fuori dalla mappa")
+							app.toast("Lì la pedina non ci sta: casella occupata, muro o bordo della mappa")
 						app.ui_dirty = true
 					elif moved < 4.0 and selected != "":
 						selected = ""

@@ -26,7 +26,7 @@ const PORTRAIT_DIR := "user://ritratti"
 ## copied here, so a group's sheets are imported only once.
 const HEROES := "user://eroi.json"
 ## Fields that belong to one table, not to the hero.
-const HERO_SKIP := ["id", "portrait", "player"]
+const HERO_SKIP := ["id", "portrait", "player", "space"]
 const PORTRAIT_SIDE := 384
 const MAP_MAX_SIDE := 3072  # bigger pictures are scaled down (phones)
 
@@ -467,6 +467,11 @@ func _normalize(j: Dictionary) -> Dictionary:
 	for m in j.monsters:
 		for k in ["ac", "hp", "hp_max", "init_mod"]:
 			m[k] = int(m.get(k, 0))
+		if not m.has("space"):
+			# monsters of before the big pieces: the ones already on a map stay as they are
+			var out: bool = j.maps.any(func(mp): return mp.get("tokens", []).any(func(t): return t.ref == m.id))
+			m.space = 1 if out else MapPiece.guess(str(m.get("name", "")), str(m.get("notes", "")))
+		m.space = int(m.space)
 	for c in j.initiative.combatants:
 		c.score = int(c.get("score", Rules.NO_SCORE))
 		c.mod = int(c.get("mod", 0))
@@ -922,6 +927,7 @@ func add_monster(m: Dictionary) -> Dictionary:
 		"kind": str(m.get("kind", "Mostro")), "ac": int(m.get("ac", 12)),
 		"hp": hp_max, "hp_max": hp_max, "init_mod": int(m.get("init_mod", 0)),
 		"notes": str(m.get("notes", "")), "revealed": bool(m.get("revealed", false)),
+		"space": clampi(int(m.get("space", MapPiece.guess(str(m.get("name", "")), str(m.get("notes", ""))))), 1, 4),
 		"xp": maxi(0, int(m.get("xp", 0))), "conditions": "", "hp_temp": 0,
 		"resist": str(m.get("resist", "")), "vuln": str(m.get("vuln", "")), "immune": str(m.get("immune", "")),
 	}
@@ -2249,8 +2255,9 @@ func update_map(id: String, fields: Dictionary) -> void:
 	# squares may have changed: keep every piece on the board
 	var n := map_size(mp)
 	for t in mp.tokens:
-		t.x = clampi(int(t.x), 0, n.x - 1)
-		t.y = clampi(int(t.y), 0, n.y - 1)
+		var s := MapPiece.space(find_entity(str(t.ref)))
+		t.x = clampi(int(t.x), 0, maxi(0, n.x - s))
+		t.y = clampi(int(t.y), 0, maxi(0, n.y - s))
 	touch()
 
 
@@ -2325,24 +2332,60 @@ func set_light(ref: String, kind: String) -> bool:
 
 func token_at(mp: Dictionary, x: int, y: int) -> Dictionary:
 	for t in mp.tokens:
-		if int(t.x) == x and int(t.y) == y and not find_entity(t.ref).is_empty():
+		if not find_entity(t.ref).is_empty() and MapPiece.rect(self, t).has_point(Vector2i(x, y)):
 			return t
 	return {}
 
 
-## Puts (or moves) the piece of a character/monster on square x, y.
-## Like checkers: one piece per square. Returns false if it can't go there.
+## Squares taken by the other pieces of a map.
+func _others(mp: Dictionary, ref: String) -> Array:
+	return mp.tokens.filter(func(t): return t.ref != ref and not find_entity(t.ref).is_empty()).map(func(t): return MapPiece.rect(self, t))
+
+
+## Whether a piece can stand on those squares: on the board, off the walls and
+## off the other pieces.
+static func _fits(mp: Dictionary, r: Rect2i, others: Array) -> bool:
+	if not Rect2i(Vector2i.ZERO, map_size(mp)).encloses(r) or others.any(func(o): return o.intersects(r)):
+		return false
+	var shut := MapSight.squares(mp, "blocked")
+	return shut.is_empty() or not MapPiece.cells(r).any(func(q): return shut.has(q))
+
+
+## Changes how many squares a side a creature takes. On the maps where it no
+## longer fits it moves to the nearest free place; false when a map has none.
+func set_space(ref: String, s: int) -> bool:
+	var e := find_entity(ref)
+	s = clampi(s, 1, 4)
+	if e.is_empty() or s == MapPiece.space(e):
+		return not e.is_empty()
+	var was := MapPiece.space(e)
+	e["space"] = s
+	var moves: Array = []
+	for mp in data.get("maps", []):
+		for t in mp.tokens:
+			if t.ref != ref or _fits(mp, MapPiece.rect(self, t), _others(mp, ref)):
+				continue
+			var p := free_square(str(mp.id), int(t.x), int(t.y), ref)
+			if p.x < 0:
+				e["space"] = was
+				return false
+			moves.append([t, p])
+	for m in moves:
+		m[0].x = m[1].x
+		m[0].y = m[1].y
+	touch()
+	return true
+
+
+## Puts (or moves) the piece of a character/monster on square x, y (the
+## top-left one of a big piece). Like checkers: one piece per square. Returns
+## false if it can't go there.
 func place_token(map_id: String, ref: String, x: int, y: int) -> bool:
 	var mp := find_map(map_id)
 	if mp.is_empty() or find_entity(ref).is_empty():
 		return false
-	var n := map_size(mp)
-	if x < 0 or y < 0 or x >= n.x or y >= n.y:
-		return false
-	var other := token_at(mp, x, y)
-	if not other.is_empty() and other.ref != ref:
-		return false
-	if is_blocked(mp, x, y):
+	var s := MapPiece.space(find_entity(ref))
+	if not _fits(mp, Rect2i(x, y, s, s), _others(mp, ref)):
 		return false
 	for t in mp.tokens:
 		if t.ref == ref:
@@ -2355,22 +2398,24 @@ func place_token(map_id: String, ref: String, x: int, y: int) -> bool:
 	return true
 
 
-## First free square nearest to (x, y), or Vector2i(-1, -1) if the board is full.
-func free_square(map_id: String, x: int, y: int) -> Vector2i:
+## First free place nearest to (x, y) for a piece (one square without `ref`), or
+## Vector2i(-1, -1) if the board is full.
+func free_square(map_id: String, x: int, y: int, ref := "") -> Vector2i:
 	var mp := find_map(map_id)
 	if mp.is_empty():
 		return Vector2i(-1, -1)
 	var n := map_size(mp)
-	x = clampi(x, 0, n.x - 1)
-	y = clampi(y, 0, n.y - 1)
+	var s := MapPiece.space(find_entity(ref))
+	var others := _others(mp, ref)
+	x = clampi(x, 0, maxi(0, n.x - s))
+	y = clampi(y, 0, maxi(0, n.y - s))
 	for r in range(0, maxi(n.x, n.y)):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				if maxi(absi(dx), absi(dy)) != r:
 					continue
-				var p := Vector2i(x + dx, y + dy)
-				if p.x >= 0 and p.y >= 0 and p.x < n.x and p.y < n.y and token_at(mp, p.x, p.y).is_empty() and not is_blocked(mp, p.x, p.y):
-					return p
+				if _fits(mp, Rect2i(x + dx, y + dy, s, s), others):
+					return Vector2i(x + dx, y + dy)
 	return Vector2i(-1, -1)
 
 
@@ -2382,31 +2427,40 @@ func remove_token(map_id: String, ref: String) -> void:
 	touch()
 
 
-## Square of a piece on the map in play, or (-1, -1).
+## Squares of a piece on the map in play; at (-1, -1) when it is not there.
+func map_rect(ref: String) -> Rect2i:
+	for t in find_map(str(data.get("map_active", ""))).get("tokens", []):
+		if t.ref == ref:
+			return MapPiece.rect(self, t)
+	return Rect2i(-1, -1, 1, 1)
+
+
+## Its (top-left) square, or (-1, -1).
 func map_pos(ref: String) -> Vector2i:
-	var mp := find_map(str(data.get("map_active", "")))
-	if not mp.is_empty():
-		for t in mp.tokens:
-			if t.ref == ref:
-				return Vector2i(int(t.x), int(t.y))
-	return Vector2i(-1, -1)
+	return map_rect(ref).position
 
 
 ## Distance in metres between two pieces on the map in play (PHB 2024: every
-## square, diagonals too, is 1.5 m), or -1 when one is not on the map.
+## square, diagonals too, is 1.5 m; big creatures count from their nearest
+## square), or -1 when one is not on the map.
 func map_dist_m(a: String, b: String) -> float:
-	var pa := map_pos(a)
-	var pb := map_pos(b)
-	if pa.x < 0 or pb.x < 0:
+	var ra := map_rect(a)
+	var rb := map_rect(b)
+	if ra.position.x < 0 or rb.position.x < 0:
 		return -1.0
-	return 1.5 * maxi(absi(pa.x - pb.x), absi(pa.y - pb.y))
+	return 1.5 * MapPiece.gap(ra, rb)
+
+
+## Cover of b against a on the map in play (0 when one is not on it).
+func map_cover(a: String, b: String) -> int:
+	var ra := map_rect(a)
+	var rb := map_rect(b)
+	return 0 if ra.position.x < 0 or rb.position.x < 0 else MapPiece.cover(find_map(str(data.get("map_active", ""))), ra, rb)
 
 
 ## No wall between two pieces (true when one is not on the map).
 func sees(a: String, b: String) -> bool:
-	var pa := map_pos(a)
-	var pb := map_pos(b)
-	return pa.x < 0 or pb.x < 0 or MapSight.cover(find_map(str(data.get("map_active", ""))), pa, pb) != MapSight.TOTAL
+	return map_cover(a, b) != MapSight.TOTAL
 
 
 ## Squares a creature may move in one turn: its speed, 0 when grappled,
@@ -2475,23 +2529,24 @@ func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 
 ## Cheapest way in squares (diagonals cost 1, difficult squares 2), around
 ## walls and props; a straight line on a map without them. -1: no way there.
-static func path_cost(mp: Dictionary, from: Vector2i, to: Vector2i) -> int:
+## s = squares a side of the creature (MapPiece).
+static func path_cost(mp: Dictionary, from: Vector2i, to: Vector2i, s := 1) -> int:
 	if mp.get("blocked", []).is_empty():
+		var hard: Dictionary = MapPiece.ground(mp, s).hard
 		var p := from
 		var cost := 0
 		while p != to:
 			p += Vector2i(signi(to.x - p.x), signi(to.y - p.y))
-			cost += 2 if is_difficult(mp, p.x, p.y) else 1
+			cost += 2 if hard.has(p) else 1
 		return cost
-	return int(_spread(mp, from, 1 << 20, to).get(to, -1))
+	return int(_spread(mp, from, 1 << 20, to, s).get(to, -1))
 
 
 ## Every square within `left` squares of movement: {square: cost}. Stops as
 ## soon as `to` is settled.
-static func _spread(mp: Dictionary, from: Vector2i, left: int, to := Vector2i(-1, -1)) -> Dictionary:
-	var n := map_size(mp)
-	var shut := MapSight.squares(mp, "blocked")
-	var hard := MapSight.squares(mp, "difficult")
+static func _spread(mp: Dictionary, from: Vector2i, left: int, to := Vector2i(-1, -1), s := 1) -> Dictionary:
+	var n := map_size(mp) - Vector2i.ONE * (s - 1)
+	var g := MapPiece.ground(mp, s)
 	var best := {from: 0}
 	var rings := {0: [from]}  # squares waiting, by cost
 	var cost := 0
@@ -2505,13 +2560,11 @@ static func _spread(mp: Dictionary, from: Vector2i, left: int, to := Vector2i(-1
 			for dy in [-1, 0, 1]:
 				for dx in [-1, 0, 1]:
 					var q: Vector2i = p + Vector2i(dx, dy)
-					if q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or shut.has(q):
+					if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y:
 						continue
-					# no squeezing between two walls that meet at a corner
-					if dx != 0 and dy != 0 and shut.has(Vector2i(p.x, q.y)) and shut.has(Vector2i(q.x, p.y)):
-						continue
-					var c: int = cost + (2 if hard.has(q) else 1)
-					if c <= left and c < int(best.get(q, 1 << 30)):
+					var pay := MapPiece.step(g, p, q, s)
+					var c: int = cost + pay
+					if pay > 0 and c <= left and c < int(best.get(q, 1 << 30)):
 						best[q] = c
 						if not rings.has(c):
 							rings[c] = []
@@ -2551,18 +2604,21 @@ func move_reach(ref: String) -> Array:
 		return []
 	@warning_ignore("integer_division")
 	var left := move_left(ref) / (2 if Actions.has_cond(me, "Prono") else 1)
-	var n := map_size(mp)
+	var s := MapPiece.space(me)
+	var n := map_size(mp) - Vector2i.ONE * (s - 1)
 	var out: Array = []
 	if mp.get("blocked", []).is_empty():
 		for y in range(maxi(0, p0.y - left), mini(n.y, p0.y + left + 1)):
 			for x in range(maxi(0, p0.x - left), mini(n.x, p0.x + left + 1)):
-				if Vector2i(x, y) != p0 and path_cost(mp, p0, Vector2i(x, y)) <= left:
+				if Vector2i(x, y) != p0 and path_cost(mp, p0, Vector2i(x, y), s) <= left:
 					out.append(_sq_key(x, y))
 		return out
-	var best := _spread(mp, p0, left)
+	var best := _spread(mp, p0, left, Vector2i(-1, -1), s)
 	best.erase(p0)
+	var shut: Dictionary = MapPiece.ground(mp, s).shut
 	for q in best:
-		out.append(_sq_key(q.x, q.y))
+		if not shut.has(q):  # a big creature squeezes through, but does not stop there
+			out.append(_sq_key(q.x, q.y))
 	return out
 
 
@@ -2596,11 +2652,14 @@ func player_move(char_id: String, x: int, y: int) -> String:
 	if ai_master and fallen(me) != "":
 		return "Sei a terra: non puoi muoverti"
 	var prone := Actions.has_cond(me, "Prono")
-	if MapLight.code_at(mp, MapLight.codes(self, char_id), x, y) == MapLight.NEVER:
+	var s := MapPiece.space(me)
+	var view := MapLight.codes(self, char_id)
+	var there := Rect2i(x, y, s, s)
+	if MapPiece.cells(there).any(func(q): return MapLight.code_at(mp, view, q.x, q.y) == MapLight.NEVER):
 		return "Non hai ancora visto quella casella: avvicinati un po' alla volta"
-	if is_blocked(mp, x, y):
-		return "Lì c'è un ostacolo: scegli una casella libera"
-	var cost := path_cost(mp, from, Vector2i(x, y))
+	if not _fits(mp, there, []):
+		return "Lì c'è un ostacolo: scegli una casella libera" if s == 1 else "Lì non ci stai: ti servono %d × %d caselle libere" % [s, s]
+	var cost := path_cost(mp, from, Vector2i(x, y), s)
 	if cost < 0:
 		return "Non c'è un passaggio per arrivare lì"
 	cost *= 2 if prone else 1
@@ -2644,7 +2703,8 @@ func _opportunity_attacks(ref: String, from: Vector2i) -> void:
 	if turn_flag("disengage", ref):
 		return
 	var mp := find_map(str(data.get("map_active", "")))
-	var to := map_pos(ref)
+	var to := map_rect(ref)
+	var was := Rect2i(from, to.size)
 	for tok in mp.get("tokens", []).duplicate():
 		var oref := str(tok.ref)
 		var o := find_entity(oref)
@@ -2657,10 +2717,10 @@ func _opportunity_attacks(ref: String, from: Vector2i) -> void:
 		if not free:
 			continue
 		var r := reach_squares(oref)
-		var p := Vector2i(int(tok.x), int(tok.y))
-		if maxi(absi(p.x - from.x), absi(p.y - from.y)) > r or maxi(absi(p.x - to.x), absi(p.y - to.y)) <= r:
+		var p := MapPiece.rect(self, tok)
+		if MapPiece.gap(p, was) > r or MapPiece.gap(p, to) <= r:
 			continue
-		if MapSight.cover(mp, p, from) == MapSight.TOTAL:
+		if MapPiece.cover(mp, p, was) == MapSight.TOTAL:
 			continue  # a wall between them
 		var a := melee_action(oref)
 		if a.is_empty():
@@ -2719,21 +2779,25 @@ func maneuver(ref: String, kind: String) -> Dictionary:
 
 ## Cheapest walk from a creature to every square of the map in play:
 ## Vector2i -> [cost, previous square]. Walls and enemies stop it; it may
-## squeeze past its own side (one extra square) but not stop there.
+## squeeze past its own side (one extra square) but not stop there. Squares
+## where it cannot stop have a third value. For a big creature the squares are
+## the top-left ones.
 func walk_map(ref: String) -> Dictionary:
 	var mp := find_map(str(data.get("map_active", "")))
 	var from := map_pos(ref)
 	if mp.is_empty() or from.x < 0:
 		return {}
-	var n := map_size(mp)
+	var s := map_rect(ref).size.x
+	var n := map_size(mp) - Vector2i.ONE * (s - 1)
 	var pc := is_pc(ref)
 	var friends := {}
 	var walls := {}
 	for t in mp.tokens:
 		if t.ref != ref:
-			(friends if is_pc(str(t.ref)) == pc else walls)[Vector2i(int(t.x), int(t.y))] = true
-	var shut := MapSight.squares(mp, "blocked")
-	var hard := MapSight.squares(mp, "difficult")
+			var r := MapPiece.rect(self, t)
+			for q in MapPiece.cells(Rect2i(r.position - Vector2i.ONE * (s - 1), r.size + Vector2i.ONE * (s - 1))):
+				(friends if is_pc(str(t.ref)) == pc else walls)[q] = true
+	var g := MapPiece.ground(mp, s)
 	var best := {from: [0, from]}
 	var rings := {0: [from]}  # squares waiting, by cost
 	var cost := 0
@@ -2745,11 +2809,12 @@ func walk_map(ref: String) -> Dictionary:
 			for dy in [-1, 0, 1]:
 				for dx in [-1, 0, 1]:
 					var q: Vector2i = p + Vector2i(dx, dy)
-					if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or walls.has(q) or shut.has(q):
+					if q == p or q.x < 0 or q.y < 0 or q.x >= n.x or q.y >= n.y or walls.has(q):
 						continue
-					if dx != 0 and dy != 0 and shut.has(Vector2i(p.x, q.y)) and shut.has(Vector2i(q.x, p.y)):
+					var pay := MapPiece.step(g, p, q, s)
+					if pay == 0:
 						continue
-					var c := cost + (2 if hard.has(q) or friends.has(q) else 1)
+					var c := cost + (maxi(2, pay) if friends.has(q) else pay)
 					if not best.has(q) or c < int(best[q][0]):
 						best[q] = [c, p]
 						if not rings.has(c):
@@ -2757,25 +2822,27 @@ func walk_map(ref: String) -> Dictionary:
 						rings[c].append(q)
 						last = maxi(last, c)
 		cost += 1
-	for f in friends:
-		if best.has(f):
-			best[f].append(true)  # can be crossed, not a place to stop
+	for q in best:
+		if q != from and (friends.has(q) or g.tight.has(q)):
+			best[q].append(true)  # can be crossed, not a place to stop
 	return best
 
 
 ## The free square within `want` squares of the target, with no wall between
 ## (unless `blind`), that costs least to walk to; (-1, -1) when there is none.
-func _walk_goal(tid: String, want: int, walk: Dictionary, blind := false) -> Vector2i:
+## s = squares a side of who is walking.
+func _walk_goal(tid: String, want: int, walk: Dictionary, s: int, blind := false) -> Vector2i:
 	var mp := find_map(str(data.get("map_active", "")))
-	var t := map_pos(tid)
+	var t := map_rect(tid)
 	var goal := Vector2i(-1, -1)
 	var goal_s := INF
 	for q in walk:
-		if walk[q].size() > 2 or maxi(absi(q.x - t.x), absi(q.y - t.y)) > want:
+		var r := Rect2i(q, Vector2i.ONE * s)
+		if walk[q].size() > 2 or MapPiece.gap(r, t) > want:
 			continue
-		var s := int(walk[q][0]) * 10.0 + Vector2(q - t).length()
-		if s < goal_s and (blind or MapSight.cover(mp, q, t) != MapSight.TOTAL):
-			goal_s = s
+		var score := int(walk[q][0]) * 10.0 + (MapPiece.center(r) - MapPiece.center(t)).length()
+		if score < goal_s and (blind or MapPiece.cover(mp, r, t) != MapSight.TOTAL):
+			goal_s = score
 			goal = q
 	return goal
 
@@ -2785,7 +2852,7 @@ func _walk_goal(tid: String, want: int, walk: Dictionary, blind := false) -> Vec
 func walk_cost(ref: String, tid: String, want: int, walk := {}) -> int:
 	if walk.is_empty():
 		walk = walk_map(ref)
-	var goal := _walk_goal(tid, want, walk)
+	var goal := _walk_goal(tid, want, walk, map_rect(ref).size.x)
 	return -1 if goal.x < 0 else int(walk[goal][0])
 
 
@@ -2795,18 +2862,19 @@ func walk_cost(ref: String, tid: String, want: int, walk := {}) -> int:
 ## Returns the squares of movement spent.
 func monster_approach(ref: String, tid: String, want: int) -> int:
 	var mp := find_map(str(data.get("map_active", "")))
-	var p := map_pos(ref)
-	var t := map_pos(tid)
-	if mp.is_empty() or p.x < 0 or t.x < 0:
+	var me := map_rect(ref)
+	var p := me.position
+	var t := map_rect(tid)
+	if mp.is_empty() or p.x < 0 or t.position.x < 0:
 		return 0
-	if maxi(absi(p.x - t.x), absi(p.y - t.y)) <= want and MapSight.cover(mp, p, t) != MapSight.TOTAL:
+	var now_d := MapPiece.gap(me, t)
+	if now_d <= want and MapPiece.cover(mp, me, t) != MapSight.TOTAL:
 		return 0
 	var left := move_left(ref) if _fighting(ref) else speed_squares(find_entity(ref))
 	var walk := walk_map(ref)
 	var goal := p
-	var now_d := maxi(absi(p.x - t.x), absi(p.y - t.y))
 	for w in [want] + range(want, now_d):
-		var g := _walk_goal(tid, w, walk, w != want or goal != p)
+		var g := _walk_goal(tid, w, walk, me.size.x, w != want or goal != p)
 		if g.x >= 0:
 			goal = g
 			break
@@ -2867,7 +2935,7 @@ func _public_map(char_id: String) -> Variant:
 	var cur_ref := ""
 	if bool(ini().active):
 		cur_ref = str(current_combatant().get("ref", ""))
-	var mine := map_pos(char_id)
+	var mine := map_rect(char_id)
 	var view := MapLight.codes(self, char_id)
 	var toks: Array = []
 	for t in mp.tokens:
@@ -2875,19 +2943,26 @@ func _public_map(char_id: String) -> Variant:
 		if e.is_empty():
 			continue
 		var pc := is_pc(t.ref)
-		if not pc and not (bool(e.get("revealed", false)) and MapLight.in_sight(mp, view, int(t.x), int(t.y))):
+		var r := MapPiece.rect(self, t)
+		if not pc and not (bool(e.get("revealed", false)) and MapLight.any_in_sight(mp, view, r)):
 			continue
-		toks.append({"ref": t.ref, "x": int(t.x), "y": int(t.y), "name": e.name, "kind": "pc" if pc else "monster",
+		toks.append({"ref": t.ref, "x": int(t.x), "y": int(t.y), "s": r.size.x, "name": e.name, "kind": "pc" if pc else "monster",
 			"img": Art.key_for(e, "pc" if pc else "monster"), "status": status_of(e),
 			"me": t.ref == char_id, "cur": t.ref == cur_ref,
-			"cover": MapSight.cover(mp, mine, Vector2i(int(t.x), int(t.y))) if mine.x >= 0 else 0})
+			"cover": MapPiece.cover(mp, mine, r) if mine.position.x >= 0 else 0})
 	var n := map_size(mp)
+	var reach: Array = MapLight.explored(mp, view, move_reach(char_id)) if char_id != "" else []
+	if mine.size.x > 1 and view != "":
+		# a big piece needs to have seen the whole place it is going to
+		reach = reach.filter(func(k):
+			var q := str(k).split(",")
+			return MapPiece.cells(Rect2i(int(q[0]), int(q[1]), mine.size.x, mine.size.y)).all(func(c): return MapLight.code_at(mp, view, c.x, c.y) != MapLight.NEVER))
 	return {"id": mp.id, "name": str(mp.get("public_name", mp.name)), "url": "/mappa/%s.jpg" % mp.file, "w": int(mp.w), "h": int(mp.h),
 		"cell": float(mp.cell), "ox": fposmod(float(mp.ox), float(mp.cell)), "oy": fposmod(float(mp.oy), float(mp.cell)),
 		"cols": n.x, "rows": n.y, "grid": bool(mp.grid), "tokens": toks, "difficult": MapLight.explored(mp, view, mp.get("difficult", [])),
 		"walls": MapLight.explored(mp, view, mp.get("walls", [])), "low": MapLight.explored(mp, view, mp.get("low", [])),
 		"tall": MapLight.explored(mp, view, mp.get("tall", [])), "gaps": MapLight.explored(mp, view, MapSight.gaps(mp)),
-		"reach": MapLight.explored(mp, view, move_reach(char_id)) if char_id != "" else [],
+		"reach": reach,
 		"fog": view, "dark": str(mp.get("ambient", "")) if view != "" else "",
 		"light": str(find_entity(char_id).get("light", "")) if char_id != "" else ""}
 

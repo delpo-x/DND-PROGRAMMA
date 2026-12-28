@@ -6,6 +6,7 @@ var app
 var list: VBoxContainer
 var f_name: LineEdit
 var f_kind: OptionButton
+var f_size: OptionButton
 var f_ac: SpinBox
 var f_hp: SpinBox
 var f_init: SpinBox
@@ -26,6 +27,8 @@ func setup(a) -> void:
 	f_name = UI.edit("", "Nome (es. Goblin)", Callable(), 220)
 	f_kind = UI.option(["Mostro", "PNG"], 0, Callable(), 130)
 	f_kind.accessibility_name = "Mostro o PNG"
+	f_size = _size_option(1)
+	f_name.text_changed.connect(func(t): f_size.select(MapPiece.guess(t, f_notes.text) - 1))
 	f_ac = UI.spin(0, 40, 13, Callable(), 100)
 	f_hp = UI.spin(1, 999, 10, Callable(), 110)
 	f_init = UI.spin(-10, 20, 0, Callable(), 100)
@@ -40,7 +43,7 @@ func setup(a) -> void:
 	var form := UI.vbox([
 		UI.title("Aggiungi mostro o PNG"),
 		UI.hbox([f_search, f_preset]),
-		UI.flow([f_name, f_kind, UI.lbl("CA", 18, UI.DIM), f_ac, UI.lbl("PF", 18, UI.DIM), f_hp,
+		UI.flow([f_name, f_kind, f_size, UI.lbl("CA", 18, UI.DIM), f_ac, UI.lbl("PF", 18, UI.DIM), f_hp,
 			UI.lbl("Mod. iniz.", 18, UI.DIM), f_init, UI.lbl("Quanti", 18, UI.DIM), f_qty]),
 		UI.hbox([f_notes, f_rev, UI.color_btn("Aggiungi", Color(0.18, 0.42, 0.25), _add, 52)]),
 	], 8)
@@ -56,16 +59,24 @@ func _add() -> void:
 		s.apply()
 	var m: Dictionary = app.state.add_monster({"name": f_name.text if f_name.text.strip_edges() != "" else "Mostro",
 		"kind": ["Mostro", "PNG"][f_kind.selected], "ac": int(f_ac.value), "hp": int(f_hp.value),
-		"init_mod": int(f_init.value), "notes": f_notes.text, "revealed": f_rev.button_pressed, "xp": f_xp,
+		"init_mod": int(f_init.value), "notes": f_notes.text, "revealed": f_rev.button_pressed, "xp": f_xp, "space": f_size.selected + 1,
 		"resist": f_defs.get("resist", ""), "vuln": f_defs.get("vuln", ""), "immune": f_defs.get("immune", "")})
 	if int(f_qty.value) > 1:
 		app.state.duplicate_monster(m.id, int(f_qty.value) - 1)
 	f_name.text = ""
+	f_size.select(0)
 	f_notes.text = ""
 	f_qty.value = 1
 	f_xp = 0
 	f_defs = {}
 	f_preset.selected = 0
+
+
+## How many squares the piece takes on the map.
+static func _size_option(s: int) -> OptionButton:
+	var o := UI.option(MapPiece.SIZES.map(func(c): return c[1]), s - 1, Callable(), 220)
+	o.accessibility_name = "Taglia della pedina"
+	return o
 
 
 ## Difficulty (2024 rules) of all the living monsters of the bestiary against
@@ -98,7 +109,8 @@ func refresh() -> void:
 		if key != "":
 			top.add_child(Art.avatar(key, 64))
 		top.add_child(UI.engrave(UI.lbl(str(m.name), 26, Color.WHITE)))
-		top.add_child(UI.lbl(str(m.kind), 18, UI.DIM))
+		var big := MapPiece.space(m)
+		top.add_child(UI.lbl(str(m.kind) + (", " + MapPiece.label(big) if big > 1 else ""), 18, UI.DIM))
 		top.add_child(UI.lbl("VISIBILE" if rev else "NASCOSTO", 18, UI.GREEN if rev else UI.RED))
 		top.add_child(UI.spacer())
 		top.add_child(UI.lbl("CA %d" % int(m.ac), 24))
@@ -137,6 +149,7 @@ func _edit(id: String) -> void:
 		return
 	var n := UI.edit(str(m.name), "Nome")
 	var kind := UI.option(["Mostro", "PNG"], 1 if m.kind == "PNG" else 0)
+	var big := _size_option(MapPiece.space(m))
 	var ac := UI.spin(0, 40, int(m.ac))
 	var hp := UI.spin(0, 999, int(m.hp))
 	var hpm := UI.spin(1, 999, int(m.hp_max))
@@ -172,13 +185,16 @@ func _edit(id: String) -> void:
 	notes.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	var g := GridContainer.new()
 	g.columns = 2
-	for pair in [["Nome", n], ["Tipo", kind], ["CA", ac], ["PF attuali", hp], ["PF massimi", hpm], ["PF temporanei", tmp], ["Mod. iniziativa", ini], ["Grado di sfida", cr]]:
+	for pair in [["Nome", n], ["Tipo", kind], ["Taglia sulla mappa", big], ["CA", ac], ["PF attuali", hp], ["PF massimi", hpm], ["PF temporanei", tmp], ["Mod. iniziativa", ini], ["Grado di sfida", cr]]:
 		g.add_child(UI.lbl(pair[0], 20, UI.DIM))
 		g.add_child(pair[1])
 	var box := UI.vbox([g, rev, UI.lbl("Resistenze, vulnerabilità e immunità ai danni", 20, UI.GOLD), dg, UI.lbl("Note private del master", 20, UI.GOLD), notes], 10)
 	app.show_modal("Modifica %s" % m.name, box, [
 		["Annulla", app.close_modal],
-		["Salva", func(): _save(id, n, kind, ac, hp, hpm, ini, rev, notes, tmp, defs, cr), Color(0.18, 0.48, 0.25)],
+		["Salva", func():
+			if not app.state.set_space(id, big.selected + 1):
+				app.toast("Non c'è posto sulla mappa per una pedina così grande")
+			_save(id, n, kind, ac, hp, hpm, ini, rev, notes, tmp, defs, cr), Color(0.18, 0.48, 0.25)],
 	])
 
 
@@ -229,6 +245,7 @@ func _preset(i: int) -> void:
 	var mm: Array = Rules.all_monsters()[preset_idx[i - 1]]
 	f_name.text = str(mm[0]).get_slice(" (", 0)
 	f_kind.selected = 0
+	f_size.select(MapPiece.guess(str(mm[0])) - 1)
 	f_ac.value = int(mm[2])
 	f_hp.value = int(mm[3])
 	f_init.value = int(mm[4])

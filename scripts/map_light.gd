@@ -147,7 +147,8 @@ static func levels(st, mp: Dictionary) -> PackedByteArray:
 	for t in mp.tokens:
 		var c := carried(st.find_entity(str(t.ref)))
 		if int(c[2]) > 0:
-			all.append([int(t.x), int(t.y), c[2], c[3]])
+			var half := (MapPiece.space(st.find_entity(str(t.ref))) - 1) / 2
+			all.append([int(t.x) + half, int(t.y) + half, c[2], c[3]])
 	for l in all:
 		if l[0] < 0 or l[1] < 0 or l[0] >= n.x or l[1] >= n.y:
 			continue
@@ -166,38 +167,47 @@ static func levels(st, mp: Dictionary) -> PackedByteArray:
 
 
 ## What a character makes out: 0 nothing, 1 as in dim light, 2 clearly.
-## Whoever is blind or in the dark still knows the squares around them.
+## Whoever is blind or in the dark still knows the squares around them. A big
+## creature looks out from the four corners of the place it takes.
 static func sight(st, mp: Dictionary, ref: String) -> PackedByteArray:
 	var n := GameState.map_size(mp)
 	var out := PackedByteArray()
 	out.resize(n.x * n.y)
-	var p := _pos(mp, ref)
-	if p.x < 0:
+	var me := _rect(st, mp, ref)
+	var p := me.position
+	if p.x < 0 or not Rect2i(Vector2i.ZERO, n).encloses(me):
 		return out
 	var e: Dictionary = st.find_entity(ref)
 	var f := field(mp, p, maxi(n.x, n.y))
+	if me.size.x > 1:
+		f = f.duplicate()
+		for q in [Vector2i(me.end.x - 1, p.y), Vector2i(p.x, me.end.y - 1), me.end - Vector2i.ONE]:
+			var g := field(mp, q, maxi(n.x, n.y))
+			for i in f.size():
+				f[i] |= g[i]
+	var last := me.end - Vector2i.ONE
 	if not Actions.has_cond(e, "Accecato"):
 		var lv := levels(st, mp)
 		var dv := darkvision(e) / 1.5
 		for i in out.size():
 			if f[i] == 1:
 				var v := lv[i]
-				if v < 2 and dv > 0 and Vector2(i % n.x - p.x, i / n.x - p.y).length() <= dv + 0.5:
+				if v < 2 and dv > 0 and Vector2(i % n.x - clampi(i % n.x, p.x, last.x), i / n.x - clampi(i / n.x, p.y, last.y)).length() <= dv + 0.5:
 					v += 1
 				out[i] = v
-	for y in range(maxi(0, p.y - 1), mini(n.y - 1, p.y + 1) + 1):
-		for x in range(maxi(0, p.x - 1), mini(n.x - 1, p.x + 1) + 1):
+	for y in range(maxi(0, p.y - 1), mini(n.y - 1, last.y + 1) + 1):
+		for x in range(maxi(0, p.x - 1), mini(n.x - 1, last.x + 1) + 1):
 			var i := y * n.x + x
 			if f[i] == 1 and out[i] == 0:
 				out[i] = 1
 	return out
 
 
-static func _pos(mp: Dictionary, ref: String) -> Vector2i:
+static func _rect(st, mp: Dictionary, ref: String) -> Rect2i:
 	for t in mp.get("tokens", []):
 		if str(t.ref) == ref:
-			return Vector2i(int(t.x), int(t.y))
-	return Vector2i(-1, -1)
+			return MapPiece.rect(st, t)
+	return Rect2i(-1, -1, 1, 1)
 
 
 # ------------------------------------------------------ memory and the views
@@ -206,7 +216,7 @@ static func _signature(st, mp: Dictionary) -> int:
 		mp.get("seen", {}), mp.get("met", [])]
 	for t in mp.tokens:
 		var e: Dictionary = st.find_entity(str(t.ref))
-		s.append([t.ref, int(t.x), int(t.y), e.get("light", ""), e.get("revealed", true), e.get("race", ""), e.get("darkvision", 0), str(e.get("conditions", "")).contains("Accecato")])
+		s.append([t.ref, int(t.x), int(t.y), MapPiece.space(e), e.get("light", ""), e.get("revealed", true), e.get("race", ""), e.get("darkvision", 0), str(e.get("conditions", "")).contains("Accecato")])
 	return s.hash()
 
 
@@ -241,7 +251,7 @@ static func look(st) -> void:
 	for t in mp.tokens:
 		var ref := str(t.ref)
 		if not st.is_pc(ref) and not met.has(ref) and bool(st.find_entity(ref).get("revealed", false)) \
-				and int(t.x) < n.x and int(t.y) < n.y and party[int(t.y) * n.x + int(t.x)] > 0:
+				and MapPiece.cells(MapPiece.rect(st, t)).any(func(q): return q.x < n.x and q.y < n.y and party[q.y * n.x + q.x] > 0):
 			met.append(ref)
 	mp["met"] = met
 	st.look = {"sig": _signature(st, mp), "map": mp.id, "eyes": eyes, "party": party, "codes": {}}
@@ -298,6 +308,11 @@ static func in_sight(mp: Dictionary, view: String, x: int, y: int) -> bool:
 	return code_at(mp, view, x, y) >= DIM
 
 
+## A big creature shows as soon as one of its squares does.
+static func any_in_sight(mp: Dictionary, view: String, r: Rect2i) -> bool:
+	return view == "" or MapPiece.cells(r).any(func(q): return in_sight(mp, view, q.x, q.y))
+
+
 ## Keeps the "x,y" squares a player has already seen.
 static func explored(mp: Dictionary, view: String, l: Array) -> Array:
 	if view == "":
@@ -312,15 +327,15 @@ static func spots(st, char_id: String, ref: String) -> bool:
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	if not on(mp) or st.is_pc(ref):
 		return true
-	var p := _pos(mp, ref)
-	return p.x < 0 or in_sight(mp, codes(st, char_id), p.x, p.y)
+	var r := _rect(st, mp, ref)
+	return r.position.x < 0 or any_in_sight(mp, codes(st, char_id), r)
 
 
 ## Whether the players know a revealed monster is there: with limited sight it
 ## takes at least one character who has seen it on this map.
 static func known(st, ref: String) -> bool:
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
-	if not on(mp) or _pos(mp, ref).x < 0:
+	if not on(mp) or _rect(st, mp, ref).position.x < 0:
 		return true
 	look(st)
 	return mp.met.has(ref)
@@ -332,8 +347,13 @@ static func blind_to(st, ref: String, target: String) -> bool:
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	if not on(mp) or not st.is_pc(ref):
 		return false
-	var a := _pos(mp, ref)
-	var b := _pos(mp, target)
-	if a.x < 0 or b.x < 0 or Vector2(b - a).length() <= darkvision(st.find_entity(ref)) / 1.5 + 0.5 and darkvision(st.find_entity(ref)) > 0:
+	var a := _rect(st, mp, ref)
+	var b := _rect(st, mp, target)
+	if a.position.x < 0 or b.position.x < 0:
 		return false
-	return levels(st, mp)[b.y * GameState.map_size(mp).x + b.x] == 0
+	var dv := darkvision(st.find_entity(ref)) / 1.5
+	var lv := levels(st, mp)
+	var w := GameState.map_size(mp).x
+	# it takes one square of the target in the light, or within darkvision
+	return not MapPiece.cells(b).any(func(q):
+		return lv[q.y * w + q.x] > 0 or (dv > 0 and Vector2(q - q.clamp(a.position, a.end - Vector2i.ONE)).length() <= dv + 0.5))

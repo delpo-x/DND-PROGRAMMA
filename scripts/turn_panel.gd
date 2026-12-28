@@ -326,7 +326,7 @@ func _targets_box(actor_id: String) -> Control:
 		if ref == actor_id:
 			txt += "  (sé)"
 		elif st.map_dist_m(actor_id, ref) >= 0:
-			var cov := MapSight.cover(st.find_map(str(st.data.map_active)), st.map_pos(actor_id), st.map_pos(ref))
+			var cov := st.map_cover(actor_id, ref)
 			txt += "  %s m%s" % [GameState._m(st.map_dist_m(actor_id, ref)), (", " + str(MapSight.NAMES[cov])) if cov > 0 else ""]
 		var cb := UI.check(txt, p_targets.has(ref), _toggle_target.bind(ref))
 		if int(e.hp) <= 0:

@@ -35,30 +35,27 @@ static func after(st, cb: Callable) -> void:
 ## A monster has moved away from `from`: the characters it leaves behind may
 ## strike it.
 static func leaves(st, mover: String, from: Vector2i) -> void:
-	var to: Vector2i = st.map_pos(mover)
+	var to: Rect2i = st.map_rect(mover)
+	var was := Rect2i(from, to.size)
 	var m: Dictionary = st.find_entity(mover)
-	if from.x < 0 or to.x < 0 or to == from or slippery(m) or st.turn_flag("disengage", mover):
+	if from.x < 0 or to.position.x < 0 or to == was or slippery(m) or st.turn_flag("disengage", mover):
 		return
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	for tok in mp.get("tokens", []):
 		var ref := str(tok.ref)
 		if not ready(st, ref) or not Actions.target_visible(st, mover) or not MapLight.spots(st, ref, mover):
 			continue
-		var p := Vector2i(int(tok.x), int(tok.y))
-		if MapSight.cover(mp, p, from) == MapSight.TOTAL:
+		var p := MapPiece.rect(st, tok)
+		if MapPiece.cover(mp, p, was) == MapSight.TOTAL:
 			continue
 		var acts: Array = Actions.phone_actions(st, ref).filter(func(a):
 			var r := Actions.reach_m(a) + 0.01
-			return str(a.group) == "Attacchi" and str(a.mode) == "attack" and not bool(a.ranged) and _far(p, from) <= r and _far(p, to) > r)
+			return str(a.group) == "Attacchi" and str(a.mode) == "attack" and not bool(a.ranged) and 1.5 * MapPiece.gap(p, was) <= r and 1.5 * MapPiece.gap(p, to) > r)
 		if acts.is_empty():
 			continue
 		st.react_queue.append({"kind": "offer", "ref": ref, "title": "Attacco di opportunità", "target": mover, "free": true,
 			"text": "%s si allontana da te." % m.name, "acts": acts.slice(0, 3)})
 	_pump(st)
-
-
-static func _far(a: Vector2i, b: Vector2i) -> float:
-	return 1.5 * maxi(absi(a.x - b.x), absi(a.y - b.y))
 
 
 ## Monsters that leave without giving an opening ("Fuga agile", "Sorvolo").
