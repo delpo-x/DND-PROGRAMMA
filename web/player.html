@@ -111,6 +111,7 @@
   <section id="v-map" class="view hidden">
     <div class="maphead"><b id="mapName">Mappa</b><button id="mapMe">La mia pedina</button><button id="mapFit">Intera</button></div>
     <div class="maptools hidden" id="mapTools" role="group" aria-label="Strumenti della mappa"><button data-tool="" class="sel">Sposta</button><button data-tool="line">Righello</button><button data-tool="cone">Cono</button><button data-tool="circle">Cerchio</button><button data-tool="square">Quadrato</button><button data-tool="beam">Linea</button></div>
+    <label class="maplight hidden" id="mapLight">La tua luce <select id="mapLightSel"><option value="">Nessuna luce</option><option value="candela">Candela (1,5 + 1,5 m)</option><option value="torcia">Torcia, trucchetto Luce (6 + 6 m)</option><option value="lampada">Lampada (4,5 + 9 m)</option><option value="lanterna">Lanterna (9 + 9 m)</option></select></label>
     <div id="mapWrap"><canvas id="mapCanvas"></canvas><div id="mapEmpty">Il master non sta mostrando nessuna mappa.</div></div>
     <div class="maphint" id="mapHint" role="status">Trascina la tua pedina su una casella libera. Un dito sposta la mappa, due dita fanno lo zoom.</div>
   </section>
@@ -914,7 +915,7 @@
     h += '<div class="card"><div class="sheet-grid">';
     [['name', 'Nome', 'text'], ['player', 'Giocatore', 'text'], ['cls', 'Classe', 'text'], ['race', 'Razza', 'text'], ['level', 'Livello', 'number'],
       ['hp', 'PF attuali', 'number'], ['hp_max', 'PF massimi', 'number'], ['hp_temp', 'PF temporanei', 'number'], ['ac', 'CA', 'number'],
-      ['speed', 'Velocità (m)', 'number'], ['prof', 'Bonus competenza', 'number'], ['init_bonus', 'Bonus iniziativa extra', 'number']].forEach(function (f) {
+      ['speed', 'Velocità (m)', 'number'], ['prof', 'Bonus competenza', 'number'], ['init_bonus', 'Bonus iniziativa extra', 'number'], ['darkvision', 'Scurovisione (m, 0 = dalla razza)', 'number']].forEach(function (f) {
       h += '<div><label>' + f[1] + '</label><input data-k="' + f[0] + '" type="' + f[2] + '" ' + (f[2] === 'number' && f[0] !== 'init_bonus' ? 'inputmode="numeric" ' : '') + 'value="' + esc(me[f[0]]) + '"></div>';
     });
     h += '</div><label style="margin-top:8px">Condizioni</label><input data-k="conditions" value="' + esc(me.conditions || '') + '" placeholder="Es. avvelenato, prono">' + ((me.resist || me.vuln || me.immune) ? '<p class="dim" style="margin:8px 0 0">' + [me.resist ? 'Resistenze: ' + esc(me.resist) : '', me.vuln ? 'Vulnerabilità: ' + esc(me.vuln) : '', me.immune ? 'Immunità: ' + esc(me.immune) : ''].filter(Boolean).join(' · ') + '</p>' : '') + '</div>';
@@ -1069,7 +1070,7 @@
     } else {
       var mine = (m.tokens || []).some(function (t) { return t.me; });
       el.textContent = !mine ? 'La tua pedina non è ancora sulla mappa: la mette il master.' :
-        ((m.reach || []).length ? 'In verde le caselle che puoi ancora raggiungere. ' : '') + 'Trascina la tua pedina su una casella libera. Tocca una pedina per sapere quanto dista. Due dita fanno lo zoom.';
+        (m.fog ? (m.dark === 'dark' ? 'È buio: vedi con la tua luce, quella degli altri o la scurovisione. ' : 'Vedi solo quello che si vede dalla tua pedina. ') : '') + ((m.reach || []).length ? 'In verde le caselle che puoi ancora raggiungere. ' : '') + 'Trascina la tua pedina su una casella libera. Tocca una pedina per sapere quanto dista. Due dita fanno lo zoom.';
     }
   }
   $('mapTools').addEventListener('click', function (e) {
@@ -1081,6 +1082,7 @@
   });
   $('mapFit').addEventListener('click', function () { mapView.fit(); });
   $('mapMe').addEventListener('click', function () { mapView.focusMe(); });
+  $('mapLightSel').addEventListener('change', function () { link.send({ t: 'light', k: this.value }); });
   var lastMapId = '';
   function renderMap() {
     var m = S.view.map || null;
@@ -1089,6 +1091,8 @@
     var mine = m && (m.tokens || []).some(function (t) { return t.me; });
     $('mapMe').classList.toggle('hidden', !mine);
     $('mapTools').classList.toggle('hidden', !m);
+    $('mapLight').classList.toggle('hidden', !(m && m.fog && m.dark));
+    if (m && document.activeElement !== $('mapLightSel')) $('mapLightSel').value = m.light || '';
     // a new map shown by the master: badge on the tab
     var id = m ? m.id : '';
     if (id && id !== lastMapId && S.tab !== 'map') $('mapBadge').classList.remove('hidden');

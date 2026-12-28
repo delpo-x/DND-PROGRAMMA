@@ -40,25 +40,22 @@ static func crosses(on: Dictionary, a: Vector2, b: Vector2, skip := []) -> bool:
 	if on.is_empty():
 		return false
 	var d := b - a
+	# row by row: only the squares the segment passes over
 	for y in range(floori(minf(a.y, b.y) - EPS), floori(maxf(a.y, b.y) + EPS) + 1):
-		for x in range(floori(minf(a.x, b.x) - EPS), floori(maxf(a.x, b.x) + EPS) + 1):
-			var q := Vector2i(x, y)
-			if not on.has(q) or skip.has(q):
+		var t0 := 0.0
+		var t1 := 1.0
+		if absf(d.y) > 0.000001:
+			var u := (y - EPS - a.y) / d.y
+			var v := (y + 1.0 + EPS - a.y) / d.y
+			t0 = maxf(0.0, minf(u, v))
+			t1 = minf(1.0, maxf(u, v))
+			if t0 > t1:
 				continue
-			var t0 := 0.0
-			var t1 := 1.0
-			for ax in 2:
-				var lo: float = q[ax] - EPS
-				var hi: float = q[ax] + 1.0 + EPS
-				if absf(d[ax]) < 0.000001:
-					if a[ax] < lo or a[ax] > hi:
-						t1 = -1.0
-				else:
-					var u: float = (lo - a[ax]) / d[ax]
-					var v: float = (hi - a[ax]) / d[ax]
-					t0 = maxf(t0, minf(u, v))
-					t1 = minf(t1, maxf(u, v))
-			if t0 <= t1:
+		var xa := a.x + d.x * t0
+		var xb := a.x + d.x * t1
+		for x in range(ceili(minf(xa, xb) - 1.0 - EPS), floori(maxf(xa, xb) + EPS) + 1):
+			var q := Vector2i(x, y)
+			if on.has(q) and not skip.has(q):
 				return true
 	return false
 

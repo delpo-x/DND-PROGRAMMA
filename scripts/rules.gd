@@ -130,7 +130,7 @@ static func check_label(kind: String, param: String) -> String:
 static func blank_character(cname: String) -> Dictionary:
 	return {
 		"id": "", "name": cname, "player": "", "cls": "", "race": "", "level": 1,
-		"hp": 10, "hp_max": 10, "hp_temp": 0, "ac": 10, "speed": 9, "prof": 2,
+		"hp": 10, "hp_max": 10, "hp_temp": 0, "ac": 10, "speed": 9, "prof": 2, "darkvision": 0,
 		"ab": {"FOR": 10, "DES": 10, "COS": 10, "INT": 10, "SAG": 10, "CAR": 10},
 		"saves": [], "skills": {}, "init_bonus": 0, "attacks": [], "notes": "", "conditions": "",
 		"resist": "", "vuln": "", "immune": "", "portrait": "",
@@ -168,7 +168,7 @@ static func merge_sheet(ch: Dictionary, src: Dictionary) -> void:
 			ch[k] = s
 	var int_fields := {
 		"level": [1, 20], "hp": [0, 999], "hp_max": [1, 999], "hp_temp": [0, 999], "ac": [0, 40],
-		"speed": [0, 60], "prof": [0, 9], "init_bonus": [-20, 20],
+		"speed": [0, 60], "prof": [0, 9], "init_bonus": [-20, 20], "darkvision": [0, 90],
 	}
 	for k in int_fields:
 		if src.has(k):

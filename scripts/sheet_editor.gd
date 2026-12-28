@@ -23,7 +23,8 @@ func build(character: Dictionary) -> void:
 		fields[f[0]] = e
 		g.add_child(e)
 	for f in [["level", "Livello", 1, 20], ["hp", "PF attuali", 0, 999], ["hp_max", "PF massimi", 1, 999], ["hp_temp", "PF temporanei", 0, 999],
-			["ac", "CA", 0, 40], ["speed", "Velocità (m)", 0, 60], ["prof", "Bonus competenza", 0, 9], ["init_bonus", "Bonus iniziativa extra", -20, 20]]:
+			["ac", "CA", 0, 40], ["speed", "Velocità (m)", 0, 60], ["prof", "Bonus competenza", 0, 9], ["init_bonus", "Bonus iniziativa extra", -20, 20],
+			["darkvision", "Scurovisione (m, 0 = dalla razza)", 0, 90]]:
 		g.add_child(UI.lbl(f[1], 18, UI.DIM))
 		var s := UI.spin(f[2], f[3], int(ch.get(f[0], 0)), Callable(), 140)
 		fields[f[0]] = s

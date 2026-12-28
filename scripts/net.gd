@@ -540,9 +540,18 @@ func share_measure(peer: int, who: String, m: Dictionary) -> void:
 	for id in clients:
 		var c: Dictionary = clients[id]
 		if id != peer and c.open and c.role != "":
-			send(id, {"t": "measure", "id": peer, "who": who, "m": m})
+			send(id, {"t": "measure", "id": peer, "who": who, "m": m if _may_see(c, m) else {}})
 	if peer != 0:
 		measured.emit(peer, who, m)
+
+
+## A ruler starting from a creature this player does not see would give it away.
+func _may_see(c: Dictionary, m: Dictionary) -> bool:
+	var mp := state.find_map(str(state.data.get("map_active", "")))
+	if m.is_empty() or not MapLight.on(mp):
+		return true
+	var t := state.token_at(mp, floori(float(m.x0)), floori(float(m.y0)))
+	return t.is_empty() or MapLight.spots(state, c.char_id if c.role == "player" else "", str(t.ref))
 
 
 func _on_roll_added(entry: Dictionary) -> void:
@@ -572,13 +581,12 @@ func _on_react_told(ref: String, title: String, lines: Array) -> void:
 
 
 func _on_fx(ev: Dictionary) -> void:
-	var pub := Actions.public_fx(state, ev)
-	if pub.is_empty():
-		return
 	for id in clients:
 		var c: Dictionary = clients[id]
 		if c.open and c.role != "":
-			send(id, {"t": "fx", "e": pub})
+			var pub := Actions.public_fx(state, ev, c.char_id if c.role == "player" else "")
+			if not pub.is_empty():
+				send(id, {"t": "fx", "e": pub})
 
 
 func _on_request_added(req: Dictionary) -> void:
@@ -615,7 +623,8 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 				send(id, {"t": "welcome", "token": token, "char_id": "", "chars": []})
 			send(id, {"t": "state", "s": view_for(id)})
 			for peer in measures:
-				send(id, {"t": "measure", "id": peer, "who": measures[peer].who, "m": measures[peer].m})
+				if _may_see(c, measures[peer].m):
+					send(id, {"t": "measure", "id": peer, "who": measures[peer].who, "m": measures[peer].m})
 			return true
 		"claim":
 			if c.role != "player":
@@ -718,6 +727,10 @@ func _on_message(id: int, msg: Dictionary) -> bool:
 				if err != "":
 					send(id, {"t": "toast", "text": err})
 					send(id, {"t": "state", "s": view_for(id)})
+		"light":
+			# the player lights or puts out what the character carries
+			if c.role == "player" and c.char_id != "" and state.set_light(c.char_id, str(msg.get("k", ""))):
+				player_message.emit("%s: %s" % [state.find_entity(c.char_id).get("name", "?"), MapLight.carried(state.find_entity(c.char_id))[1]])
 		"measure":
 			# ruler or spell area drawn on the phone: everybody sees it
 			var mp := state.find_map(str(state.data.get("map_active", "")))

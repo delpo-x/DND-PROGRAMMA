@@ -528,3 +528,6 @@ body.typing .voicebtn, body.aimode .voicebtn { display: none; }
 .clock.stop { opacity: .55; border-style: dashed; }
 #turnClock { font-size: 1.3em; margin-left: 12px; display: inline-block; }
 #turnClock.hidden { display: none; }
+.maplight { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; }
+.maplight.hidden { display: none; }
+.maplight select { flex: 1; min-width: 0; min-height: 44px; }

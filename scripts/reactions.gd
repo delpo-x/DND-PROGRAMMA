@@ -42,7 +42,7 @@ static func leaves(st, mover: String, from: Vector2i) -> void:
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	for tok in mp.get("tokens", []):
 		var ref := str(tok.ref)
-		if not ready(st, ref) or not Actions.target_visible(st, mover):
+		if not ready(st, ref) or not Actions.target_visible(st, mover) or not MapLight.spots(st, ref, mover):
 			continue
 		var p := Vector2i(int(tok.x), int(tok.y))
 		if MapSight.cover(mp, p, from) == MapSight.TOTAL:
@@ -289,7 +289,7 @@ static func _spell(st, ref: String, name: String) -> Dictionary:
 
 static func _within(st, ref: String, other: String) -> bool:
 	var d: float = st.map_dist_m(ref, other)
-	return d < 0 or (d <= SPELL_RANGE + 0.01 and st.sees(ref, other))
+	return d < 0 or (d <= SPELL_RANGE + 0.01 and st.sees(ref, other) and MapLight.spots(st, ref, other))
 
 
 ## Ways to soften a blow: [{key, name, info, ...}].

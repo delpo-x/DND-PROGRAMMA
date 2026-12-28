@@ -648,7 +648,13 @@ static func attack_adv(st, actor_id: String, a: Dictionary, tid: String, chk: Ar
 	if too_heavy(actor, a, bool(chk[3])):
 		why_dis.append("arma pesante")
 	var sides := Marks.on_attack(st, actor_id, tid)
-	return auto_adv(actor, st.find_entity(tid), bool(chk[3]), why_dis + sides[1], sides[0]) + [sides[2]]
+	# darkness: striking at what one cannot see, or unseen
+	var why_adv: Array = sides[0].duplicate()
+	if MapLight.blind_to(st, actor_id, tid):
+		why_dis.append("bersaglio nel buio")
+	if MapLight.blind_to(st, tid, actor_id):
+		why_adv.append("attaccante nel buio")
+	return auto_adv(actor, st.find_entity(tid), bool(chk[3]), why_dis + sides[1], why_adv) + [sides[2]]
 
 
 ## PHB 2024: a heavy weapon asks for Strength 13, or Dexterity 13 to shoot.
@@ -1444,7 +1450,7 @@ static func phone_turn(st, char_id: String) -> Dictionary:
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	for c in ini.combatants:
 		var e: Dictionary = st.find_entity(c.ref)
-		if e.is_empty() or not target_visible(st, str(c.ref)):
+		if e.is_empty() or not target_visible(st, str(c.ref)) or not MapLight.spots(st, char_id, str(c.ref)):
 			continue
 		var where := ""
 		var behind := false  # a wall in between: never proposed first
@@ -1658,7 +1664,7 @@ static func phone_act(st, char_id: String, msg: Dictionary) -> Dictionary:
 	if sent is Array:
 		for t in sent:
 			var ref := str(t)
-			if combat.has(ref) and target_visible(st, ref) and not targets.has(ref):
+			if combat.has(ref) and target_visible(st, ref) and MapLight.spots(st, char_id, ref) and not targets.has(ref):
 				targets.append(ref)
 	var cap := int(a.targets)
 	if cap > 0:
@@ -1680,10 +1686,11 @@ static func phone_act(st, char_id: String, msg: Dictionary) -> Dictionary:
 
 ## An animation as the phones may see it: without hidden creatures; when the
 ## one acting is hidden, nobody sees where it comes from or its name.
-static func public_fx(st, ev: Dictionary) -> Dictionary:
+static func public_fx(st, ev: Dictionary, viewer := "") -> Dictionary:
 	var e: Dictionary = ev.duplicate(true)
-	e.hits = e.hits.filter(func(h): return target_visible(st, str(h.ref)))
-	if not target_visible(st, str(e.by)):
+	var open := func(ref: String) -> bool: return target_visible(st, ref) and MapLight.spots(st, viewer, ref)
+	e.hits = e.hits.filter(func(h): return open.call(str(h.ref)))
+	if not open.call(str(e.by)):
 		e.merge({"by": "", "x": -1, "y": -1, "name": ""}, true)
 	else:
 		e["who"] = str(st.find_entity(str(e.by)).get("name", ""))

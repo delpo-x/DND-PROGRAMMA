@@ -386,7 +386,8 @@ static func fights(st, ev: Dictionary) -> Array:
 
 
 ## Terrain that comes with the picture: {"muri", "ripari", "alti", "vuoti",
-## "difficili"}, lists of "x,y" squares (see MapSight for what each one does).
+## "difficili", "luci"}, lists of "x,y" squares (see MapSight for what each one
+## does), and "luce": "penombra" or "buio".
 static func apply_terrain(mp: Dictionary, t: Dictionary) -> void:
 	var n := GameState.map_size(mp)
 	var on := func(l) -> Array:
@@ -398,6 +399,8 @@ static func apply_terrain(mp: Dictionary, t: Dictionary) -> void:
 	mp["tall"] = on.call(t.get("alti", []))
 	mp["difficult"] = on.call(t.get("difficili", []))
 	mp["blocked"] = mp.walls + mp.low + mp.tall + on.call(t.get("vuoti", []))
+	mp["ambient"] = {"penombra": "dim", "buio": "dark"}.get(str(t.get("luce", "")), "")
+	mp["lights"] = on.call(t.get("luci", [])).map(func(k): return {"x": int(str(k).split(",")[0]), "y": int(str(k).split(",")[1]), "b": 4, "d": 4})
 
 
 ## Copies the monsters of the threats, opens the battle map (the first of the

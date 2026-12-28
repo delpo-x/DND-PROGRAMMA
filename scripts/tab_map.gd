@@ -14,6 +14,13 @@ var grid_chk: CheckBox
 var view: MapView
 var tool_opt: OptionButton
 var paint_opt: OptionButton
+var vision_opt: OptionButton
+var ambient_opt: OptionButton
+var eyes_opt: OptionButton
+var reveal_btn: Button
+var forget_btn: Button
+var vision_row: Control
+var _eyes: Array = [""]  # whose eyes the map is seen through: "" master, "*" the group, a character
 var share_chk: CheckBox
 var measure_lbl: Label
 var side: VBoxContainer
@@ -45,19 +52,29 @@ func setup(a) -> void:
 	tool_opt.accessibility_name = "Strumento sulla mappa"
 	share_chk = UI.check("Misure visibili ai giocatori", true, func(_on): _share())
 	measure_lbl = UI.lbl("", 18, UI.GOLD)
-	paint_opt = UI.option(["Disegna terreno: no", "Muro (ferma tutto)", "Riparo basso (mezza copertura)", "Albero o colonna (tre quarti)", "Vuoto (ferma i passi)", "Terreno difficile", "Cancella terreno"], 0,
-		func(i): view.set_paint(["", "wall", "low", "tall", "gap", "difficult", "clear"][i]), 260)
+	paint_opt = UI.option(["Disegna terreno: no", "Muro (ferma tutto)", "Riparo basso (mezza copertura)", "Albero o colonna (tre quarti)", "Vuoto (ferma i passi)", "Terreno difficile", "Torcia fissa (luce 6 + 6 m)", "Falò (luce 12 + 12 m)", "Cancella terreno e luci"], 0,
+		func(i): view.set_paint(["", "wall", "low", "tall", "gap", "difficult", "torch", "blaze", "clear"][i]), 260)
 	paint_opt.accessibility_name = "Disegna terreno sulla mappa"
+	vision_opt = UI.option(MapLight.VISION.map(func(v): return v[1]), 0, func(i): app.state.set_vision(cur_id, {"vision": MapLight.VISION[i][0]}), 250)
+	vision_opt.accessibility_name = "Che cosa vedono i giocatori sulla mappa"
 	add_child(UI.flow([
 		UI.lbl("Lato casella (px)", 18, UI.DIM), cell_spin,
 		UI.lbl("Inizio X", 18, UI.DIM), ox_spin, UI.lbl("Y", 18, UI.DIM), oy_spin,
-		UI.btn("Rileva griglia", _detect, 48), grid_chk,
+		UI.btn("Rileva griglia", _detect, 48), grid_chk, vision_opt,
 		paint_opt,
 		UI.named(UI.btn("−", func(): view.zoom_by(1.0 / 1.25), 48, 48), "Rimpicciolisci la mappa"),
 		UI.named(UI.btn("+", func(): view.zoom_by(1.25), 48, 48), "Ingrandisci la mappa"),
 		UI.btn("Adatta", func(): view.fit(), 48),
 		UI.lbl("Strumento", 18, UI.DIM), tool_opt, share_chk, measure_lbl,
 	]))
+	ambient_opt = UI.option(MapLight.AMBIENT.map(func(v): return v[1]), 0, func(i): app.state.set_vision(cur_id, {"ambient": MapLight.AMBIENT[i][0]}), 150)
+	ambient_opt.accessibility_name = "Luce sulla mappa"
+	eyes_opt = UI.option(["Vista del master"], 0, func(i): view.set_eyes(_eyes[i]), 220)
+	eyes_opt.accessibility_name = "Guarda la mappa con gli occhi di"
+	reveal_btn = UI.btn("Rivela i nemici sulla mappa", _reveal, 48)
+	forget_btn = UI.btn("Dimentica l'esplorato", _forget, 48)
+	vision_row = UI.flow([ambient_opt, eyes_opt, reveal_btn, forget_btn])
+	add_child(vision_row)
 	body = UI.hbox([], 10)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view = MapView.new()
@@ -147,8 +164,49 @@ func refresh() -> void:
 		ox_spin.set_value_no_signal(float(mp.ox))
 		oy_spin.set_value_no_signal(float(mp.oy))
 		grid_chk.set_pressed_no_signal(bool(mp.grid))
+	_refresh_vision(mp, live)
 	view.set_map(mp)
 	_refresh_side(mp)
+
+
+## Sight and light of the map. Looking through the players' eyes needs the map
+## in play, because only there sight is worked out.
+func _refresh_vision(mp: Dictionary, live: bool) -> void:
+	var st: GameState = app.state
+	var limited := MapLight.on(mp)
+	for i in MapLight.VISION.size():
+		if MapLight.VISION[i][0] == str(mp.get("vision", "")):
+			vision_opt.select(i)
+	for i in MapLight.AMBIENT.size():
+		if MapLight.AMBIENT[i][0] == str(mp.get("ambient", "")):
+			ambient_opt.select(i)
+	vision_opt.disabled = mp.is_empty()
+	vision_row.visible = limited
+	eyes_opt.visible = limited and live
+	var ids: Array = ["", "*"]
+	var names: Array = ["Vista del master", "Come il gruppo"]
+	for ch in st.characters():
+		ids.append(str(ch.id))
+		names.append("Come " + str(ch.name))
+	var at := maxi(0, ids.find(view.eyes)) if eyes_opt.visible else 0
+	if ids != _eyes or eyes_opt.item_count != names.size():
+		eyes_opt.clear()
+		for nm in names:
+			eyes_opt.add_item(nm)
+	_eyes = ids
+	for i in names.size():
+		eyes_opt.set_item_text(i, names[i])
+	eyes_opt.select(at)
+	view.eyes = ids[at]
+
+
+func _reveal() -> void:
+	var n: int = app.state.reveal_on_map(cur_id)
+	app.toast("Nemici rivelati: %d. I giocatori li vedono solo quando li incontrano" % n if n > 0 else "I nemici sulla mappa sono già rivelati")
+
+
+func _forget() -> void:
+	app.confirm("Coprire di nuovo tutta la mappa? I giocatori rivedranno solo ciò che i personaggi hanno davanti adesso.", func(): app.state.forget_map(cur_id))
 
 
 func _refresh_side(mp: Dictionary) -> void:
@@ -160,7 +218,8 @@ func _refresh_side(mp: Dictionary) -> void:
 	# rebuild only when something shown here changed
 	var sig := str(cur_id) + str(on.keys()) + str(view.selected)
 	for e in st.characters() + st.monsters():
-		sig += str(e.id) + str(e.name) + str(e.get("revealed", true))
+		sig += str(e.id) + str(e.name) + str(e.get("revealed", true)) + str(e.get("light", ""))
+	sig += str(mp.get("ambient", "")) + str(mp.get("vision", ""))
 	if sig == _sig:
 		return
 	_sig = sig
@@ -187,7 +246,13 @@ func _refresh_side(mp: Dictionary) -> void:
 			b = UI.btn("Metti", func(): _place(ref), 40, 80)
 		var row := UI.hbox([l, b], 6)
 		if ref == view.selected:
-			side.add_child(UI.card(row, Color(0.3, 0.24, 0.1), 4))
+			var box := UI.vbox([row], 4)
+			if MapLight.on(mp) and str(mp.get("ambient", "")) != "":
+				var held := MapLight.CARRIED.map(func(c): return c[0]).find(str(e.get("light", "")))
+				var lo := UI.option(MapLight.CARRIED.map(func(c): return c[1]), maxi(0, held), func(i): st.set_light(ref, MapLight.CARRIED[i][0]), 240)
+				lo.accessibility_name = "Luce portata da " + str(e.name)
+				box.add_child(lo)
+			side.add_child(UI.card(box, Color(0.3, 0.24, 0.1), 4))
 		else:
 			side.add_child(row)
 
@@ -342,6 +407,7 @@ class MapView extends Control:
 	var zoom := 1.0
 	var pan := Vector2.ZERO
 	var fit_next := true
+	var fitted := true            # nobody has zoomed or moved it: it follows the space
 	var selected := ""
 	var drag_ref := ""
 	var drag_pos := Vector2.ZERO
@@ -353,6 +419,9 @@ class MapView extends Control:
 	var measure := {}             # {k, x0, y0, x1, y1} of the master
 	var remote := {}              # peer -> {who, m, until} drawn on the phones
 	var on_measure := Callable()
+	var eyes := ""                # "" the master sees everything, "*" as the group, or a character id
+	var _fog_tex: ImageTexture
+	var _fog_key := ""
 	var _measuring := false
 
 	const REMOTE_MS := 60000
@@ -399,6 +468,31 @@ class MapView extends Control:
 
 	func _to_screen(b: Vector2) -> Vector2:
 		return pan + (_origin() + b * _cell()) * zoom
+
+	func set_eyes(who: String) -> void:
+		eyes = who
+		queue_redraw()
+
+	## What the chosen eyes see, "" for the master's own view.
+	func _codes() -> String:
+		if eyes == "" or not MapLight.on(mp) or str(mp.id) != str(app.state.data.get("map_active", "")):
+			return ""
+		return MapLight.codes(app.state, "" if eyes == "*" else eyes)
+
+	## Black where nobody has been, dark on what is only remembered. Four dots a
+	## square, so that the edges are soft without showing the square beyond.
+	func _draw_fog(codes: String, o: Vector2, c: float) -> void:
+		var n := GameState.map_size(mp)
+		if _fog_key != codes + str(n):
+			_fog_key = codes + str(n)
+			var im := Image.create(n.x + 2, n.y + 2, false, Image.FORMAT_RGBA8)
+			for y in n.y + 2:
+				for x in n.x + 2:
+					var k := codes[clampi(y - 1, 0, n.y - 1) * n.x + clampi(x - 1, 0, n.x - 1)]
+					im.set_pixel(x, y, Color(0.02, 0.015, 0.03, {"0": 1.0, "1": 0.62, "2": 0.3}.get(k, 0.0)))
+			im.resize((n.x + 2) * 4, (n.y + 2) * 4, Image.INTERPOLATE_NEAREST)
+			_fog_tex = ImageTexture.create_from_image(im)
+		draw_texture_rect(_fog_tex, Rect2(o - Vector2(c, c), Vector2(n.x + 2, n.y + 2) * c), false)
 
 	func set_paint(kind: String) -> void:
 		paint = kind
@@ -489,13 +583,14 @@ class MapView extends Control:
 		queue_redraw()
 
 	func _notification(what: int) -> void:
-		if what == NOTIFICATION_RESIZED and fit_next and not mp.is_empty():
+		if what == NOTIFICATION_RESIZED and (fit_next or fitted) and not mp.is_empty():
 			fit()
 
 	func fit() -> void:
 		if mp.is_empty() or size.x < 10:
 			return
 		fit_next = false
+		fitted = true
 		zoom = minf(size.x / float(mp.w), size.y / float(mp.h))
 		pan = (size - Vector2(float(mp.w), float(mp.h)) * zoom) / 2.0
 		queue_redraw()
@@ -503,6 +598,7 @@ class MapView extends Control:
 	func zoom_by(f: float, at := Vector2(-1, -1)) -> void:
 		if at.x < 0:
 			at = size / 2.0
+		fitted = false
 		var nz := clampf(zoom * f, 0.05, 8.0)
 		pan = at - (at - pan) * (nz / zoom)
 		zoom = nz
@@ -565,8 +661,18 @@ class MapView extends Control:
 				draw_line(r0.position + Vector2(s * c / 3.0, 0), r0.position + Vector2(0, s * c / 3.0), Color(0.24, 0.11, 0.02, 0.6), 1.0)
 			for s in [1, 2]:
 				draw_line(r0.position + Vector2(c, s * c / 3.0), r0.position + Vector2(s * c / 3.0, c), Color(0.24, 0.11, 0.02, 0.6), 1.0)
+		# fixed lights
+		for l in mp.get("lights", []):
+			var lp := square_center(int(l.x), int(l.y))
+			draw_circle(lp, c * 0.3, Color(1, 0.75, 0.2, 0.35))
+			draw_circle(lp, c * 0.14, Color(1, 0.85, 0.4))
+			if paint in ["torch", "blaze"]:
+				draw_arc(lp, (int(l.b) + int(l.d) + 0.5) * c, 0, TAU, 48, Color(1, 0.8, 0.3, 0.7), 1.5, true)
+		var codes := _codes()
+		if codes != "":
+			_draw_fog(codes, o, c)
 		# places of the scene, for the master only (never sent to the phones)
-		for s in mp.get("signs", []):
+		for s in (mp.get("signs", []) if codes == "" else []):
 			var at := _to_screen(Vector2(float(s.x) + 0.5, float(s.y) + 0.5))
 			var fs := int(clampf(c * 0.36, 11, 20))
 			var w: float = ThemeDB.fallback_font.get_string_size(str(s.t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -579,6 +685,8 @@ class MapView extends Control:
 		for t in mp.tokens:
 			var e := st.find_entity(t.ref)
 			if e.is_empty():
+				continue
+			if codes != "" and not st.is_pc(str(t.ref)) and not (bool(e.get("revealed", false)) and MapLight.in_sight(mp, codes, int(t.x), int(t.y))):
 				continue
 			var p := _to_screen(_slid(str(t.ref), int(t.x), int(t.y)) + Vector2(0.5, 0.5))
 			if t.ref == drag_ref:
@@ -714,6 +822,7 @@ class MapView extends Control:
 				drag_pos = mm.position
 				queue_redraw()
 			elif panning:
+				fitted = false
 				pan += mm.relative
 				queue_redraw()
 			accept_event()
@@ -723,6 +832,7 @@ class MapView extends Control:
 			accept_event()
 		elif ev is InputEventPanGesture:
 			var pg: InputEventPanGesture = ev
+			fitted = false
 			pan -= pg.delta * 20.0
 			queue_redraw()
 			accept_event()

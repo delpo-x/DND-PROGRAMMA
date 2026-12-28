@@ -491,6 +491,7 @@
       for (var s2 = 1; s2 < 3; s2++) { ctx.moveTo(X + c, Y + s2 * c / 3); ctx.lineTo(X + s2 * c / 3, Y + c); }
       ctx.stroke();
     });
+    this._fog(ox, oy, c);
     var self = this, ts = (m.tokens || []).slice();
     // own turn: the squares still in reach
     var reach = {};
@@ -528,6 +529,32 @@
     });
     if (this.measure) this._shape(this.measure, '#ffc940', '', this.drawing ? 34 : 0);
     if (this.fx.length) this._effects(c);
+  };
+
+  // Limited sight: black where nobody has been, dark on what is only remembered,
+  // a veil on dim light. Four dots a square, so that the edges are soft without
+  // showing the square beyond.
+  var VEIL = { 0: 255, 1: 158, 2: 76, 3: 0 };
+  MapView.prototype._fog = function (ox, oy, c) {
+    var m = this.map, f = m.fog, w = m.cols + 2, h = m.rows + 2;
+    if (!f) return;
+    if (this.fogKey !== m.id + f) {
+      this.fogKey = m.id + f;
+      var a = document.createElement('canvas'), b = document.createElement('canvas'), im;
+      a.width = w; a.height = h; b.width = w * 4; b.height = h * 4;
+      im = a.getContext('2d').createImageData(w, h);
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        var k = f.charAt(Math.max(0, Math.min(m.rows - 1, y - 1)) * m.cols + Math.max(0, Math.min(m.cols - 1, x - 1))), i = 4 * (y * w + x);
+        im.data[i] = 5; im.data[i + 1] = 4; im.data[i + 2] = 8; im.data[i + 3] = VEIL[k];
+      }
+      a.getContext('2d').putImageData(im, 0, 0);
+      var g = b.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.drawImage(a, 0, 0, w * 4, h * 4);
+      this.fogImg = b;
+    }
+    this.ctx.imageSmoothingEnabled = true;
+    this.ctx.drawImage(this.fogImg, ox - c, oy - c, w * c, h * c);
   };
 
   // One ruler or area with its size; `lift` keeps the label above the finger.

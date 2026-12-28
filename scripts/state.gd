@@ -89,8 +89,12 @@ func new_id(prefix: String) -> String:
 	return "%s%d" % [prefix, n]
 
 
+var look := {}  # what the characters see on the map in play (MapLight)
+
+
 func touch() -> void:
 	Marks.sweep(self)
+	MapLight.look(self)
 	_undo_track()
 	save_pending = true
 	changed.emit()
@@ -452,7 +456,7 @@ func _normalize(j: Dictionary) -> Dictionary:
 		for k in blank:
 			if not ch.has(k):
 				ch[k] = blank[k]
-		for k in ["level", "hp", "hp_max", "hp_temp", "ac", "speed", "prof", "init_bonus"]:
+		for k in ["level", "hp", "hp_max", "hp_temp", "ac", "speed", "prof", "init_bonus", "darkvision"]:
 			ch[k] = int(ch[k])
 		for a in Rules.ABILITIES:
 			ch.ab[a] = int(ch.ab.get(a, 10))
@@ -1132,7 +1136,7 @@ func _hp_events(e: Dictionary, id: String, before: int) -> void:
 				chronicle_add("sconfitta", "%s cade a terra, privo di sensi" % e.name)
 		else:
 			var r: int = int(ini().get("round", 1))
-			chronicle_add("sconfitta", ("%s viene sconfitto" % e.name) + ((" al round %d" % int(r)) if ini().active else ""), bool(e.get("revealed", false)))
+			chronicle_add("sconfitta", ("%s viene sconfitto" % e.name) + ((" al round %d" % int(r)) if ini().active else ""), shown(e))
 			if ini().active:
 				if not ini().has("defeated"):
 					ini()["defeated"] = []
@@ -1464,7 +1468,7 @@ func combat_start(refs: Array) -> void:
 	var names: Array = []
 	for c in ini().combatants:
 		var e := find_entity(c.ref)
-		if c.type == "pc" or bool(e.get("revealed", false)):
+		if c.type == "pc" or shown(e):
 			names.append(c.name)
 	chronicle_add("combattimento", "Inizia un combattimento: %s" % ", ".join(names))
 	touch()
@@ -2030,7 +2034,7 @@ func public_entry(e: Dictionary) -> Dictionary:
 	if e.who_type == "monster":
 		mod_hidden = true
 		var m := find_entity(str(e.who_id))
-		if m.is_empty() or not bool(m.get("revealed", false)):
+		if m.is_empty() or not shown(m):
 			who = "Master"
 	var p := {"id": e.id, "time": e.time, "who": who, "who_id": e.who_id if e.who_type == "pc" else "",
 		"kind": e.kind, "dice": e.dice, "total": e.total, "reason": e.reason, "adv": e.adv, "nat": e.nat,
@@ -2077,7 +2081,7 @@ func _public_init(char_id: String) -> Dictionary:
 		var e := find_entity(c.ref)
 		if e.is_empty():
 			continue
-		if c.type == "monster" and not bool(e.get("revealed", false)):
+		if c.type == "monster" and not shown(e):
 			if c.id == cur:
 				hidden_turn = true
 			continue
@@ -2117,10 +2121,16 @@ func _party() -> Array:
 	return out
 
 
+## A monster the players know about: revealed by the master and, on a map with
+## limited sight, already seen by somebody.
+func shown(m: Dictionary) -> bool:
+	return bool(m.get("revealed", false)) and MapLight.known(self, str(m.id))
+
+
 func _public_monsters() -> Array:
 	var out: Array = []
 	for m in monsters():
-		if bool(m.revealed):
+		if shown(m):
 			out.append({"id": m.id, "name": m.name, "kind": m.kind, "status": status_of(m), "conditions": str(m.get("conditions", ""))})
 	return out
 
@@ -2215,6 +2225,8 @@ func add_map(map_name: String, img: Image) -> Dictionary:
 		"w": img.get_width(), "h": img.get_height(),
 		"cell": float(g.get("cell", img.get_width() / 20.0)), "ox": float(g.get("ox", 0.0)), "oy": float(g.get("oy", 0.0)),
 		"grid": true, "tokens": [], "auto_grid": not g.is_empty()}
+	if str(data.get("vision", "")) != "" and not ai_master:
+		mp["vision"] = str(data.vision)  # same choice as on the last map
 	if mp.name == "":
 		mp.name = "Mappa"
 	data.maps.append(mp)
@@ -2262,6 +2274,53 @@ func delete_map(id: String) -> void:
 func set_map_active(id: String) -> void:
 	data.map_active = id if not find_map(id).is_empty() else ""
 	touch()
+
+
+## Limited sight and light of a map: {vision, ambient}. The kind of sight is
+## remembered for the maps added later.
+func set_vision(map_id: String, fields: Dictionary) -> void:
+	var mp := find_map(map_id)
+	if mp.is_empty():
+		return
+	for k in ["vision", "ambient"]:
+		if fields.has(k):
+			mp[k] = str(fields[k])
+	if fields.has("vision"):
+		data["vision"] = mp.vision
+	touch()
+
+
+## The players' maps go back to black, except what the characters see now.
+func forget_map(map_id: String) -> void:
+	var mp := find_map(map_id)
+	if not mp.is_empty():
+		mp["seen"] = {}
+		mp["met"] = []
+		touch()
+
+
+## Every monster on the map may be seen from now on; with limited sight each
+## one still waits for a character to come across it.
+func reveal_on_map(map_id: String) -> int:
+	var n := 0
+	for t in find_map(map_id).get("tokens", []):
+		var m := find_entity(str(t.ref))
+		if not m.is_empty() and not is_pc(str(t.ref)) and not bool(m.get("revealed", false)):
+			m.revealed = true
+			n += 1
+	if n > 0:
+		touch()
+	return n
+
+
+## The light a creature carries (MapLight.CARRIED); "" puts it out.
+func set_light(ref: String, kind: String) -> bool:
+	var e := find_entity(ref)
+	if e.is_empty() or not MapLight.CARRIED.any(func(c): return c[0] == kind):
+		return false
+	e["light"] = kind
+	touch()
+	return true
 
 
 func token_at(mp: Dictionary, x: int, y: int) -> Dictionary:
@@ -2377,7 +2436,8 @@ static func is_difficult(mp: Dictionary, x: int, y: int) -> bool:
 ## Kinds of ground the master paints: "wall" stops everything, "low" gives
 ## half cover and stops walking, "tall" (trees, pillars) the same with three
 ## quarters, "gap" (chasm, deep water) only stops walking, "difficult" costs
-## double, "" clears.
+## double, "" clears. "torch" and "blaze" put a fixed light on the square and
+## leave the ground as it is.
 func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 	var mp := find_map(map_id)
 	if mp.is_empty():
@@ -2386,6 +2446,16 @@ func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 	if x < 0 or y < 0 or x >= n.x or y >= n.y:
 		return
 	var k := _sq_key(x, y)
+	if kind in ["torch", "blaze", ""]:
+		var had: Array = mp.get("lights", [])
+		var ls := had.filter(func(l): return int(l.x) != x or int(l.y) != y)
+		if kind != "":
+			ls.append({"x": x, "y": y, "b": 4 if kind == "torch" else 8, "d": 4 if kind == "torch" else 8})
+		if ls.size() != had.size() or kind != "":
+			mp["lights"] = ls
+			touch()
+		if kind != "":
+			return
 	var into: Array = {"wall": ["blocked", "walls"], "low": ["blocked", "low"],
 		"tall": ["blocked", "tall"], "gap": ["blocked"], "difficult": ["difficult"]}.get(kind, [])
 	var changed_any := false
@@ -2526,6 +2596,8 @@ func player_move(char_id: String, x: int, y: int) -> String:
 	if ai_master and fallen(me) != "":
 		return "Sei a terra: non puoi muoverti"
 	var prone := Actions.has_cond(me, "Prono")
+	if MapLight.code_at(mp, MapLight.codes(self, char_id), x, y) == MapLight.NEVER:
+		return "Non hai ancora visto quella casella: avvicinati un po' alla volta"
 	if is_blocked(mp, x, y):
 		return "Lì c'è un ostacolo: scegli una casella libera"
 	var cost := path_cost(mp, from, Vector2i(x, y))
@@ -2796,13 +2868,14 @@ func _public_map(char_id: String) -> Variant:
 	if bool(ini().active):
 		cur_ref = str(current_combatant().get("ref", ""))
 	var mine := map_pos(char_id)
+	var view := MapLight.codes(self, char_id)
 	var toks: Array = []
 	for t in mp.tokens:
 		var e := find_entity(t.ref)
 		if e.is_empty():
 			continue
 		var pc := is_pc(t.ref)
-		if not pc and not bool(e.get("revealed", false)):
+		if not pc and not (bool(e.get("revealed", false)) and MapLight.in_sight(mp, view, int(t.x), int(t.y))):
 			continue
 		toks.append({"ref": t.ref, "x": int(t.x), "y": int(t.y), "name": e.name, "kind": "pc" if pc else "monster",
 			"img": Art.key_for(e, "pc" if pc else "monster"), "status": status_of(e),
@@ -2811,10 +2884,12 @@ func _public_map(char_id: String) -> Variant:
 	var n := map_size(mp)
 	return {"id": mp.id, "name": str(mp.get("public_name", mp.name)), "url": "/mappa/%s.jpg" % mp.file, "w": int(mp.w), "h": int(mp.h),
 		"cell": float(mp.cell), "ox": fposmod(float(mp.ox), float(mp.cell)), "oy": fposmod(float(mp.oy), float(mp.cell)),
-		"cols": n.x, "rows": n.y, "grid": bool(mp.grid), "tokens": toks, "difficult": mp.get("difficult", []),
-		"walls": mp.get("walls", []), "low": mp.get("low", []),
-		"tall": mp.get("tall", []), "gaps": MapSight.gaps(mp),
-		"reach": move_reach(char_id) if char_id != "" else []}
+		"cols": n.x, "rows": n.y, "grid": bool(mp.grid), "tokens": toks, "difficult": MapLight.explored(mp, view, mp.get("difficult", [])),
+		"walls": MapLight.explored(mp, view, mp.get("walls", [])), "low": MapLight.explored(mp, view, mp.get("low", [])),
+		"tall": MapLight.explored(mp, view, mp.get("tall", [])), "gaps": MapLight.explored(mp, view, MapSight.gaps(mp)),
+		"reach": MapLight.explored(mp, view, move_reach(char_id)) if char_id != "" else [],
+		"fog": view, "dark": str(mp.get("ambient", "")) if view != "" else "",
+		"light": str(find_entity(char_id).get("light", "")) if char_id != "" else ""}
 
 
 # ---------------------------------------------------------------- csv export
