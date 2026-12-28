@@ -95,6 +95,8 @@ filtrata** dello stato del gioco; tutto il resto resta sul tablet.
 | Note del master | ✔ | ✘ | ✘ |
 | Tiri pubblici | ✔ | ✔ | ✔ con animazione |
 | Tiri segreti del master | ✔ | "Il master ha tirato in segreto" | idem |
+| Fogli (immagini e testi) | ✔ | solo quelli mostrati a lui o a tutti | solo quello messo sullo schermo |
+| Messaggi privati | ✔ | solo i propri | ✘ |
 
 Lo **stato** dei mostri sostituisce i PF:
 - **Illeso** – punti ferita pieni
@@ -154,6 +156,7 @@ si possono ritoccare se la "sensazione" non convince.
 | **Dadi** | Dadi 3D, modificatore, vantaggio/svantaggio, interruttore Tiro pubblico / Tiro segreto, chi tira e motivo |
 | **Iniziativa** | Nuovo combattimento, tiri automatici dei mostri, richiesta ai giocatori, classifica con punteggi, turno successivo, round, danni e cure, pannello del turno (azione, bersagli, tiro con tutti gli effetti) |
 | **Giocatori** | Telefoni collegati, schede dei personaggi, richieste di tiro in attesa |
+| **Messaggi** | Fogli da mostrare ai giocatori (lettere, ritratti, simboli) e messaggi privati con ciascuno |
 | **Bestiario** | Mostri e PNG con CA, PF, iniziativa e note; duplicazione (Goblin 1, Goblin 2…); rivela ai giocatori |
 | **Missioni** | Missioni con prove richieste (abilità + CD), nascondi/rivela, esito automatico |
 | **Registro** | Tutti i tiri, anche segreti; filtri per chi, tipo e visibilità; esportazione CSV |
@@ -169,6 +172,7 @@ si possono ritoccare se la "sensazione" non convince.
 | **Mappa** | La mappa in gioco: si muove la propria pedina, si misura, si accende la propria luce. Con la visione limitata si vede solo quello che vede il personaggio |
 | **Missioni** | Solo le missioni e le prove rese visibili dal master |
 | **Registro** | Tiri pubblici del gruppo |
+| **Busta** (in alto) | I fogli ricevuti dal master e i messaggi privati con lui |
 
 **Tiri toccabili.** Nella scheda *Scheda* i modificatori delle caratteristiche, dei tiri salvezza e delle abilità sono pulsanti: un tocco tira subito il d20 con quel modificatore. Tenendo premuto (o con il tasto destro) si apre un menu con *Normale*, *Vantaggio* e *Svantaggio*. Dopo un attacco compare il pulsante **Se colpisci: tira i danni**: con un 20 naturale tira i danni critici (dadi raddoppiati), con un 1 naturale non compare. Sui danni il menu offre *Normale* e *Critico*. Toccando di nuovo *Vantaggio* o *Svantaggio* già attivi si torna al tiro normale.
 
@@ -341,7 +345,8 @@ La casella **Cerca** accanto al menu filtra la lista: scrivi parte del nome o de
 Scheda **Mappa** del master.
 - **Da PDF…**: sceglie il PDF dell'avventura; compaiono le immagini grandi trovate dentro (pagina e dimensioni), tocca quella della mappa. Funziona con le mappe salvate come immagine nel PDF (quasi tutte); se la mappa è disegnata a linee dal PDF stesso, fai uno screenshot e usa **Da immagine…** (PNG, JPG, WebP).
 - La griglia delle caselle viene cercata da sola. Se non combacia: **Lato casella** (in pixel dell'immagine), **Inizio X / Y** per spostarla, oppure **Rileva griglia** di nuovo. **Griglia visibile** la mostra o la nasconde.
-- **Pedine** (a destra): *Metti* / *Togli* per ogni personaggio e mostro, *Metti tutto il gruppo*. Si trascinano sulle caselle come a dama: una pedina per casella. Tasto destro su una pedina la toglie. Rotellina o +/− per lo zoom, trascina il vuoto per spostare la vista, *Adatta* per vederla intera.
+- **Pedine** (a destra): *Metti* / *Togli* per ogni personaggio e mostro, *Metti tutto il gruppo*. Si trascinano sulle caselle come a dama: una pedina per casella (le creature grandi ne occupano di più). Tasto destro su una pedina la toglie. Rotellina o +/− per lo zoom, trascina il vuoto per spostare la vista, *Adatta* per vederla intera.
+- **Pedine grandi**: una creatura può occupare 1, 4 (*Grande*, 2 × 2), 9 (*Enorme*, 3 × 3) o 16 caselle (*Mastodontica*, 4 × 4). L'app propone la taglia dal nome (ogre, drago adulto, kraken…); si cambia nel Bestiario, quando si aggiunge o con *Modifica*, oppure sulla mappa toccando la pedina. I mostri che erano già su una mappa prima di questa versione restano di una casella finché non la cambi. Distanze, portata, copertura, vista, aree e attacchi di opportunità contano dalla casella più vicina della creatura. Per passare serve lo spazio: in un varco più stretto di una taglia si striscia a costo doppio, senza potersi fermare; in uno ancora più stretto non si passa.
 - **Mostra ai giocatori**: la mappa va sullo schermo condiviso (al centro; i dadi compaiono sopra durante i tiri) e nella scheda *Mappa* dei telefoni. I mostri nascosti non si vedono.
 - Sul telefono ogni giocatore trascina solo la propria pedina (*La mia pedina* la mette al centro, due dita per lo zoom). Il turno in corso ha l'anello giallo, chi è a 0 PF una X rossa.
 - **Righello e aree degli incantesimi**, sul PC (*Strumento*) e sui telefoni (pulsanti sopra la mappa): scegli Righello, Cono, Cerchio, Quadrato o Linea (larga 1,5 m), poi trascina dal punto di partenza. Si leggono i metri e i nomi di chi viene preso, con l'anello arancione intorno. Il righello conta come il movimento: una diagonale vale 1,5 m, in linea retta. Le aree invece si fermano ai muri: chi sta dietro non viene preso. Il cono è largo quanto è lungo. Conta la casella il cui centro è coperto: nei casi al limite decide il master.
@@ -357,6 +362,21 @@ Scheda **Mappa** del master.
 - **Vista del master / Come il gruppo / Come…** mostra al master la mappa come la vede un giocatore. *Dimentica l'esplorato* la copre di nuovo tutta.
 - La nebbia copre la mappa sul telefono, ma l'immagine arriva intera: un giocatore esperto che la cerca di proposito può aprirla. Il terreno e i mostri non ancora visti invece non vengono mandati.
 - Le immagini delle mappe restano sul dispositivo del master (cartella dati dell'app, sottocartella `mappe`): l'esportazione della campagna in JSON salva griglia e pedine ma non l'immagine.
+
+## Fogli e messaggi privati
+Scheda **Messaggi** del master. Il numero accanto al nome dice quanti messaggi sono da leggere.
+
+**Fogli.** *Nuovo foglio* prende un titolo, un testo, un'immagine o tutti e due: una lettera trovata, il ritratto di un PNG, un simbolo su una porta.
+- **Mostra a tutti** o **Scegli a chi**: il foglio si apre da solo sul telefono dei giocatori scelti, appena non stanno scrivendo o tirando. Toccando l'immagine si ingrandisce. Resta poi nella busta in alto, per rileggerlo.
+- **Sullo schermo** lo mette sullo schermo condiviso, uno alla volta, finché non premi *Togli dallo schermo*. Lo vedono anche gli spettatori.
+- **Ritira** lo toglie dai telefoni. Sotto il titolo si legge a chi è mostrato e chi l'ha già letto. *Mostra a tutti* una seconda volta lo riapre a tutti.
+- Un foglio non mostrato non lascia il dispositivo del master, nemmeno l'immagine.
+
+**Messaggi privati.** Il giocatore tocca la busta in alto e scrive; il master risponde dalla scheda *Messaggi*, scegliendo il personaggio. Non compaiono sullo schermo condiviso, sugli altri telefoni, nel registro né nella cronaca. Quando ne arriva uno, il master vede solo il nome di chi ha scritto. Si conservano gli ultimi 200 per ogni personaggio.
+- I messaggi seguono il personaggio: chi lo prende su un altro telefono, quando il primo non è più collegato, li può leggere.
+- *Annulla* non tocca fogli e messaggi: quello che è stato letto resta letto.
+- I messaggi e i testi dei fogli sono dentro la campagna, anche quando la esporti; le immagini dei fogli restano nella cartella dati dell'app (`fogli`), come quelle delle mappe.
+- In Dnd The Game, dove il master è il computer, fogli e messaggi privati non ci sono.
 
 ## Viaggio: campagne a caselle
 
