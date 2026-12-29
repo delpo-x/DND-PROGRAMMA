@@ -207,6 +207,22 @@ si possono ritoccare se la "sensazione" non convince.
 - Sul PC o sulla TV apri lo stesso indirizzo e scegli **Schermo condiviso**, poi "Schermo intero".
 - Chi vuole solo guardare inquadra il QR e tocca **Guarda come spettatore**.
 
+**Se il QR non si apre sul telefono**
+1. Controlla l'indirizzo IP del telefono (su iPhone: Impostazioni, Wi-Fi, la "i" accanto alla rete). I primi tre numeri devono essere uguali a quelli dell'indirizzo mostrato dal master, per esempio `192.168.1.` Se sono diversi, telefono e master sono su reti separate: collega il telefono all'altra rete.
+2. Se i numeri coincidono e il master gira su un PC, di solito è il firewall di Windows, che può bloccare i telefoni senza avvisare. Apri PowerShell con **Esegui come amministratore** e lancia questo comando, con il percorso del tuo programma al posto di quello d'esempio:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "DnD Tavolo Master" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080-8083 -Program "C:\Giochi\DnD_Tavolo_Master.exe" -RemoteAddress LocalSubnet -Profile Private
+   ```
+
+   La regola fa entrare solo i dispositivi della stessa rete, solo verso questo programma, e resta dopo il riavvio. Se sposti il programma va rifatta. Per Dnd The Game serve una seconda regola, con un altro nome e il percorso di `Dnd_The_Game.exe`.
+   - Se il master mostra una porta diversa da 8080, metti quella e le tre successive.
+   - Se la rete del PC è impostata come pubblica, la regola non ha effetto: a casa tua impostala come privata nelle impostazioni di Windows.
+   - Su un PC aziendale chiedi prima a chi gestisce la rete; lì il profilo può essere `Domain` invece di `Private`.
+3. Per togliere la regola, sempre da amministratore: `Remove-NetFirewallRule -DisplayName "DnD Tavolo Master"`.
+
+Con il master sul tablet il firewall del PC non c'entra: basta che tutti siano sullo stesso Wi-Fi.
+
 ---
 
 ## 10. Limiti conosciuti
