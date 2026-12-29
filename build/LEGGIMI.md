@@ -1,7 +1,7 @@
 # D&D Tavolo Master
 
 Un tavolo digitale per giocare a **Dungeons & Dragons 5ª edizione** in presenza, tutti nella stessa
-stanza, in italiano. Non sostituisce il gioco attorno al tavolo: lo accompagna. Tira i dadi, tiene
+stanza, in italiano. Tira i dadi, tiene
 l'ordine di iniziativa, conserva i segreti del master e mostra a tutti quello che devono vedere.
 
 ---
@@ -20,15 +20,13 @@ Il programma nasce per risolvere i problemi pratici di una sessione dal vivo:
 | Le schede di carta si perdono | Schede salvate sul dispositivo del master, campagne e sessioni multiple |
 | "Chi ha tirato cosa?" | Registro completo di tutti i tiri, filtrabile ed esportabile |
 
-Principi che guidano tutte le scelte:
+Le scelte che ne derivano:
 
-1. **Il master è l'unica fonte di verità.** Tutti i dati vivono sul suo dispositivo.
-2. **Zero installazioni per i giocatori.** Un telefono qualsiasi con un browser basta.
-3. **Segretezza per costruzione.** I dati nascosti non vengono filtrati "a vista" sul telefono:
-   semplicemente non vengono mai inviati.
-4. **Pensato per le mani e la distanza.** Pulsanti grandi per il tocco, schermo condiviso leggibile
-   da lontano.
-5. **Dadi che si vedono rotolare.** Il piacere del tiro resta, anche sul telefono.
+1. Tutti i dati stanno sul dispositivo del master.
+2. Ai giocatori basta un telefono con un browser: non installano niente.
+3. Il master non invia mai i dati nascosti, quindi nessun telefono può mostrarli per errore.
+4. I pulsanti sono grandi per il tocco e lo schermo condiviso si legge da lontano.
+5. I dadi si vedono rotolare anche sul telefono.
 
 ---
 
@@ -79,30 +77,30 @@ compaiono nell'elenco dei collegati del master. "Esci" riporta alla pagina del g
 
 ## 3. Regole di visibilità
 
-La parte più importante del progetto. Il master prepara, per ogni destinatario, una **vista
+Il master prepara, per ogni destinatario, una **vista
 filtrata** dello stato del gioco; tutto il resto resta sul tablet.
 
 | Informazione | Master | Giocatore | Schermo |
 |---|---|---|---|
-| Propria scheda completa | ✔ | ✔ (solo la sua) | – |
-| Schede degli altri personaggi | ✔ | nome | nome |
-| CA, PF, statistiche di mostri e PNG | ✔ | ✘ – solo stato | ✘ – solo stato |
-| Mostri non ancora rivelati | ✔ | ✘ | ✘ |
-| Punteggi di iniziativa dei mostri | ✔ | ✘ – solo la posizione | ✘ |
-| Proprio punteggio di iniziativa | ✔ | ✔ | – |
-| CD delle prove | ✔ | ✘ – solo Riuscita / Fallita | ✘ |
-| Missioni e prove nascoste | ✔ | ✘ | ✘ |
-| Note del master | ✔ | ✘ | ✘ |
-| Tiri pubblici | ✔ | ✔ | ✔ con animazione |
-| Tiri segreti del master | ✔ | "Il master ha tirato in segreto" | idem |
-| Fogli (immagini e testi) | ✔ | solo quelli mostrati a lui o a tutti | solo quello messo sullo schermo |
-| Messaggi privati | ✔ | solo i propri | ✘ |
+| Propria scheda completa | sì | sì (solo la sua) | no |
+| Schede degli altri personaggi | sì | nome | nome |
+| CA, PF, statistiche di mostri e PNG | sì | no, solo stato | no, solo stato |
+| Mostri non ancora rivelati | sì | no | no |
+| Punteggi di iniziativa dei mostri | sì | no, solo la posizione | no |
+| Proprio punteggio di iniziativa | sì | sì | no |
+| CD delle prove | sì | no, solo Riuscita / Fallita | no |
+| Missioni e prove nascoste | sì | no | no |
+| Note del master | sì | no | no |
+| Tiri pubblici | sì | sì | sì, con animazione |
+| Tiri segreti del master | sì | "Il master ha tirato in segreto" | idem |
+| Fogli (immagini e testi) | sì | solo quelli mostrati a lui o a tutti | solo quello messo sullo schermo |
+| Messaggi privati | sì | solo i propri | no |
 
 Lo **stato** dei mostri sostituisce i PF:
-- **Illeso** – punti ferita pieni
-- **Ferito** – più della metà
-- **Gravemente ferito** – metà o meno
-- **A terra** – zero
+- **Illeso**: punti ferita pieni
+- **Ferito**: più della metà
+- **Gravemente ferito**: metà o meno
+- **A terra**: zero
 
 Quando un mostro tira in pubblico, i giocatori vedono dadi e totale ma non il modificatore, così non
 possono ricavarne le statistiche.
@@ -273,8 +271,8 @@ I dadi fanno rumore (nell'app master, sul telefono e sullo schermo condiviso) qu
 I mostri del bestiario e dell'iniziativa mostrano un ritratto quando il nome contiene una di queste parole: goblin, capo goblin, coboldo, orco, scheletro, zombi, lupo, drago, bandito. Il ritratto compare nell'app master, sul telefono e sullo schermo condiviso.
 
 **Ritratti dei personaggi.** Ogni personaggio può avere il suo ritratto, che compare nella scheda del master, nell'iniziativa, sulle pedine della mappa, nella scelta del personaggio e in alto sul telefono.
-- Il giocatore lo carica dal telefono: scheda **Scheda** → **Carica ritratto**, poi sceglie una foto o un'immagine dalla galleria.
-- Il master lo sceglie dal computer: scheda **Giocatori** → **Ritratto…** sul personaggio. Con **Togli ritratto** lo rimuove.
+- Il giocatore lo carica dal telefono: scheda **Scheda**, **Carica ritratto**, poi sceglie una foto o un'immagine dalla galleria.
+- Il master lo sceglie dal computer: scheda **Giocatori**, **Ritratto…** sul personaggio. Con **Togli ritratto** lo rimuove.
 
 L'immagine viene tagliata quadrata al centro; da una foto verticale viene tenuta la parte alta, dove di solito c'è il viso. I ritratti sono salvati nella cartella dati dell'app (`ritratti`) e non serve ricompilare.
 
@@ -291,7 +289,7 @@ Se il telefono è impostato per ridurre le animazioni, gli effetti in movimento 
 
 ## Cronaca e salvataggi
 
-- **Cronaca**: nuova scheda che fa da registro della campagna. Molti eventi vengono annotati in automatico: inizio sessione, combattimenti con round e nemici sconfitti, personaggi che cadono o si rialzano, mostri rivelati, missioni, critici e fallimenti critici. Puoi aggiungere voci a mano (evento, PNG, luogo, bottino, nota), correggerle o nasconderle ai giocatori. Le voci non si cancellano mai. Il pulsante "Esporta cronaca" salva tutto in un file Markdown.
+- **Cronaca**: il registro della campagna. L'app annota da sola molti eventi: inizio sessione, combattimenti con round e nemici sconfitti, personaggi che cadono o si rialzano, mostri rivelati, missioni, critici e fallimenti critici. Puoi aggiungere voci a mano (evento, PNG, luogo, bottino, nota), correggerle o nasconderle ai giocatori. Le voci non si cancellano mai. Il pulsante "Esporta cronaca" salva tutto in un file Markdown.
 - **Salvataggi sicuri**: ogni salvataggio scrive prima un file temporaneo e poi lo sostituisce, così un'interruzione non corrompe la campagna. Ogni 10 minuti, e a ogni nuova sessione, viene creato un punto di ripristino; ne vengono tenuti gli ultimi 40.
 - **Scheda Campagne**: "Crea punto di ripristino", "Ripristina" su un punto precedente (prima salva comunque lo stato attuale), "Esporta campagna su file" e "Importa campagna da file" per spostarla su un altro PC.
 
@@ -608,7 +606,7 @@ bestiario.
 fa il suo personaggio. Per parlare invece di scrivere usa il microfono della tastiera del
 telefono (dettatura). Nel suo turno di combattimento il telefono mostra solo il pannello del
 turno, a passi: prima **Attacco**, **Incantesimi**, **Speciali** o **Movimento**, poi l'azione
-di quella categoria, poi il bersaglio e **TIRA!** ("Indietro" torna al passo prima). Vantaggio
+di quella categoria, poi il bersaglio e **Tira** ("Indietro" torna al passo prima). Vantaggio
 e svantaggio sono dentro "Vantaggio o svantaggio"; i dadi liberi tornano con "Dadi liberi e
 scorciatoie". In fondo c'è **Fine turno**.
 

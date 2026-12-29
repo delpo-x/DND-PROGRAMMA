@@ -40,7 +40,7 @@ Gli eseguibili (Windows `.exe`, Android `.apk`) sono nel ramo [programmi](../../
 
 ## Sviluppo
 
-Progetto Godot 4.5.2 (GDScript). Le pagine per telefono e schermo condiviso sono in `web/` e vengono servite dall'app master sulla rete locale.
+Progetto Godot 4.5.2 (GDScript). Le pagine per telefono e schermo condiviso sono in `web/`; l'app master le serve sulla rete locale.
 
 - Test: `godot --headless --path . -- --self-test out.json`, `godot --headless --path . -s tests/rules_test.gd` e `godot --headless --path . -s tests/master_new_test.gd`, lettori di schermo `godot --headless --path . -s tests/a11y_test.gd`; pagine dei telefoni: `node tests/web_syntax.js`
 - APK firmato su Windows: `powershell -ExecutionPolicy Bypass -File build_apk.ps1` (chiede la password della chiave). Password persa: aggiungi `-NewKey`, crea una chiave nuova e lascia la vecchia dov'è.

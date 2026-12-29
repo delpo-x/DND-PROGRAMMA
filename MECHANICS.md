@@ -1,4 +1,4 @@
-# D&D Tavolo – valori che determinano il funzionamento
+# D&D Tavolo: valori che determinano il funzionamento
 
 Fonti: **richiesta** = la descrizione scritta dalla persona; **5e** = regole base di D&D 5ª edizione
 (SRD); **2024** = regole 2024 del Manuale del Giocatore, scelte per il tavolo; **stimato** = scelto da me, nessuna prova disponibile (clean room, nessuna immagine di riferimento).
