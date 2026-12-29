@@ -1214,6 +1214,69 @@ func _hp_events(e: Dictionary, id: String, before: int) -> void:
 			ini().defeated.erase(id)
 
 
+## How the party goes up: "pe" (experience points) or "tappe" (events of a
+## Viaggio campaign). One way at a time, so that nobody climbs twice for the
+## same deed. Without a choice of the master, tappe where the book has them.
+func level_by() -> String:
+	if not has_tappe():
+		return "pe"
+	return "pe" if str(data.get("level_by", "")) == "pe" else "tappe"
+
+
+func has_tappe() -> bool:
+	return Viaggio.active(self) and not Viaggio.book(self).get("regole", {}).get("tappe_per_livello", {}).is_empty()
+
+
+func set_level_by(how: String) -> void:
+	data.level_by = how
+	_sync_journey_level()
+	touch()
+
+
+## With experience points the level of the journey (which sets the threats and
+## the DCs) follows the characters: the lowest one counts.
+func _sync_journey_level() -> void:
+	if not has_tappe() or level_by() != "pe" or characters().is_empty():
+		return
+	var lv := 20
+	for ch in characters():
+		lv = mini(lv, int(ch.level))
+	Viaggio.set_counter(self, "livello", lv)
+
+
+## Characters whose experience points allow a higher level: [[id, name, level]].
+func xp_ready() -> Array:
+	var out: Array = []
+	if level_by() == "pe":
+		for ch in characters():
+			var lv := LevelUp.level_for_xp(ch)
+			if lv > int(ch.level):
+				out.append([str(ch.id), str(ch.name), lv])
+	return out
+
+
+## What a character still needs for the next level: {by, text, part (0-1)}.
+func progress_view(ch: Dictionary) -> Dictionary:
+	var xp := LevelUp.xp_of(ch)
+	if level_by() == "tappe":
+		var miss := Viaggio.tappe_to_next(self)
+		var v := Viaggio.state(self)
+		var per: Dictionary = Viaggio.book(self).regole.tappe_per_livello
+		var from := float(per.get(str(int(v.livello)), 0))
+		var full := maxf(0.5, float(per.get(str(int(v.livello) + 1), 0)) - from)
+		if miss < 0:
+			return {"by": "tappe", "text": "Livello massimo del viaggio", "part": 1.0}
+		return {"by": "tappe", "text": "Tappe verso il %d° livello: ne mancano %s" % [int(v.livello) + 1, Viaggio.tappe_txt(miss) if miss > 0 else "0"], "part": clampf(1.0 - miss / full, 0.0, 1.0)}
+	var next := LevelUp.xp_next(ch)
+	if next < 0:
+		return {"by": "pe", "text": "%s PE" % Rules.fmt_thousands(xp), "part": 1.0}
+	var lv := LevelUp.level_for_xp(ch)
+	if lv > int(ch.level):
+		return {"by": "pe", "text": "%s PE: bastano per il %d° livello" % [Rules.fmt_thousands(xp), lv], "part": 1.0}
+	var base := int(LevelUp.XP[lv - 1])
+	return {"by": "pe", "text": "%s / %s PE per il %d° livello" % [Rules.fmt_thousands(xp), Rules.fmt_thousands(next), lv + 1], "part": clampf(float(xp - base) / float(next - base), 0.0, 1.0)}
+
+
 ## Experience shared equally among the characters (rule of the Player's Handbook).
 func award_xp(total: int, reason := "") -> void:
 	var pcs := characters()
@@ -1223,12 +1286,14 @@ func award_xp(total: int, reason := "") -> void:
 	var ready: Array = []
 	for ch in pcs:
 		var before := LevelUp.level_for_xp(ch)
-		ch.xp = int(ch.get("xp", 0)) + each
+		ch.xp = LevelUp.xp_of(ch) + each
 		if LevelUp.level_for_xp(ch) > maxi(before, int(ch.level)):
 			ready.append("%s (%d°)" % [ch.name, LevelUp.level_for_xp(ch)])
+			if ai_master:
+				ch.lvl_ready = LevelUp.level_for_xp(ch)  # no master at the table to give the go
 	data.xp_total = int(data.get("xp_total", 0)) + total
 	chronicle_add("xp", "%d PE guadagnati%s: %d a testa" % [total, (" (%s)" % reason) if reason != "" else "", each])
-	if not ready.is_empty():
+	if not ready.is_empty() and level_by() == "pe":
 		notice.emit("PE sufficienti per salire di livello: %s" % ", ".join(ready))
 	touch()
 
@@ -1261,6 +1326,7 @@ func level_up(id: String, cls: String, picks: Dictionary) -> Dictionary:
 		ch[k] = r.sheet[k]
 	if int(ch.get("lvl_ready", 0)) <= int(ch.level):
 		ch.lvl_ready = 0
+	_sync_journey_level()
 	_sync_combatant_mod(id)
 	if persist:
 		hero_save(ch)
@@ -1849,6 +1915,26 @@ func _remove_ref_from_combat(ref: String) -> void:
 			combat_remove(c.id)
 
 
+## Foes still up in the fight: {id, name, xp}. The master may say that the
+## party overcame them another way (fled, surrendered, tricked, spared).
+func foes_left() -> Array:
+	var out: Array = []
+	for c in ini().get("combatants", []):
+		var m := find_entity(str(c.ref))
+		if not m.is_empty() and not is_pc(str(c.ref)) and side(str(c.ref)) == "foe" and int(m.hp) > 0 and not out.any(func(o): return o.id == m.id):
+			out.append({"id": str(m.id), "name": str(m.name), "xp": int(m.get("xp", 0))})
+	return out
+
+
+## A foe leaves the fight alive but beaten: its XP count like a defeat.
+func foe_overcome(id: String) -> void:
+	if ini().active and not is_pc(id):
+		var l: Array = ini().get("overcome", [])
+		if not l.has(id) and not ini().get("defeated", []).has(id):
+			l.append(id)
+		ini()["overcome"] = l
+
+
 func combat_end() -> void:
 	Reactions.clear(self)
 	if ini().active:
@@ -1863,6 +1949,14 @@ func combat_end() -> void:
 		var txt := "Il combattimento finisce dopo %d round" % int(ini().round)
 		if names.size() > 0:
 			txt += ". Sconfitti: %s" % ", ".join(names)
+		var others: Array = []
+		for id in ini().get("overcome", []):
+			var m := find_entity(str(id))
+			if not m.is_empty() and not defeated.has(id):
+				others.append(str(m.name))
+				xp += int(m.get("xp", 0))
+		if others.size() > 0:
+			txt += ". Superati senza ucciderli: %s" % ", ".join(others)
 		chronicle_add("combattimento", txt)
 		if xp > 0:
 			award_xp(xp, "combattimento")
@@ -2286,6 +2380,7 @@ func player_view(char_id: String) -> Dictionary:
 func _me_view(me: Dictionary) -> Dictionary:
 	var v := me.duplicate(true)
 	v.resources = Rules.resources(me)
+	v.progress = progress_view(me)
 	return v
 
 

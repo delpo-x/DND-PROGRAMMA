@@ -37,7 +37,7 @@ func setup(a) -> void:
 	var back := UI.btn("Turno precedente", func(): app.state.prev_turn(), 60)
 	add_child(UI.hbox([head_lbl, btn_miss, back, btn_next, btn_new], 10))
 	var add := UI.btn("Aggiungi combattente", _add_dialog, 46)
-	var stop := UI.color_btn("Termina combattimento", UI.RED, func(): app.confirm("Terminare il combattimento?", func(): app.state.combat_end()), 46)
+	var stop := UI.color_btn("Termina combattimento", UI.RED, _end_dialog, 46)
 	clock = preload("res://scripts/clock_row.gd").new()
 	clock.setup(app.state)
 	clock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -258,3 +258,54 @@ func _hp_flash(card: Control, damage: bool) -> void:
 		var sh := card.create_tween()
 		for dx in [8, -7, 5, -3, 0]:
 			sh.tween_property(card, "position:x", base + dx, 0.05)
+
+
+## End of the fight: XP of the defeated, and of the foes the party got past
+## without killing them. Then, with enough XP, the way to the next level.
+func _end_dialog() -> void:
+	var st: GameState = app.state
+	var xp := 0
+	var n := 0
+	for id in st.ini().get("defeated", []) + st.ini().get("overcome", []):
+		var m := st.find_entity(str(id))
+		if not m.is_empty():
+			xp += int(m.get("xp", 0))
+			n += 1
+	var got := UI.wrap_lbl("", 22)
+	var chosen := {}
+	var left := st.foes_left()
+	var heads := maxi(1, st.characters().size())
+	var show := func():
+		var tot := xp
+		for f in left:
+			if chosen.has(f.id):
+				tot += int(f.xp)
+		got.text = "%s\nPE: %s, cioè %s a testa." % [("Nemici sconfitti: %d." % n) if n > 0 else "Nessun nemico sconfitto.", Rules.fmt_thousands(tot), Rules.fmt_thousands(int(tot / heads))]
+	var box := UI.vbox([got], 8)
+	if not left.is_empty():
+		box.add_child(UI.wrap_lbl("Nemici ancora in piedi. Spunta quelli superati in altro modo: fuggiti, arresi, ingannati, risparmiati. Valgono gli stessi PE di una vittoria.", 18, UI.DIM))
+		var boxes: Array = []
+		var all := UI.check("Tutti", false, func(on):
+			for c in boxes:
+				c.button_pressed = on)
+		if left.size() > 1:
+			box.add_child(all)
+		for f in left:
+			var c := UI.check("%s (%s PE)" % [f.name, Rules.fmt_thousands(int(f.xp))], false, func(on):
+				if on:
+					chosen[f.id] = true
+				else:
+					chosen.erase(f.id)
+				show.call())
+			boxes.append(c)
+			box.add_child(c)
+	show.call()
+	app.show_modal("Terminare il combattimento?", box, [
+		["Annulla", app.close_modal],
+		["Termina", func():
+			for id in chosen:
+				st.foe_overcome(id)
+			app.close_modal()
+			st.combat_end()
+			LevelDialog.offer(app), UI.RED],
+	], 640)

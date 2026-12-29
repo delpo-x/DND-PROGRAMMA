@@ -18,7 +18,9 @@ func _book() -> Dictionary:
 		"griglia": {"larghezza": 400, "altezza": 300, "margine": 50, "lato_casella": 100, "righe": [2, 3], "colonne": [1, 3]},
 		"regole": {"scaglioni": [{"nome": "I", "livelli": [1, 2], "bonus_cd": 0}, {"nome": "II", "livelli": [3, 4], "bonus_cd": 1}],
 			"tappe_per_livello": {"2": 1, "3": 2, "4": 4},
-			"ombra": {"min": 0, "max": 12, "soglie": [{"da": 6, "effetto": "CD +1"}]}},
+			"ombra": {"min": 0, "max": 12, "soglie": [{"da": 6, "effetto": "CD +1"}]},
+			"contatori": [{"chiave": "favore", "nome": "Favore"}, {"chiave": "giocati", "nome": "No"}],
+			"favore": {"soglie": [{"da": 2, "effetto": "Vi credono"}]}},
 		"minacce": {"goblin": {"nome": "Goblin", "per_scaglione": {"I": "3 Goblin", "II": "1 Capitano, 4 Goblin, 2 Draghi"}}},
 		"caselle": {"2·1": {"codice": "AA1", "vicine": ["2·2", "3·1"]}, "2·2": {"codice": "AA2", "vicine": ["2·1"]}, "3·1": {"codice": "AA3", "vicine": ["2·1"]}},
 		"eventi": {
@@ -110,6 +112,11 @@ func _init() -> void:
 	Viaggio.set_counter(st, "ombra", 20)
 	check("ombra clamped", Viaggio.state(st).ombra == 12)
 	check("ombra effect", Viaggio.effects(st, "ombra") == ["CD +1"])
+	check("own counters, none over a journey field", Viaggio.extra_counters(st).map(func(c): return c.chiave) == ["favore"])
+	Viaggio.set_counter(st, "favore", 2)
+	check("own counter effect", int(Viaggio.state(st).favore) == 2 and Viaggio.effects(st, "favore") == ["Vi credono"])
+	Viaggio.set_counter(st, "favore", -1)
+	check("own counter not below 0", int(Viaggio.state(st).favore) == 0)
 	Viaggio.move_to(st, "2·2")
 	check("move", Viaggio.state(st).casella == "2·2" and Viaggio.state(st).percorso == ["2·1", "2·2"])
 
@@ -140,6 +147,17 @@ func _init() -> void:
 	# half tappe, one event on two squares
 	Viaggio.set_counter(st, "tappe", 1.5)
 	check("half tappe", Viaggio.tappe_txt(1.5) == "1½" and Viaggio.tappe_txt(0.5) == "½" and Viaggio.tappe_txt(2.0) == "2" and Viaggio.level_for(st, 1.5) == 2)
+
+	# one way to climb at a time: tappe or XP
+	var ana: Dictionary = st.characters()[0]
+	var said: Array = []
+	st.notice.connect(func(t): said.append(t))
+	check("tappe by default", st.level_by() == "tappe" and str(st.progress_view(ana).text).contains("Tappe"), st.progress_view(ana))
+	st.award_xp(700)
+	check("XP kept but silent", said.is_empty() and int(ana.xp) == 350 and st.xp_ready().is_empty(), said)
+	st.set_level_by("pe")
+	check("XP decide", st.xp_ready().size() == 2 and Viaggio.state(st).livello == 1 and str(st.progress_view(ana).text).contains("PE"), st.progress_view(ana))
+	st.set_level_by("tappe")
 
 	# a maps-only zip renews the maps and keeps the progress
 	var where := str(Viaggio.state(st).casella)

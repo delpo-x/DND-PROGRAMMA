@@ -120,6 +120,10 @@ func _counters(st: GameState, v: Dictionary) -> void:
 	counters.add_child(_stepper("Tappe", "tappe", float(v.tappe), "%s%s" % [Viaggio.tappe_txt(float(v.tappe)), hint], 0.5))
 	counters.add_child(_stepper("Livello", "livello", int(v.livello), str(int(v.livello))))
 	counters.add_child(_stepper("Corruzione", "corruzione", int(v.corruzione), str(int(v.corruzione))))
+	# counters of this book only, e.g. {"chiave": "favore", "nome": "Favore"}
+	var own: Array = Viaggio.extra_counters(st)
+	for c in own:
+		counters.add_child(_stepper(str(c.nome), str(c.chiave), int(v.get(c.chiave, 0)), str(int(v.get(c.chiave, 0)))))
 	var t := Viaggio.tier(st)
 	counters.add_child(UI.card(UI.lbl("Scaglione %s · CD +%d" % [str(t.get("nome", "I")), int(t.get("bonus_cd", 0))], 18), UI.PANEL, 8))
 	var fx: Array = []
@@ -127,6 +131,9 @@ func _counters(st: GameState, v: Dictionary) -> void:
 		fx.append("Ombra: " + e)
 	for e in Viaggio.effects(st, "corruzione"):
 		fx.append("Corruzione: " + e)
+	for c in own:
+		for e in Viaggio.effects(st, str(c.chiave)):
+			fx.append("%s: %s" % [str(c.nome), e])
 	effects_lbl.text = "\n".join(fx)
 	effects_lbl.visible = not fx.is_empty()
 
@@ -301,7 +308,7 @@ func _close(cell: String) -> void:
 	var st: GameState = app.state
 	var lv := Viaggio.close_event(st, cell)
 	var cur := int(Viaggio.state(st).livello)
-	if lv > cur:
+	if lv > cur and st.level_by() == "tappe":
 		app.confirm("Con %s tappe il gruppo può salire al livello %d. Alzo il livello del viaggio?\nPoi scegli chi sale: ogni giocatore fa i suoi passi dal telefono." % [Viaggio.tappe_txt(float(Viaggio.state(st).tappe)), lv],
 			func():
 				Viaggio.set_counter(st, "livello", lv)

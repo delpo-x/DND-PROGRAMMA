@@ -2209,6 +2209,7 @@ func monster_turn(ref: String) -> void:
 			add_feed(str(m.name), txt, "combat")
 			voice.say(txt)
 			state.chronicle_add("combattimento", txt)
+			state.foe_overcome(ref)  # driven off: worth its XP
 			state.combat_remove(str(cur.id))
 			_check_end()
 		"act":

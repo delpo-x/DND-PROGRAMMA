@@ -258,6 +258,24 @@ func _table() -> void:
 	check("PE: avviso al 4°", notes.size() == 1 and str(notes[0]).contains("Aria (4°)"), notes)
 	st.award_xp(10)
 	check("PE: avviso una volta sola", notes.size() == 1)
+	# foes got past without killing them are worth the same
+	var gob: Dictionary = st.add_monster({"name": "Predone", "hp": 7, "xp": 50})
+	var gob2: Dictionary = st.add_monster({"name": "Capo", "hp": 9, "xp": 70})
+	st.ini().active = true
+	st.ini().combatants = [{"id": "x1", "ref": a.id, "type": "pc", "score": 9}, {"id": "x2", "ref": gob.id, "type": "monster", "score": 8}, {"id": "x3", "ref": gob2.id, "type": "monster", "score": 7}]
+	var had := int(a.xp)
+	st.change_hp(gob.id, -20)
+	check("fine: resta in piedi solo il capo", st.foes_left().size() == 1 and st.foes_left()[0].id == gob2.id, st.foes_left())
+	st.foe_overcome(gob2.id)
+	st.foe_overcome(gob2.id)
+	st.foe_overcome(gob.id)
+	st.combat_end()
+	check("PE: sconfitto e superato", int(a.xp) == had + 120, int(a.xp) - had)
+	check("cronaca: superati", st.data.chronicle.any(func(e): return str(e.text).contains("Superati senza ucciderli: Capo")))
+	check("pronti a salire", st.xp_ready() == [[a.id, "Aria", 4]], st.xp_ready())
+	check("scheda: progresso", str(st.player_view(a.id).me.progress.text).contains("bastano per il 4°"), st.progress_view(a))
+	check("eroe creato a livello alto", LevelUp.xp_of({"level": 10, "xp": 0}) == 64000 and LevelUp.xp_next({"level": 10, "xp": 0}) == 85000)
+	check("al massimo", LevelUp.xp_next({"level": 20, "xp": 0}) == -1)
 	var phone := func(msg: Dictionary):
 		net.clients[7] = {"ws": WebSocketPeer.new(), "role": "player", "char_id": a.id, "token": "testtoken7", "open": false}
 		net._on_message(7, msg)

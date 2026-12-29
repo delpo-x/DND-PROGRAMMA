@@ -31,6 +31,21 @@ static func open(main, char_id: String) -> void:
 	d.custom_minimum_size = Vector2.ZERO
 
 
+## Asks whether to open the next level to those who have the XP for it.
+static func offer(main) -> void:
+	var ready: Array = main.state.xp_ready().filter(func(r): return int(main.state.find_entity(r[0]).get("lvl_ready", 0)) < int(r[2]))
+	if ready.is_empty():
+		return
+	var names := ", ".join(ready.map(func(r): return "%s (%d°)" % [r[1], r[2]]))
+	main.show_modal("PE sufficienti per salire", UI.wrap_lbl("%s. Se dai il via, ogni giocatore fa i suoi passi dal telefono." % names, 22), [
+		["Più tardi", main.close_modal],
+		["Fai salire", func():
+			for r in ready:
+				main.state.grant_level([r[0]], int(r[2]))
+			main.close_modal(), UI.ACCENT],
+	], 640)
+
+
 func _fill() -> void:
 	var outer := get_parent() as ScrollContainer
 	var at := outer.scroll_vertical if outer else 0

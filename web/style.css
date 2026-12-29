@@ -644,3 +644,9 @@ input, select, textarea { background: var(--field); border: 1px solid var(--edge
 body.myturn .voicebtn, body.aiming .voicebtn, body.aiming #mapTools, body.aiming .maphead, body.aiming #mapLight { display: none; }
 body.aiming #mapWrap { height: calc(100dvh - 270px - var(--safe-b)); }
 .turnres .rl { display: block; } .turnres .rl b, .turnres .rl .dmgn { display: inline; font-size: inherit; }
+
+/* way to the next level: experience points or tappe */
+.lvlprog { margin: 10px 0; color: var(--dim); font-size: 15px; }
+.lvlprog.hidden { display: none; }
+.lvlprog .bar { height: 6px; margin-top: 6px; border-radius: 3px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.lvlprog .bar i { display: block; height: 100%; background: var(--accent); }

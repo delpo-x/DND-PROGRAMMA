@@ -63,8 +63,11 @@ func refresh() -> void:
 		UI.btn("Riposo breve", func(): st.rest(false), 48),
 		UI.btn("Riposo lungo", func(): app.confirm("Riposo lungo: i personaggi con almeno 1 PF tornano ai PF massimi, recuperano dadi vita e slot e perdono un livello di indebolimento. Chi è a 0 PF non ne beneficia. Procedere?", func(): st.rest(true)), 48),
 		UI.lbl("PE da dividere", 18, UI.DIM), xp_amt,
-		UI.color_btn("Assegna PE", UI.PANEL2, func(): st.award_xp(UI.spin_value(xp_amt), "assegnati dal master"), 48),
+		UI.color_btn("Assegna PE", UI.PANEL2, func():
+			st.award_xp(UI.spin_value(xp_amt), "assegnati dal master")
+			LevelDialog.offer(app), 48),
 		UI.color_btn("Fai salire il gruppo", UI.ACCENT, func(): LevelDialog.group(app), 48),
+		_level_by(),
 		UI.lbl("PE totali del gruppo: %d" % int(st.data.get("xp_total", 0)), 18, UI.DIM),
 	]), UI.PANEL, 8))
 	if st.characters().is_empty():
@@ -81,7 +84,7 @@ func refresh() -> void:
 		dot.tooltip_text = "Telefono collegato" if online else "Nessun telefono collegato"
 		top.add_child(dot)
 		top.add_child(UI.lbl(str(ch.name), 26, Color.WHITE))
-		var sub := "%s %s liv. %d  -  %d PE" % [ch.race, ch.cls, int(ch.level), int(ch.get("xp", 0))]
+		var sub := "%s %s liv. %d" % [ch.race, ch.cls, int(ch.level)]
 		if str(ch.player) != "":
 			sub += "  -  %s" % ch.player
 		top.add_child(UI.lbl(sub.strip_edges(), 18, UI.DIM))
@@ -121,7 +124,10 @@ func refresh() -> void:
 			UI.btn("Libera", func(): app.net.release_char(id), 48),
 			UI.color_btn("Elimina", UI.RED, func(): app.confirm("Eliminare %s?" % ch.name, func(): st.delete_character(id)), 48),
 		])
-		var rows: Array = [top, info]
+		var prog: String = st.progress_view(ch).text
+		if st.level_by() == "tappe":
+			prog = "%s PE  -  %s" % [Rules.fmt_thousands(LevelUp.xp_of(ch)), prog]
+		var rows: Array = [top, UI.wrap_lbl(prog, 17, UI.DIM), info]
 		if str(ch.get("conditions", "")).strip_edges() != "":
 			rows.append(UI.wrap_lbl("Condizioni: " + str(ch.conditions), 18, UI.MAGIC))
 		var sl := _slots_row(ch)
@@ -137,8 +143,9 @@ func refresh() -> void:
 			rows.append(UI.wrap_lbl(Rules.defenses_text(ch), 18, UI.WARN))
 		if int(ch.get("lvl_ready", 0)) > int(ch.level):
 			rows.append(UI.hbox([UI.wrap_lbl("Può salire fino al %d° livello dal telefono" % int(ch.lvl_ready), 18, UI.ACCENT), UI.btn("Ritira il via", func(): st.grant_level([id], 0), 44)]))
-		elif LevelUp.level_for_xp(ch) > int(ch.level):
-			rows.append(UI.wrap_lbl("PE sufficienti per il %d° livello" % LevelUp.level_for_xp(ch), 18, UI.ACCENT))
+		elif st.level_by() == "pe" and LevelUp.level_for_xp(ch) > int(ch.level):
+			var to := LevelUp.level_for_xp(ch)
+			rows.append(UI.hbox([UI.wrap_lbl("PE sufficienti per il %d° livello" % to, 18, UI.ACCENT), UI.color_btn("Fai salire al %d°" % to, UI.ACCENT, func(): st.grant_level([id], to), 44)]))
 		if not ch.get("feats", []).is_empty():
 			actions.add_child(UI.btn("Privilegi (%d)" % ch.feats.size(), func(): LevelDialog.features(app, id), 48))
 		if int(ch.hp) <= 0:
@@ -547,3 +554,11 @@ func _spells_dialog(id: String) -> void:
 			app.state.update_character(id, {"spells": out})
 			app.close_modal(), UI.ACCENT],
 	], 900)
+
+
+## Only for campaigns with tappe: the others always use the XP.
+func _level_by() -> Control:
+	var st: GameState = app.state
+	if not st.has_tappe():
+		return UI.vbox([])
+	return UI.hbox([UI.lbl("Si sale con", 18, UI.DIM), UI.option(["Tappe", "PE"], 1 if st.level_by() == "pe" else 0, func(i: int): st.set_level_by(["tappe", "pe"][i]))], 8)

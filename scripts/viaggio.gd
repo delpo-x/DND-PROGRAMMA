@@ -268,7 +268,19 @@ static func set_counter(st, key: String, val: float) -> void:
 	st.touch()
 
 
-## Effects reached on a counter with thresholds (ombra, corruzione).
+## Counters a campaign adds to the usual ones: regole.contatori, each with
+## "chiave" and "nome"; regole[chiave].soglie works as for ombra. The names of
+## the journey's own fields are refused.
+static func extra_counters(st) -> Array:
+	var out: Array = []
+	for c in book(st).get("regole", {}).get("contatori", []):
+		if c is Dictionary and str(c.get("nome", "")) != "" and not str(c.get("chiave", "")) in ["", "casella",
+				"percorso", "tappe", "livello", "ombra", "corruzione", "giocati", "aperto"]:
+			out.append(c)
+	return out
+
+
+## Effects reached on a counter with thresholds (ombra, corruzione, the campaign's own).
 static func effects(st, key: String) -> Array:
 	var out: Array = []
 	for s in book(st).get("regole", {}).get(key, {}).get("soglie", []):

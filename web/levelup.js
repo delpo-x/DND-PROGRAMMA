@@ -143,6 +143,14 @@
           b.onclick = show;
         });
         if (!can && open() && !done) hide();
+        var p = m.progress, box = $('lvlProg');
+        if (box) {
+          box.classList.toggle('hidden', !p);
+          if (p) {
+            box.querySelector('span').textContent = p.text;
+            box.querySelector('i').style.width = Math.round(p.part * 100) + '%';
+          }
+        }
       },
       onPlan: function (p) {
         waiting = false;

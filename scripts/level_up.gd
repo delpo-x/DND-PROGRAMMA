@@ -88,6 +88,18 @@ static func level_for_xp(ch: Dictionary) -> int:
 	return maxi(lv, int(ch.get("level", 1)))
 
 
+## Experience points of a character. A sheet that starts at a higher level, or
+## that climbed by tappe, has at least the points of its level.
+static func xp_of(ch: Dictionary) -> int:
+	return maxi(int(ch.get("xp", 0)), int(XP[clampi(int(ch.get("level", 1)), 1, XP.size()) - 1]))
+
+
+## Points of the next level, -1 at the top.
+static func xp_next(ch: Dictionary) -> int:
+	var lv := level_for_xp(ch)
+	return int(XP[lv]) if lv < XP.size() else -1
+
+
 ## Limited uses that come from features of class and subclass, in the format of
 ## Rules.class_resources.
 static func resources(ch: Dictionary) -> Array:
