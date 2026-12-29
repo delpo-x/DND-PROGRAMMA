@@ -281,6 +281,18 @@ variant: [key, label, speed in metres, attacks "name|melee/range in metres|dice|
  other note, resist, immune, change to the hit points]
 ```
 
+## Griglia del viaggio (scripts/viaggio.gd)
+
+```text
+"griglia" in dati/campagna.json says where the squares are on
+mappe/mappa-master.jpg, in pixels: larghezza and altezza (the picture),
+righe [first, last], colonne [first, last].
+
+Equal squares: margine (left and top edge) and lato_casella (the side).
+Squares of different sizes: linee_x and linee_y, every grid line in order,
+one more than the columns and the rows. They win over margine and lato_casella.
+```
+
 ## Aree sulla mappa (scripts/zones.gd)
 
 ```text

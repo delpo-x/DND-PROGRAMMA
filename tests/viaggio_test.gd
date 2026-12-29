@@ -88,6 +88,13 @@ func _init() -> void:
 	check("cell_at", Viaggio.cell_at(st, Vector2(170, 60)) == "2·2", Viaggio.cell_at(st, Vector2(170, 60)))
 	check("cell_at outside", Viaggio.cell_at(st, Vector2(10, 10)) == "")
 	check("cell_rect", Viaggio.cell_rect(st, "3·1") == Rect2(50, 150, 100, 100), Viaggio.cell_rect(st, "3·1"))
+	var uneven: Dictionary = Viaggio.book(st).griglia
+	uneven["linee_x"] = [10, 40, 100, 120]
+	uneven["linee_y"] = [5, 25, 90]
+	check("uneven squares", Viaggio.cell_rect(st, "3·2") == Rect2(40, 25, 60, 65), Viaggio.cell_rect(st, "3·2"))
+	check("uneven cell_at", Viaggio.cell_at(st, Vector2(39, 24)) == "2·1" and Viaggio.cell_at(st, Vector2(121, 24)) == "")
+	uneven.erase("linee_x")
+	uneven.erase("linee_y")
 	check("neighbours", Viaggio.neighbours(st, "2·1") == ["2·2", "3·1"])
 	check("event_at", str(Viaggio.event_at(st, "2·2").titolo) == "Il ponte")
 

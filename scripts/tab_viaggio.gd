@@ -9,6 +9,8 @@ var split: HSplitContainer
 var world: WorldMap
 var panel: VBoxContainer
 var empty_box: VBoxContainer
+var world_scroll: ScrollContainer
+var zoom := 2.5
 var _sig := ""
 
 
@@ -29,7 +31,6 @@ class WorldMap extends Control:
 			return
 		var st = tab.app.state
 		var f := scale_f()
-		custom_minimum_size.y = tex.get_height() * f
 		draw_texture_rect(tex, Rect2(Vector2.ZERO, Vector2(tex.get_width(), tex.get_height()) * f), false)
 		var v: Dictionary = Viaggio.state(st)
 		for c in v.giocati:
@@ -71,15 +72,45 @@ func setup(a) -> void:
 	add_child(split)
 	world = WorldMap.new()
 	world.tab = self
-	world.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var ws := UI.scroll(world)
-	ws.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ws.size_flags_stretch_ratio = 1.1
-	split.add_child(ws)
+	world_scroll = UI.scroll(world)
+	world_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	world_scroll.resized.connect(fit_world)
+	var bar := UI.flow([UI.btn("Più piccola", _zoom_by.bind(-0.5), 48), UI.btn("Più grande", _zoom_by.bind(0.5), 48),
+		UI.btn("Dove siamo", center_world, 48)], 8)
+	var left := UI.vbox([bar, world_scroll], 6)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.1
+	split.add_child(left)
 	panel = UI.vbox([], 8)
 	var ps := UI.scroll(panel)
 	ps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.add_child(ps)
+
+
+## Size of the world picture: the width of its frame times the zoom.
+func fit_world() -> void:
+	if world.tex == null:
+		return
+	var w := maxf(world_scroll.size.x * zoom, 1.0)
+	world.custom_minimum_size = Vector2(w, w * world.tex.get_height() / world.tex.get_width())
+	world.queue_redraw()
+
+
+func _zoom_by(step: float) -> void:
+	zoom = clampf(zoom + step, 1.0, 4.0)
+	center_world()
+
+
+## Scrolls the picture to the square the party is on.
+func center_world() -> void:
+	fit_world()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var r: Rect2 = Viaggio.cell_rect(app.state, str(Viaggio.state(app.state).casella))
+	var at := r.get_center() * world.scale_f() - world_scroll.size / 2.0
+	world_scroll.scroll_horizontal = int(at.x)
+	world_scroll.scroll_vertical = int(at.y)
 
 
 func refresh() -> void:
@@ -96,6 +127,7 @@ func refresh() -> void:
 		world.tex_id = tex_id
 		var img := Image.load_from_file(Viaggio.dir_of(tex_id) + "/mondo.jpg")
 		world.tex = ImageTexture.create_from_image(img) if img else null
+		center_world()
 	world.queue_redraw()
 	var v: Dictionary = Viaggio.state(st)
 	var sig := JSON.stringify([v, st.data.get("viaggio_lettura", {}), st.characters().size()])

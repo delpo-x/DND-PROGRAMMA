@@ -197,25 +197,48 @@ static func event_at(st, cell: String) -> Dictionary:
 	return book(st).get("eventi", {}).get(str(c.get("evento", c.get("codice", ""))), {})
 
 
+## Grid lines along one axis. "linee_x" / "linee_y" list them in pixels when the squares
+## have different sizes; otherwise they come from the margin and the side.
+static func _lines(g: Dictionary, key: String, span: String) -> Array:
+	var l: Array = g.get(key, [])
+	if l.size() > 1:
+		return l
+	var side := float(g.get("lato_casella", 150))
+	var ends: Array = g.get(span, [1, 99])
+	var out: Array = []
+	for i in int(ends[-1]) - int(ends[0]) + 2:
+		out.append(float(g.get("margine", 50)) + i * side)
+	return out
+
+
+static func _band(lines: Array, v: float) -> int:
+	for i in lines.size() - 1:
+		if v >= float(lines[i]) and v < float(lines[i + 1]):
+			return i
+	return -99
+
+
 ## Square of a map point in the world picture, "" outside the grid.
 static func cell_at(st, px: Vector2) -> String:
 	var g: Dictionary = book(st).get("griglia", {})
-	var side := float(g.get("lato_casella", 150))
-	var col := int(floor((px.x - float(g.get("margine", 50))) / side)) + 1
-	var row := int(floor((px.y - float(g.get("margine", 50))) / side)) + int(g.get("righe", [2])[0])
+	var col := _band(_lines(g, "linee_x", "colonne"), px.x) + 1
+	var row := _band(_lines(g, "linee_y", "righe"), px.y) + int(g.get("righe", [2])[0])
 	var key := "%d·%d" % [row, col]
 	return key if book(st).get("caselle", {}).has(key) else ""
 
 
 static func cell_rect(st, cell: String) -> Rect2:
 	var g: Dictionary = book(st).get("griglia", {})
-	var side := float(g.get("lato_casella", 150))
 	var p := cell.split("·")
 	if p.size() != 2:
 		return Rect2()
-	var x := float(g.get("margine", 50)) + (int(p[1]) - 1) * side
-	var y := float(g.get("margine", 50)) + (int(p[0]) - int(g.get("righe", [2])[0])) * side
-	return Rect2(x, y, side, side)
+	var xs := _lines(g, "linee_x", "colonne")
+	var ys := _lines(g, "linee_y", "righe")
+	var c := int(p[1]) - 1
+	var r := int(p[0]) - int(g.get("righe", [2])[0])
+	if c < 0 or r < 0 or c + 1 >= xs.size() or r + 1 >= ys.size():
+		return Rect2()
+	return Rect2(float(xs[c]), float(ys[r]), float(xs[c + 1]) - float(xs[c]), float(ys[r + 1]) - float(ys[r]))
 
 
 # Actions
