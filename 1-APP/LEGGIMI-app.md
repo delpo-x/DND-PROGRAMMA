@@ -297,7 +297,7 @@ Se il telefono è impostato per ridurre le animazioni, gli effetti in movimento 
 
 ## Dal Manuale dei Mostri
 
-Nel Bestiario il menu "Dal Manuale dei Mostri" compila il modulo con 29 creature pronte secondo le regole 2024 (valori SRD 5.2; l'orco, che nel 2024 non ha una scheda da mostro, resta con i valori 2014): CA, PF, iniziativa, grado di sfida, PE e un promemoria degli attacchi. I PE dei mostri sconfitti finiscono nel totale del gruppo a fine combattimento.
+Nel Bestiario il menu "Dal Manuale dei Mostri" compila il modulo con 29 creature pronte secondo le regole 2024 (valori SRD 5.2; l'orco, che nel 2024 non ha una scheda da mostro, resta con i valori 2014): CA, PF, iniziativa, grado di sfida, PE e un promemoria degli attacchi. I PE dei mostri sconfitti finiscono nel totale del gruppo a fine combattimento, divisi in parti uguali. «Termina combattimento» li mostra prima di chiudere e chiede quali nemici ancora in piedi sono stati **superati senza ucciderli** (fuggiti, arresi, ingannati, risparmiati): anche quelli danno i loro PE.
 
 Dopo queste ci sono circa 340 creature del Monster Manual 2014, per uso personale: mostri dalla A alla Z, i draghi cromatici e metallici in tutte e quattro le età, demoni, diavoli, animali e PNG. Nome (in inglese, come nel manuale), tipo, grado di sfida e una nota di gioco vengono da riassunti; CA, PF, iniziativa, attacchi e soffio dei draghi sono **stime ricavate dal grado di sfida**, non i valori del libro, e ogni nota lo ricorda. Vanno bene per un incontro improvvisato: per un boss importante correggi i numeri con il manuale in "Modifica". I draghi sono già immuni al danno del loro soffio.
 
@@ -336,6 +336,10 @@ La casella **Cerca** accanto al menu filtra la lista: scrivi parte del nome o de
 ## Passaggio di livello
 
 Le dodici classi del Manuale del Giocatore 2024, con quattro sottoclassi ciascuna, dal 1° al 20° livello.
+
+**Quando si sale.** Di norma con i **PE**: nella scheda Giocatori ogni personaggio ha la sua riga («PE 250 / 300 per il 3°»), e la stessa cosa, con una barra, è nella scheda sul telefono. Quando i PE bastano, dopo un combattimento o dopo «Assegna PE», l'app chiede se far salire il gruppo; rispondendo «Più tardi» resta il pulsante accanto al personaggio. Un eroe creato già a livello alto parte dal minimo di PE del suo livello. In Dnd The Game il via libera arriva da solo.
+
+Una campagna Viaggio con le sue tappe sale invece con le **tappe**. Nella scheda Giocatori si può passare ai PE: vale un solo sistema alla volta, l'altro continua a contare ma non fa salire nessuno.
 
 1. Nella scheda *Giocatori* il master preme **Fai salire il gruppo**, sceglie chi sale e fino a quale livello. Quando i PE assegnati bastano per un livello in più compare un avviso, ma il via lo dà sempre il master.
 2. Sul telefono compare il pulsante dorato **Sali al … livello**. Il giocatore risponde a una domanda per pagina: classe (anche una seconda), punti ferita (media, tiro del programma o dado vero), sottoclasse, aumento di caratteristica o talento, stile, manovre, suppliche, metamagia, incantesimi nuovi e sostituiti. Compaiono solo le scelte permesse; quelle bloccate dicono perché.
@@ -400,11 +404,11 @@ Scheda **Messaggi** del master. Il numero accanto al nome dice quanti messaggi s
 Per le campagne fatte di una mappa del mondo a caselle, con un evento per casella. Si importano da Campagne, «Importa campagna da file», scegliendo lo zip della campagna invece del JSON. Lo zip contiene `*.dndtavolo.json`, `dati/campagna.json`, `dati/stato-iniziale.json`, `mappe/mappa-master.jpg` e `mappe/giocatori/*.png` (o `.jpg`). L'app copia mappe e dati del libro in una cartella sua: nella campagna salvata resta solo l'avanzamento.
 
 - **Mappa del mondo** (solo sul tablet del master, ai telefoni non arriva): tocchi una casella e a destra si apre il suo evento. In verde la casella del gruppo, in blu le vicine, in oro il percorso fatto, scurite quelle già giocate.
-- **Contatori** in alto: Ombra (0–12), tappe, livello, Corruzione, scaglione con il bonus alle CD. Sotto compaiono gli effetti delle soglie raggiunte.
+- **Contatori** in alto: Ombra (0–12), tappe, livello, Corruzione, gli eventuali contatori propri della campagna (`regole.contatori`, ognuno con `chiave` e `nome`), scaglione con il bonus alle CD. Li vede solo il master. Sotto compaiono gli effetti delle soglie raggiunte.
 - **Evento**: riquadro (obiettivo, PNG, segreto, fine), testo da leggere con «Leggi allo schermo» (compare sullo schermo condiviso finché non lo togli), prove come pulsanti che arrivano ai telefoni con la CD già aumentata dello scaglione, piste e rimandi ad altre caselle.
 - **Prepara scontro** (un pulsante per ogni momento della scena): copia dal bestiario della campagna i nemici della tabella delle minacce per lo scaglione, apre la mappa dello scontro con **muri, ripari, vuoti e terreno difficile già segnati** e mette i segnalini. Le scritte sui luoghi le vede solo il master, e ai telefoni arriva il nome del posto, non il titolo della scena; i nemici in più restano fuori mappa per le ondate. I nomi che non trova nel bestiario li elenca, da aggiungere a mano.
 - **Aggiornare solo le mappe**: uno zip con `dati/mappe.json` e `mappe/giocatori/`, importato con la campagna aperta, cambia mappe e terreno e lascia intatto l'avanzamento. Una mappa può anche dire se è in penombra o al buio (`luce`) e dove sono le torce (`luci`).
-- **Chiudi evento** aggiunge le tappe (anche mezze) e segna giocate tutte le caselle con lo stesso evento; se bastano per un livello in più l'app chiede se alzarlo. Poi si apre "Fai salire il gruppo", già impostato sul livello nuovo (vedi *Passaggio di livello*).
+- **Chiudi evento** aggiunge le tappe (anche mezze) e segna giocate tutte le caselle con lo stesso evento; se bastano per un livello in più l'app chiede se alzarlo (solo quando si sale con le tappe). Poi si apre "Fai salire il gruppo", già impostato sul livello nuovo (vedi *Passaggio di livello*).
 - Il repository è pubblico: le campagne con i loro segreti non vanno messe qui, si importano dal file sul tablet.
 
 ## Pannello del turno (Iniziativa)
