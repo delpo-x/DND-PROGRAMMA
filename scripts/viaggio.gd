@@ -1,9 +1,7 @@
 class_name Viaggio
 extends RefCounted
-## "Viaggio" campaigns: a world map of squares, one event per square, counters
-## (Ombra, tappe, level, Corruzione). The book data and the pictures come from
-## one zip and stay in user://viaggi/<campaign id>/, never in the campaign
-## save; the campaign keeps only the progress in data.viaggio.
+## "Viaggio" campaigns: a world map with one event per square, and counters.
+## Book and pictures stay in user://viaggi/<campaign id>/; the save keeps only the progress (data.viaggio).
 
 const ROOT := "user://viaggi"
 
@@ -38,11 +36,8 @@ static func state(st) -> Dictionary:
 	return st.data.viaggio
 
 
-# ------------------------------------------------------------------ import
-## Imports a "Campagna per app" zip: the campaign JSON becomes a new campaign,
-## the book and the pictures are copied next to it. Returns the campaign name
-## or an error starting with "!". A zip with dati/mappe.json instead of the
-## campaign only renews the battle maps of the open one (progress untouched).
+## Imports a "Campagna per app" zip. Returns the campaign name or an error starting with "!".
+## A zip with dati/mappe.json instead of the campaign only renews the maps of the open one.
 static func import_zip(st, bytes: PackedByteArray) -> String:
 	var tmp := "user://_import_viaggio.zip"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -151,7 +146,7 @@ static func _save(path: String, bytes: PackedByteArray) -> void:
 		f.close()
 
 
-# ------------------------------------------------------------------ rules
+# Rules
 static func tier(st) -> Dictionary:
 	var lv := int(state(st).livello)
 	var sc: Array = book(st).get("regole", {}).get("scaglioni", [])
@@ -223,7 +218,7 @@ static func cell_rect(st, cell: String) -> Rect2:
 	return Rect2(x, y, side, side)
 
 
-# ------------------------------------------------------------------ actions
+# Actions
 static func open_cell(st, cell: String) -> void:
 	state(st).aperto = cell
 	st.touch()
@@ -238,9 +233,8 @@ static func move_to(st, cell: String) -> void:
 	st.touch()
 
 
-## Closes the event of the square: adds its tappe once, and marks every
-## square with the same event (it is played once). Returns the level the
-## tappe now reach (higher than the current one means the party may level up).
+## Closes the event of the square, once for all the squares that share it, and adds its tappe.
+## Returns the level the tappe now reach (higher than the current one: the party may level up).
 static func close_event(st, cell: String) -> int:
 	var v := state(st)
 	var ev := event_at(st, cell)
@@ -268,9 +262,8 @@ static func set_counter(st, key: String, val: float) -> void:
 	st.touch()
 
 
-## Counters a campaign adds to the usual ones: regole.contatori, each with
-## "chiave" and "nome"; regole[chiave].soglie works as for ombra. The names of
-## the journey's own fields are refused.
+## Extra counters of a campaign: regole.contatori, each with "chiave" and "nome", thresholds as for ombra.
+## The names of the journey's own fields are refused.
 static func extra_counters(st) -> Array:
 	var out: Array = []
 	for c in book(st).get("regole", {}).get("contatori", []):
@@ -308,10 +301,8 @@ static func read_to_screen(st, title: String, text: String) -> void:
 	st.touch()
 
 
-# ------------------------------------------------------------------ fight
 ## "1 Capitano hobgoblin, 14 Goblin" -> [[1, "Capitano hobgoblin"], [14, "Goblin"]].
-## "Troll e 2 Ogre" are two groups; text after ":" and "(...)" are notes;
-## "Nazgûl o Khamûl" takes the first; "Solo presenza..." is no fight at all.
+## Text after ":" and in brackets is a note; "Nazgûl o Khamûl" takes the first; "Solo presenza..." is no fight.
 static func parse_threat(s: String) -> Array:
 	var out: Array = []
 	if s.strip_edges().begins_with("Solo "):
@@ -350,10 +341,8 @@ static func _stems(n: String) -> Array:
 	return out
 
 
-## Campaign monster that best matches a name from the book: every word of the
-## name must be in the monster's ("Capitani Uruk" -> "Capitano Uruk"); a word
-## of the threat table (context, "Goblin") breaks ties ("Capitani" ->
-## "Capitano hobgoblin"). {} when none fits.
+## Every word of the name must be in the monster's ("Capitani Uruk" -> "Capitano Uruk").
+## A word of the threat table (context) breaks ties. {} when none fits.
 static func template_for(st, name: String, context := "") -> Dictionary:
 	var q := _stems(name)
 	var ctx := _stems(context)
@@ -397,10 +386,8 @@ static func fights(st, ev: Dictionary) -> Array:
 	return book(st).get("combattimenti", []).filter(func(c): return str(c.get("codice", "")) == str(ev.get("codice", "")))
 
 
-## Terrain that comes with the picture: {"muri", "ripari", "alti", "vuoti",
-## "difficili", "luci"}, lists of "x,y" squares (see MapSight for what each one
-## does), "porte", "porte_chiave" and "porte_segrete" (MapDoor), and "luce":
-## "penombra" or "buio".
+## Terrain that comes with the picture: "muri", "ripari", "alti", "vuoti", "difficili", "luci" and the doors
+## "porte", "porte_chiave", "porte_segrete", all lists of "x,y"; "luce": "penombra" or "buio".
 static func apply_terrain(mp: Dictionary, t: Dictionary) -> void:
 	var n := GameState.map_size(mp)
 	var on := func(l) -> Array:
@@ -422,9 +409,8 @@ static func apply_terrain(mp: Dictionary, t: Dictionary) -> void:
 	mp["lights"] = on.call(t.get("luci", [])).map(func(k): return {"x": int(str(k).split(",")[0]), "y": int(str(k).split(",")[1]), "b": 4, "d": 4})
 
 
-## Copies the monsters of the threats, opens the battle map (the first of the
-## event, or the given one) with its walls and cover, and places enemies and
-## characters. Returns a short report for the master.
+## Copies the monsters of the threats, opens the battle map with walls and cover, places everybody.
+## Returns a short report for the master.
 static func prepare_fight(st, ev: Dictionary, fight := {}) -> String:
 	if fight.is_empty():
 		var all := fights(st, ev)

@@ -1,8 +1,7 @@
 class_name CombatUI
 extends RefCounted
-## Damage button shared by the Bestiary and Initiative tabs. For a creature
-## with resistances, vulnerabilities or immunities it opens a menu of damage
-## types, so the right multiplier is applied.
+## Damage button of Bestiary and Initiative. With resistances, vulnerabilities or immunities
+## it opens a menu of damage types, so the right multiplier is applied.
 
 
 static func damage_btn(app, id: String, amount: Callable, h := 52) -> Button:

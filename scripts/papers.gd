@@ -1,12 +1,5 @@
 class_name Papers
-## What the master puts in the players' hands: sheets (a picture, a text or
-## both) shown to everybody or to some characters, and private messages with a
-## single player. In the campaign:
-##   handouts  [{id, title, text, file, w, h, to, screen, seen, at}]
-##             to: character ids, "*" = everybody; screen: also on the shared
-##             screen; seen: who has closed it; at: order in which they were shown
-##   whispers  {character id: {l: [{m, x, t}], master, player}}
-##             m: written by the master; master, player: still to be read
+## Sheets shown to the players and private messages. Keys of handouts and whispers: docs/DATI.md.
 ## Undo leaves both alone (GameState.undo).
 
 const DIR := "user://fogli"
@@ -31,7 +24,7 @@ static func find(st, id: String) -> Dictionary:
 	return {}
 
 
-# -------------------------------------------------------------------- sheets
+# Sheets
 static func add(st, title: String, text: String, img: Image = null) -> Dictionary:
 	var h := {"id": st.new_id("f"), "title": "", "text": "", "file": "", "w": 0, "h": 0, "to": [], "screen": false, "seen": [], "at": 0}
 	if not _fill(st, h, title, text, img):
@@ -183,7 +176,7 @@ static func seen(st, char_id: String, id: String) -> void:
 		st.touch_quiet()
 
 
-# ------------------------------------------------------------------ messages
+# Messages
 static func thread(st, char_id: String) -> Dictionary:
 	return st.data.get("whispers", {}).get(char_id, {"l": [], "master": 0, "player": 0})
 

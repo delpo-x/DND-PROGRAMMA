@@ -1,14 +1,6 @@
 class_name MapSight
-## Walls and cover on the battle map. A map keeps lists of "x,y" squares:
-##   blocked  nobody walks through (walls, furniture, deep water)
-##   walls    also stop sight, shots and spells (total cover)
-##   low      furniture, rocks, crates: shots pass, with half cover
-##   tall     trees, pillars: shots pass, with three-quarters cover
-## A square only in `blocked` (a chasm, deep water) stops steps and nothing else.
-## Cover follows the grid rule of the Dungeon Master's Guide: from the best
-## corner of the attacker's square, lines to the four corners of the target's.
-## web/mapview.js repeats lit() for the phones: tests/measure_cases.json keeps
-## the two together.
+## Walls and cover, with the corner-to-corner rule of the Dungeon Master's Guide. Map lists: docs/DATI.md.
+## web/mapview.js repeats lit(); tests/measure_cases.json keeps the two together.
 
 const TOTAL := 99
 const IN := 0.05  # the corners are taken just inside their square

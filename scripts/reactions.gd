@@ -1,17 +1,6 @@
 class_name Reactions
-## Reactions outside one's own turn: Shield, Uncanny Dodge, Deflect Attacks,
-## Counterspell, Hellish Rebuke and the characters' opportunity attacks.
-##
-## A monster's action goes through act(). It is first tried on a copy of the
-## session: when a reaction of a character would change the outcome, the game
-## stops and asks (st.react_ask); the answer comes from the phone, from the
-## master or from a timeout. The action is then resolved with the same dice.
-## With nobody to ask everything happens at once, inside act().
-##
-## Things waiting are kept in st.react_queue, in order:
-##   {kind "act", actor, action, targets, opts, done, asked, pre}
-##   {kind "offer", ref, title, text, acts: [action], target, free}
-##   {kind "call", done}
+## Reactions outside one's own turn. act() tries a monster's action on a copy of the session: when a reaction
+## would change it, the game asks (st.react_ask) and then resolves with the same dice. Queue: docs/DATI.md.
 
 const SPELL_RANGE := 18.0  # Counterspell and Hellish Rebuke, in metres
 const BLOWS := ["Contundente", "Perforante", "Tagliente"]
@@ -77,7 +66,7 @@ static func ready(st, ref: String) -> bool:
 	return not GameState.INCAPACITATING.any(func(c): return Actions.has_cond(e, c))
 
 
-# ------------------------------------------------------------------- queue
+# Queue
 static func _pump(st) -> void:
 	if st.react_busy:
 		return  # called from inside: the loop below goes on
@@ -153,7 +142,7 @@ static func view(st, ref: String) -> Dictionary:
 		"options": q.options.map(func(o): return {"key": o.key, "name": o.name, "info": o.info})}
 
 
-# --------------------------------------------------------- a monster's action
+# A monster's action
 static func _run(st, it: Dictionary) -> void:
 	var actor: Dictionary = st.find_entity(str(it.actor))
 	if bool(st.ini().active) and (actor.is_empty() or int(actor.get("hp", 0)) <= 0
@@ -344,7 +333,7 @@ static func _use(st, it: Dictionary, ref: String, o: Dictionary) -> void:
 		it.pre.append("%s: l'incantesimo svanisce" % it.action.name)
 
 
-# --------------------------------------------------------------- afterwards
+# Afterwards
 ## Whoever was hurt may answer with Hellish Rebuke.
 static func _rebukes(st, it: Dictionary, before: Dictionary) -> void:
 	for ref in before:

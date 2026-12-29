@@ -55,9 +55,8 @@
     this.ws = null; this.timer = 0; this.tokenKey = role === 'screen' ? 'dnd_tavolo_screen' : (role === 'spectator' ? 'dnd_tavolo_spect' : 'dnd_tavolo_token');
     this.lastRx = Date.now(); this.hiddenAt = 0;
     var self = this;
-    // iPhone: with the screen locked or the app in the background Safari stops
-    // the page, and on return the WebSocket often still looks open but is dead
-    // (what is sent is lost without errors). After a pause it is replaced.
+    // iPhone: after a pause in the background the WebSocket still looks open but is dead,
+    // and what is sent is lost without errors. It is replaced.
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { self.hiddenAt = Date.now(); return; }
       if (self.hiddenAt && Date.now() - self.hiddenAt > 4000) self.connect(); else self.ensure();
@@ -84,9 +83,8 @@
     var port = Number(location.port || (sec ? 443 : 80)) + 1;
     return (sec ? 'wss://' : 'ws://') + location.hostname + ':' + port + '/';
   };
-  // Secure page (the one with the microphone): if the secure connection fails
-  // before ever opening, the browser has not accepted the certificate of the
-  // connection port yet. A banner leads there once.
+  // If the secure connection fails before ever opening, the browser has not accepted the certificate
+  // of the connection port yet. A banner leads there once.
   Link.prototype.certHelp = function () {
     if (location.protocol !== 'https:' || this.opened || document.getElementById('certHelp')) return;
     var port = Number(location.port || 443) + 1;
@@ -178,8 +176,8 @@
     out += '<span class="formula">' + esc(e.formula || '') + (e.mod_hidden ? ' <span class="dim">(mod. nascosto)</span>' : '') + '</span> ';
     out += dice + ' <b class="total">= ' + e.total + '</b>';
     if (e.manual) out += ' <span class="realdice">dadi veri</span>';
-    if (e.outcome === 'success') out += ' <span class="ok">RIUSCITA</span>';
-    if (e.outcome === 'fail') out += ' <span class="ko">FALLITA</span>';
+    if (e.outcome === 'success') out += ' <span class="ok">Riuscita</span>';
+    if (e.outcome === 'fail') out += ' <span class="ko">Fallita</span>';
     if (e.nat === 20) out += ' <span class="nat20t">20 naturale!</span>';
     if (e.nat === 1) out += ' <span class="nat1t">1 naturale</span>';
     return out;
@@ -261,12 +259,12 @@
     restart(el, 'show');
   }
   // Ritratto piccolo per le liste (vuoto se non c'e' un'immagine).
-  function avatar(img) { return img ? '<img class="av" src="/img/' + esc(img) + '.jpg" alt="" loading="lazy">' : ''; }
+  function avatar(img) { return img ? '<img class="av" src="/img/' + esc(img) + '.jpg" alt="" width="44" height="44" loading="lazy">' : ''; }
 
-  // Narrator voice: the master's PC sends each spoken sentence as a WAV
-  // (/voce/<file>); this plays them in order. Browsers only allow sound
-  // after a tap, so the button both switches the voice and unlocks it.
-  function NarratorVoice(key, defaultOn) {
+  // The master's PC sends each spoken sentence as a WAV (/voce/<file>), played here in order.
+  // Browsers allow sound only after a tap, so the button both switches the voice and unlocks it.
+  // host: where the button goes; without it the page switches the voice itself, with set().
+  function NarratorVoice(key, defaultOn, host) {
     var self = this;
     this.key = key;
     var saved = store(key);
@@ -280,20 +278,26 @@
     b.type = 'button';
     b.className = 'voicebtn';
     b.addEventListener('click', function () {
-      if (self.unlocked) { self.on = !self.on; store(self.key, self.on ? '1' : '0'); }
-      else { self.unlocked = true; self.on = true; store(self.key, '1'); self.audio.play().catch(function () {}); }
-      if (!self.on) { self.queue = []; self.audio.pause(); }
-      self.paint();
+      self.set(self.unlocked ? !self.on : true);
     });
     this.btn = b;
-    document.body.appendChild(b);
+    if (host) { b.classList.add('hidden'); host.appendChild(b); }
     this.paint();
   }
+  NarratorVoice.prototype.set = function (on) {
+    if (!this.unlocked) { this.unlocked = true; this.audio.play().catch(function () {}); }
+    this.on = on;
+    store(this.key, on ? '1' : '0');
+    if (!on) { this.queue = []; this.audio.pause(); }
+    this.paint();
+  };
+  // only the game with the computer as master has a voice to send
+  NarratorVoice.prototype.available = function (yes) { this.btn.classList.toggle('hidden', !yes); };
   NarratorVoice.prototype.paint = function () {
     var live = this.on && this.unlocked;
-    this.btn.textContent = live ? '🔊 Voce' : (this.on ? '🔈 Tocca per la voce' : '🔇 Voce');
+    this.btn.textContent = live ? 'Voce accesa' : (this.on ? 'Tocca per la voce' : 'Voce spenta');
     this.btn.setAttribute('aria-pressed', live ? 'true' : 'false');
-    this.btn.setAttribute('aria-label', live ? 'Voce del narratore attiva: tocca per spegnerla' : 'Accendi la voce del narratore');
+    this.btn.setAttribute('aria-label', this.btn.textContent + ': voce del narratore');
   };
   NarratorVoice.prototype.add = function (file) {
     if (!this.on || !this.unlocked || !/^v[0-9]+_[0-9]+\.wav$/.test(String(file))) return;
@@ -315,15 +319,8 @@
   };
 })(window);
 
-/* Accessibilita' (WCAG 2.2 AA) per le pagine Giocatore e Schermo condiviso.
-   Le pagine costruiscono molto HTML al volo: invece di ripetere gli attributi
-   in ogni punto, un osservatore li completa quando il contenuto cambia.
-   - campi senza nome accessibile: prendono il testo dell'etichetta vicina;
-   - pulsanti di scelta (.seg, schede in basso): aria-pressed / aria-current;
-   - finestre (.modal): ruolo dialog, fuoco sul primo comando all'apertura,
-     ritorno del fuoco alla chiusura, Esc per chiudere quando c'e' "Annulla";
-   - icone SVG decorative nascoste ai lettori di schermo;
-   - avvisi (toast, risultato dei dadi, banner del turno) annunciati. */
+/* L'HTML nasce al volo: un osservatore aggiunge nomi, ruoli e stati quando il contenuto cambia.
+   Nelle finestre Esc chiude, Tab resta dentro e il fuoco torna a chi le ha aperte. */
 (function () {
   'use strict';
   var LIVE = { toast: 'status', result: 'status', banner: 'status', turnFx: 'status', lastRoll: 'status' };
@@ -371,13 +368,25 @@
       if (b.classList.contains('sel')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
   }
-  var lastFocus = null;
+  function focusable(m) {
+    return [].slice.call(m.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]')).filter(function (e) { return e.offsetParent !== null; });
+  }
+  function topModal() { return [].slice.call(document.querySelectorAll('.modal:not(.hidden)')).sort(function (a, b) { return (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0); }).pop(); }
+  // Tab stays inside the open window
+  function trap(ev, m) {
+    var f = focusable(m), at = document.activeElement;
+    if (!f.length) { ev.preventDefault(); return; }
+    var first = f[0], last = f[f.length - 1];
+    if (!m.contains(at)) { ev.preventDefault(); first.focus(); }
+    else if (ev.shiftKey && at === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && at === last) { ev.preventDefault(); first.focus(); }
+  }
   function modal(m) {
     if (!m.getAttribute('role')) { m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); }
     var open = !m.classList.contains('hidden');
     if (open && !m._a11yOpen) {
       m._a11yOpen = true;
-      lastFocus = document.activeElement;
+      m._back = document.activeElement;
       var h = m.querySelector('h2, h3, .lbl, b');
       if (h && h.textContent.trim()) m.setAttribute('aria-label', h.textContent.trim().slice(0, 80));
       setTimeout(function () {
@@ -386,7 +395,7 @@
       }, 30);
     } else if (!open && m._a11yOpen) {
       m._a11yOpen = false;
-      if (lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+      if (m._back && m._back !== document.body && document.contains(m._back)) m._back.focus({ preventScroll: true });
     }
   }
   function live() {
@@ -416,9 +425,10 @@
     new MutationObserver(later).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'disabled'] });
     // Esc chiude la finestra aperta se ha un comando per annullare
     document.addEventListener('keydown', function (ev) {
-      if (ev.key !== 'Escape') return;
-      var m = [].slice.call(document.querySelectorAll('.modal:not(.hidden)')).pop();  // the one on top
+      if (ev.key !== 'Escape' && ev.key !== 'Tab') return;
+      var m = topModal();
       if (!m) return;
+      if (ev.key === 'Tab') { trap(ev, m); return; }
       var c = [].slice.call(m.querySelectorAll('button')).filter(function (b) { return /annulla|chiudi|più tardi|piu' tardi|dopo/i.test(b.textContent); })[0];
       if (c) { c.click(); ev.preventDefault(); }
     });

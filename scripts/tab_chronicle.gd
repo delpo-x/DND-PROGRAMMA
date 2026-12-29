@@ -1,9 +1,6 @@
 extends VBoxContainer
-## Campaign chronicle: a diary of everything that happened, grouped by
-## session. The app writes most lines by itself (sessions, fights, falls,
-## defeats, quests, memorable rolls, rests, experience); the master adds
-## events, NPCs, places, loot and notes. Nothing is ever deleted: lines can
-## only be edited or hidden from the players.
+## Diary of the campaign by session: the app writes most lines, the master adds events, NPCs, places, loot.
+## Nothing is deleted: lines can only be edited or hidden from the players.
 
 var app
 var cat_add: OptionButton
@@ -135,7 +132,7 @@ func _fill() -> void:
 
 func _row(e: Dictionary) -> Control:
 	var col: Color = CAT_COLORS.get(e.cat, UI.TEXT)
-	var chip := UI.lbl(str(GameState.CHRONICLE_CATS.get(e.cat, e.cat)).to_upper(), 13, col)
+	var chip := UI.lbl(str(GameState.CHRONICLE_CATS.get(e.cat, e.cat)), 13, col)
 	chip.custom_minimum_size = Vector2(150, 0)
 	var time := UI.lbl(str(e.t).substr(11, 5), 15, UI.DIM)
 	time.custom_minimum_size = Vector2(52, 0)
@@ -145,8 +142,8 @@ func _row(e: Dictionary) -> Control:
 	if not bool(e.get("public", true)):
 		row.add_child(UI.lbl("solo master", 14, UI.RED))
 	var id: String = e.id
-	row.add_child(UI.btn("Mostra" if not bool(e.get("public", true)) else "Nascondi", func(): app.state.chronicle_update(id, {"public": not bool(e.get("public", true))}), 40))
-	row.add_child(UI.btn("Modifica", _edit.bind(e), 40))
+	row.add_child(UI.btn("Mostra" if not bool(e.get("public", true)) else "Nascondi", func(): app.state.chronicle_update(id, {"public": not bool(e.get("public", true))}), 44))
+	row.add_child(UI.btn("Modifica", _edit.bind(e), 44))
 	var c := UI.card(row, UI.PANEL.lerp(col, 0.06), 8)
 	return c
 

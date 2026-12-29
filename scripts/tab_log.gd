@@ -84,14 +84,14 @@ func _row(e: Dictionary) -> Control:
 	elif int(e.nat) == 1:
 		row.add_child(UI.lbl("1 NAT.", 18, UI.RED))
 	if e.outcome != "":
-		row.add_child(UI.lbl(("RIUSCITA" if e.outcome == "success" else "FALLITA") + " (CD %d)" % int(e.dc), 18, UI.GREEN if e.outcome == "success" else UI.RED))
+		row.add_child(UI.lbl(("Riuscita" if e.outcome == "success" else "Fallita") + " (CD %d)" % int(e.dc), 18, UI.GREEN if e.outcome == "success" else UI.RED))
 	var tot := UI.lbl(str(int(e.total)), 28, Color.WHITE)
 	tot.custom_minimum_size = Vector2(60, 0)
 	tot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(tot)
 	if bool(e.get("manual", false)):
 		row.add_child(UI.lbl("dadi veri", 16, UI.HEAD))
-	row.add_child(UI.lbl("SEGRETO" if e.secret else "pubblico", 16, UI.RED if e.secret else UI.DIM))
+	row.add_child(UI.lbl("segreto" if e.secret else "pubblico", 16, UI.RED if e.secret else UI.DIM))
 	return UI.card(row, UI.PANEL.lerp(UI.MAGIC, 0.12) if e.secret else UI.PANEL, 8)
 
 

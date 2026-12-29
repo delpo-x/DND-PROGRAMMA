@@ -1,6 +1,6 @@
 extends HBoxContainer
 ## Master dice: 3D tray with physics, dice selection, modifier,
-## advantage / disadvantage, public / secret switch and the big LANCIA button.
+## advantage / disadvantage, public / secret switch and the big Lancia button.
 
 signal roll_done(entry: Dictionary)
 
@@ -38,7 +38,7 @@ var last_entry: Dictionary = {}
 func setup(a) -> void:
 	app = a
 	add_theme_constant_override("separation", 12)
-	# ---- tray
+	# Tray
 	tray_holder = Control.new()
 	tray_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tray_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -78,12 +78,12 @@ func setup(a) -> void:
 	res_panel.offset_top = -86
 	res_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tray_holder.add_child(res_panel)
-	result_lbl = UI.lbl("Scegli i dadi e premi LANCIA", 26, UI.TEXT)
+	result_lbl = UI.lbl("Scegli i dadi e premi Lancia", 26, UI.TEXT)
 	UI.engrave(result_lbl)
 	result_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	result_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	res_panel.get_child(0).add_child(result_lbl)
-	# ---- controls
+	# Controls
 	var col := UI.vbox([], 10)
 	var sc := UI.scroll(col)
 	sc.custom_minimum_size = Vector2(420, 0)
@@ -130,7 +130,7 @@ func setup(a) -> void:
 		adv_btns[pair[0]] = b
 		adv_row.add_child(b)
 	col.add_child(adv_row)
-	roll_btn = UI.color_btn("LANCIA", UI.ACCENT, roll_now, 96)
+	roll_btn = UI.color_btn("Lancia", UI.ACCENT, roll_now, 96)
 	UI.engrave(roll_btn)
 	roll_btn.add_theme_font_size_override("font_size", 40)
 	col.add_child(roll_btn)
@@ -190,7 +190,7 @@ func _set_adv(a: String) -> void:
 
 func _toggle_manual() -> void:
 	manual = not manual
-	result_lbl.text = "Tira i dadi veri, poi premi INSERISCI TIRO" if manual else "Scegli i dadi e premi LANCIA"
+	result_lbl.text = "Tira i dadi veri, poi premi Inserisci tiro" if manual else "Scegli i dadi e premi Lancia"
 	_update_controls()
 
 
@@ -210,7 +210,7 @@ func _update_controls() -> void:
 		adv_btns[k].button_pressed = (k == adv)
 	mod_lbl.text = Rules.fmt_mod(mod)
 	formula_lbl.text = formula_text()
-	manual_btn.text = "DADI VERI: inserisci a mano" if manual else "Dadi dell'app (tocca per i dadi veri)"
+	manual_btn.text = "Dadi veri: inserisci a mano" if manual else "Dadi dell'app (tocca per i dadi veri)"
 	var mcol := UI.WARN if manual else UI.PANEL2
 	UI.paint(manual_btn, mcol)
 	roll_btn.text = "Inserisci tiro" if manual else "Lancia"
@@ -375,9 +375,8 @@ func _crit(text: String, col: Color, flash_col: Color) -> void:
 	tw.chain().tween_property(crit_lbl, "modulate:a", 0.0, 0.6)
 
 
-# ------------------------------------------------------------- real dice
-## Asks the value of each die of `logical`, one tap per die. The d100 is
-## entered as on the table: tens die (00-90), then units die (0-9); 00 + 0 = 100.
+## One tap for the value of each die of `logical`.
+## The d100 is entered as on the table: tens die (00-90), then units die; 00 + 0 = 100.
 func _ask_values() -> void:
 	pick_steps = []
 	for i in logical.size():

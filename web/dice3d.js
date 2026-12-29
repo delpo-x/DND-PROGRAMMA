@@ -9,6 +9,8 @@
  */
 (function (global) {
   'use strict';
+  // same faces as --display in style.css
+  var FACE = 'Bahnschrift, "DIN Alternate", "Roboto Condensed", system-ui, sans-serif';
   // Optional browser features (audio unlock, vibration, crypto...) may be missing:
   // keep the last failures for diagnosis instead of stopping the page.
   function softFail(where, err) {
@@ -18,7 +20,7 @@
     if (log.length > 20) log.shift();
   }
   var PHI = (1 + Math.sqrt(5)) / 2;
-  // ---- vettori [x,y,z] (Z verso l'alto) e quaternioni [w,x,y,z]
+  // Vettori [x,y,z] (Z verso l'alto) e quaternioni [w,x,y,z]
   function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
   function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
   function mul(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
@@ -56,7 +58,7 @@
     return Math.floor(Math.random() * n);
   }
 
-  // ---- geometria
+  // Geometria
   function baseVerts(sides) {
     var v = [], x, y, z, a, b;
     if (sides === 4) v = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];
@@ -172,7 +174,7 @@
     };
   }
 
-  // ---- fisica (valori stimati: vedi MECHANICS.md)
+  // Fisica (valori stimati: vedi MECHANICS.md)
   var PHYS = { g: 75, dt: 1 / 120, restFloor: 0.32, restWall: 0.5, mu: 0.45, linDamp: 0.15, angDamp: 0.5, maxSteps: 120 * 6 };
 
   function upIndex(d) {
@@ -345,7 +347,7 @@
     var tmp = d.labels[up]; d.labels[up] = d.labels[target]; d.labels[target] = tmp;
   }
 
-  // ---- disegno
+  // Disegno
   // Suoni dei dadi (WebAudio). Partono solo dopo il primo tocco sulla pagina.
   var Sfx = (function () {
     var ac = null, bufs = {}, loading = false;
@@ -447,9 +449,8 @@
     this.dice = specs.map(function (s) { return makeDie(s.type); });
     throwDice(this.dice, this.W, this.H);
     this.frames = simulate(this.dice, this.W, this.H);
-    // Equita' garantita: il valore finale e' estratto con un generatore casuale
-    // uniforme; la fisica decide solo come rotola il dado (la faccia in alto
-    // riceve quel numero).
+    // Equità garantita: il valore finale è estratto con un generatore uniforme;
+    // la fisica decide solo come rotola il dado.
     if (!forced) forced = this.dice.map(function (d) { return d.labels[randInt(d.labels.length)].v; });
     var res = this.dice.map(function (d, i) {
       if (forced && forced[i] !== undefined && forced[i] !== null) forceValue(d, forced[i]);
@@ -530,12 +531,12 @@
     poly(ctx, inner); ctx.fillStyle = grad; ctx.fill();
     ctx.lineWidth = Math.max(2, cw / 300); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
     if (!this.dice.length && this.hint) {
-      ctx.fillStyle = 'rgba(255,240,210,0.55)';
+      ctx.fillStyle = '#9aabbb';
       var fs = Math.round(Math.min(cw, ch) / 14);
-      ctx.font = 'bold ' + fs + 'px Georgia, serif';
+      ctx.font = 'bold ' + fs + 'px ' + FACE;
       // keep the hint inside the felt: shrink until it fits 70% of the width
       var maxW = cw * 0.7;
-      while (fs > 10 && ctx.measureText(this.hint).width > maxW) { fs -= 1; ctx.font = 'bold ' + fs + 'px Georgia, serif'; }
+      while (fs > 10 && ctx.measureText(this.hint).width > maxW) { fs -= 1; ctx.font = 'bold ' + fs + 'px ' + FACE; }
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(this.hint, cw / 2, ch / 2);
     }
@@ -559,7 +560,7 @@
         ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(20,12,8,0.85)'; ctx.fill();
         ctx.lineWidth = 2; ctx.strokeStyle = '#ff7a45'; ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(r * 1.05) + 'px Georgia, serif';
+        ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(r * 1.05) + 'px ' + FACE;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         var lab = self.results[i].value;
         if (d.type === 'd100t' && lab === 0) lab = '00';
@@ -593,7 +594,7 @@
       var shake = this.effect.kind === 'fumble' && t < 0.6 ? Math.sin(t * 60) * cw * 0.01 : 0;
       var fs = Math.round(Math.min(cw, ch) / 7 * (0.6 + 0.4 * sc));
       ctx.globalAlpha = t < 2.4 ? 1 : Math.max(0, 1 - (t - 2.4) * 2);
-      ctx.font = 'bold ' + fs + 'px Georgia, serif';
+      ctx.font = 'bold ' + fs + 'px ' + FACE;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = fs / 8; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
       ctx.strokeText(title, cw / 2 + shake, ch * 0.2);
@@ -653,7 +654,7 @@
     var s = 0.05, PX = 48, k = (size / PX) / s;
     var P0 = project(cam, c), Pr = project(cam, add(c, mul(right, s))), Pu = project(cam, add(c, mul(up, s)));
     ctx.setTransform((Pr[0] - P0[0]) * k, (Pr[1] - P0[1]) * k, -(Pu[0] - P0[0]) * k, -(Pu[1] - P0[1]) * k, P0[0], P0[1]);
-    ctx.font = 'bold ' + PX + 'px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold ' + PX + 'px ' + FACE;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 6;
     ctx.strokeStyle = d.type === 'd6' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.55)';
@@ -662,7 +663,7 @@
     ctx.fillText(str, 0, 2);
   }
 
-  // ---- dadi logici <-> dadi fisici (d100 = decine + unita)
+  // Dadi logici <-> dadi fisici (d100 = decine + unita)
   function physicalFor(logical) {
     var specs = [], map = [];
     logical.forEach(function (l) {

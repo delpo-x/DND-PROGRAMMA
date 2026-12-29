@@ -1,6 +1,5 @@
 extends SceneTree
-# Big creatures on the battle map: the squares they take, distances, cover,
-# walking, sight, areas, what the phones receive.
+# Big creatures on the battle map: squares, distances, walking, sight, areas.
 # godot --headless --path . -s tests/size_test.gd
 
 var fails := 0

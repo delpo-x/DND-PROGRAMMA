@@ -110,7 +110,7 @@ func refresh() -> void:
 			UI.btn("Difese", func(): CombatUI.defenses_dialog(app, id), 48),
 			UI.btn("Slot", _slots_dialog.bind(id), 48),
 			UI.btn("Risorse", _res_dialog.bind(id), 48),
-			UI.color_btn("Ispirazione ✦" if bool(ch.get("inspiration", false)) else "Ispirazione",
+			UI.color_btn("Ispirato (togli)" if bool(ch.get("inspiration", false)) else "Ispirazione",
 				UI.WARN if bool(ch.get("inspiration", false)) else UI.PANEL2,
 				func(): st.set_inspiration(id, not bool(ch.get("inspiration", false))), 48),
 			UI.btn("Dado vita (%d/%d)" % [int(ch.get("level", 1)) - int(ch.get("hd_used", 0)), int(ch.get("level", 1))],
@@ -411,7 +411,7 @@ func _res_rows(ch: Dictionary) -> Control:
 			for d in [1, 5, -1]:
 				if d == 5 and mx < 10:
 					continue
-				var b := UI.btn("Usa %d" % d if d > 0 else "Recupera 1", use.bind(str(r.key), d), 40)
+				var b := UI.btn("Usa %d" % d if d > 0 else "Recupera 1", use.bind(str(r.key), d), 44)
 				UI.named(b, "%s: %s" % [r.name, b.text])
 				row.add_child(b)
 		var rl := UI.lbl("  (%s)" % Rules.RESET_NAMES.get(r.reset, ""), 16, UI.DIM)

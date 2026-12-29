@@ -1,7 +1,5 @@
-// End-to-end browser check (needs the master app serving on 127.0.0.1:8080):
+// End-to-end check of the player page in headless Chrome, with the master app serving on 127.0.0.1:8080.
 // node tests/browser_check.js <chrome.exe> <outdir>
-// Opens the player page in headless Chrome, rolls, waits for the dice to stop,
-// reads the result and saves screenshots.
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');

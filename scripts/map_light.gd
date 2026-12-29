@@ -1,15 +1,6 @@
 class_name MapLight
-## What each character sees on the battle map: lines of sight stopped by walls,
-## light and darkness, darkvision, and the squares already explored.
-## A map keeps:
-##   vision   "" everything shown, "own" each player sees what their character
-##            sees, "party" everybody sees what the group sees
-##   ambient  "" full light, "dim" dim light, "dark" darkness
-##   lights   fixed lights: [{x, y, b, d}], squares of bright and of dim light
-##   seen     character id -> explored squares, one bit each, in base64
-##   met      monsters at least one character has seen on this map
-## Sight follows the same corner-to-corner lines as MapSight.cover: whoever can
-## be shot at can be seen, and the other way round.
+## Sight stopped by walls, light, darkvision and explored squares. Map keys: docs/DATI.md.
+## Same corner-to-corner lines as MapSight.cover: whoever can be shot at can be seen.
 
 const NEVER := "0"     # never seen
 const KNOWN := "1"     # explored, not in sight now
@@ -35,7 +26,7 @@ static func on(mp: Dictionary) -> bool:
 	return not mp.is_empty() and str(mp.get("vision", "")) != ""
 
 
-# ---------------------------------------------------------------- creatures
+# Creatures
 ## Darkvision in metres: the one on the sheet or the one of the species.
 static func darkvision(e: Dictionary) -> int:
 	if _species.is_empty():
@@ -64,7 +55,7 @@ static func carried(e: Dictionary) -> Array:
 	return CARRIED[0]
 
 
-# ------------------------------------------------------------ lines of sight
+# Lines of sight
 static func _grid(mp: Dictionary, n: Vector2i) -> PackedByteArray:
 	var g := PackedByteArray()
 	g.resize(n.x * n.y)
@@ -174,9 +165,8 @@ static func levels(st, mp: Dictionary) -> PackedByteArray:
 	return out
 
 
-## What a character makes out: 0 nothing, 1 as in dim light, 2 clearly.
-## Whoever is blind or in the dark still knows the squares around them. A big
-## creature looks out from the four corners of the place it takes.
+## 0 nothing, 1 as in dim light, 2 clearly. The blind still know the squares around them.
+## A big creature looks out from the four corners of its place.
 static func sight(st, mp: Dictionary, ref: String) -> PackedByteArray:
 	var n := GameState.map_size(mp)
 	var out := PackedByteArray()
@@ -218,7 +208,7 @@ static func _rect(st, mp: Dictionary, ref: String) -> Rect2i:
 	return Rect2i(-1, -1, 1, 1)
 
 
-# ------------------------------------------------------ memory and the views
+# Memory and the views
 static func _signature(st, mp: Dictionary) -> int:
 	var s: Array = [str(st.data.get("id", "")), mp.id, mp.vision, mp.get("ambient", ""), mp.get("lights", []), mp.get("walls", []).hash(), GameState.map_size(mp),
 		mp.get("seen", {}), mp.get("met", [])]
@@ -274,9 +264,8 @@ static func _bits(b64: String, size: int) -> PackedByteArray:
 	return b
 
 
-## The map as one player sees it: a character per square, row by row (NEVER,
-## KNOWN, DIM, CLEAR). "" when the whole map is shown. "" as character, or one
-## without a piece on the map, looks through the eyes of the whole group.
+## The map as one player sees it, a character per square (NEVER, KNOWN, DIM, CLEAR); "" when all is shown.
+## "" as character, or one without a piece, looks through the eyes of the group.
 static func codes(st, char_id: String) -> String:
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	if not on(mp):

@@ -1,11 +1,5 @@
 class_name MapInk
-## Free drawing and pointing on the battle map. Strokes are kept in the
-## campaign as ink = {map id: [{by, c, p, hide}]}:
-##   by    character id, "" = the master
-##   c     colour, index in TINTS
-##   p     points one after the other: x0, y0, x1, y1... in squares
-##   hide  only the master sees it
-## The phones get them in a message of their own (Net), only when they change.
+## Free drawing and pointing. ink = {map id: [{by, c, p, hide}]}, keys in docs/DATI.md.
 ## A pointed place (a "mark") is shown for a few seconds and never kept.
 
 const TINTS := ["#ffd84a", "#ff5a46", "#66ccff", "#7ee08a", "#d79bff", "#ffffff"]  # same in web/mapview.js

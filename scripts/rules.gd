@@ -236,7 +236,7 @@ static func merge_sheet(ch: Dictionary, src: Dictionary) -> void:
 	sync_slots(ch)
 
 
-# ------------------------------------------- from the Player's Handbook 2024
+# From the Player's Handbook 2024
 ## Conditions (Rules Glossary, 2024 rules), with a one-line reminder of their effect.
 const CONDITIONS: Array = [
 	["Accecato", "Non vede: fallisce le prove che richiedono la vista. Attacca con svantaggio, chi lo attacca ha vantaggio."],
@@ -264,7 +264,7 @@ static func condition_info(name: String) -> String:
 	return ""
 
 
-# --------------------------------------------------- from the Monster Manual
+# From the Monster Manual
 ## Experience points by challenge rating.
 const CR_XP := {"0": 10, "1/8": 25, "1/4": 50, "1/2": 100, "1": 200, "2": 450, "3": 700, "4": 1100,
 	"5": 1800, "6": 2300, "7": 2900, "8": 3900, "9": 5000, "10": 5900, "11": 7200, "12": 8400,
@@ -272,9 +272,8 @@ const CR_XP := {"0": 10, "1/8": 25, "1/4": 50, "1/2": 100, "1": 200, "2": 450, "
 	"21": 33000, "22": 41000, "23": 50000, "24": 62000, "25": 75000, "26": 90000, "27": 105000,
 	"28": 120000, "29": 135000, "30": 155000}
 
-## Encounter XP budget per character, 2024 rules: [low, moderate, high] for
-## levels 1 to 20. The budgets of the characters are added up and compared
-## with the XP of all the monsters (no multiplier for their number).
+## XP budget per character, 2024 rules: [low, moderate, high] for levels 1 to 20.
+## Compared with the plain sum of the monsters' XP, with no multiplier for their number.
 const ENCOUNTER_BUDGET: Array = [
 	[50, 75, 100], [100, 150, 200], [150, 225, 400], [250, 375, 500], [500, 750, 1100],
 	[600, 1000, 1400], [750, 1300, 1700], [1000, 1700, 2100], [1300, 2000, 2600], [1600, 2300, 3100],
@@ -283,8 +282,7 @@ const ENCOUNTER_BUDGET: Array = [
 ]
 const DIFFICULTY_NAMES: Array = ["Bassa", "Moderata", "Alta", "Oltre il limite"]
 
-## Ready-made creatures, 2024 rules (System Reference Document 5.2, CC BY 4.0;
-## the Orc has no 2024 stat block and keeps its SRD 5.1 values).
+## Creatures of the SRD 5.2 (CC BY 4.0); the Orc has no 2024 stat block and keeps its SRD 5.1 values.
 ## [name, type, CA, PF, init mod, CR, attack / notes]
 const MONSTERS: Array = [
 	["Ratto gigante (Giant Rat)", "Bestia", 13, 7, 3, "1/8", "Morso +5, 1d4+3 perforanti. Tattica di branco"],
@@ -323,10 +321,8 @@ static func cr_xp(cr: String) -> int:
 	return int(CR_XP.get(cr, 0))
 
 
-## Encounter difficulty (2024 rules) of monsters worth xp experience points
-## against a party with the given levels. Returns {xp, budget: [low,
-## moderate, high], level: 0-3 (index in DIFFICULTY_NAMES, -1 = no monsters
-## or no characters), name}.
+## Returns {xp, budget: [low, moderate, high], level, name}.
+## level: index in DIFFICULTY_NAMES, -1 = no monsters or no characters.
 static func encounter_difficulty(levels: Array, xp: int) -> Dictionary:
 	var budget := [0, 0, 0]
 	for l in levels:
@@ -423,9 +419,7 @@ static func defenses_text(e: Dictionary) -> String:
 	return "   ".join(parts)
 
 
-# ------------------------------------------------------------ spell slots
-## Spell slots of a full caster (bard, cleric, druid, sorcerer, wizard) by
-## level, from the Player's Handbook 2024: slots of 1st..9th level.
+## Slots of 1st..9th level of a full caster by level (PHB 2024).
 const FULL_CASTER_SLOTS: Array = [
 	[2, 0, 0, 0, 0, 0, 0, 0, 0], [3, 0, 0, 0, 0, 0, 0, 0, 0], [4, 2, 0, 0, 0, 0, 0, 0, 0],
 	[4, 3, 0, 0, 0, 0, 0, 0, 0], [4, 3, 2, 0, 0, 0, 0, 0, 0], [4, 3, 3, 0, 0, 0, 0, 0, 0],
@@ -482,9 +476,8 @@ static func default_slots(cls: String, level: int) -> Array:
 	return out
 
 
-## Maximum slots of a sheet: one class, several (their levels add up, half for
-## paladin and ranger, a third for the two subclasses with wizard spells) and
-## the few of the warlock, which here share the same boxes.
+## Maximum slots of a sheet: class levels add up, half for paladin and ranger, a third for the two subclasses
+## with wizard spells. The warlock's share the same boxes here.
 static func slots_for(ch: Dictionary) -> Array:
 	var parts := class_parts(str(ch.get("cls", "")), int(ch.get("level", 1)))
 	var casters: Array = []  # [kind, class, level]
@@ -548,9 +541,8 @@ static func sync_slots(ch: Dictionary) -> void:
 
 
 
-# --------------------------------------------------------- class resources
-## How a resource comes back: "short" = all on a short or long rest, "long" =
-## all on a long rest, "short1" = one use on a short rest, all on a long rest.
+## "short" = all on a short or long rest, "long" = all on a long rest,
+## "short1" = one use on a short rest, all on a long rest.
 const RESET_NAMES := {"short": "riposo breve", "long": "riposo lungo", "short1": "1 al riposo breve, tutte al lungo"}
 
 
@@ -609,9 +601,7 @@ static func class_resources(cls: String, level: int, ab: Dictionary) -> Array:
 	return out
 
 
-## Every resource of a character: the class ones plus those added by the
-## master (res_custom), each with "used" from res_used. Custom keys are "c0",
-## "c1"...
+## Class resources plus those added by the master (res_custom, keys "c0", "c1"...), each with "used".
 static func resources(ch: Dictionary) -> Array:
 	var out: Array = class_resources(str(ch.get("cls", "")), int(ch.get("level", 1)), ch.get("ab", {}))
 	var custom: Array = ch.get("res_custom", [])

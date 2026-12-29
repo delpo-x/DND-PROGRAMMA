@@ -1,8 +1,7 @@
 class_name LevelDialog
 extends VBoxContainer
-## Guided level up on the master's computer: every question of LevelUp.plan on
-## one page, rebuilt at each answer. The phones show the same questions
-## (web/levelup.js).
+## Every question of LevelUp.plan on one page, rebuilt at each answer.
+## The phones show the same questions (web/levelup.js).
 
 const LONG := 14  # options after which the list gets a search field and scrolls
 
@@ -173,7 +172,7 @@ func _finish() -> void:
 	main.show_modal("%s è al %d° livello" % [ch.name, int(ch.level)], box, buttons, 900)
 
 
-# ------------------------------------------------------------- the group
+# The group
 ## The master lets the group climb: from now each phone can follow the steps.
 static func group(main, target := 0) -> void:
 	var st: GameState = main.state

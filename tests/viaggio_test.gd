@@ -1,7 +1,6 @@
 extends SceneTree
-# "Viaggio" campaigns: zip import, squares, counters, checks, fight setup.
-# Uses a tiny made-up package built here (the real campaigns stay off the
-# public repository). godot --headless --path . -s tests/viaggio_test.gd
+# "Viaggio" campaigns, with a made-up package: the real ones stay off the public repository.
+# godot --headless --path . -s tests/viaggio_test.gd
 
 var fails := 0
 

@@ -1,49 +1,6 @@
 class_name Marks
-## Effects that last for a while on a creature in the fight: a blessing, a
-## slowed foe, advantage on the next attack, a condition tied to somebody's
-## concentration. Kept in ini().marks and applied by Actions and GameState.
-##
-## A mark is a Dictionary. "on" (who has it), "by" (who made it), "name", and
-## any of:
-##   atk / save     dice added to its attack rolls / saving throws ("1d4", "-1d4")
-##   ac, ac_min     bonus to Armour Class, lowest Armour Class
-##   speed, half, fast   metres of speed, speed halved, speed doubled
-##   vs             1 / -1: attacks against it have advantage / disadvantage
-##   own            1 / -1: its own attacks have it
-##   only           the vs or own part counts only for this other creature
-##   except         the own part counts against everybody but its maker
-##   ward           dice taken from the attack rolls against it
-##   once           gone after the first attack it changed
-##   save_adv, save_dis   abilities ("DES") with (dis)advantage on the saves
-##   rider          extra damage of the maker's weapon hits on it ("1d6 Forza")
-##   own_rider      extra damage of its own weapon hits
-##   resist         damage types halved
-##   noreact        no reactions
-##   cond           a condition that goes away with the mark
-##   allies         the vs part counts only for the maker's own side, not the maker
-##   strong         own_rider counts only for attacks made with Strength
-##   alert          gone when its creature falls or can't act ("still": or can't move)
-##   soft           "half" or a number: the next blow that hits hurts less
-##   darts          Magic Missile does nothing
-##   rep            {save, dc, then}: tries again at the end of its turns;
-##                  "then" replaces the condition at the second failure
-##   wake           damage ends it
-##   conc           spell the maker must keep concentrating on
-##   until          [creature, "start" or "end", n]: ends at the nth such moment
-##   again          {slot, cast}: the spell can be used again without a slot
-##   check, skill, check_adv, floor   dice added to ability checks, {skill: n},
-##                  abilities with advantage, {ability: lowest die}
-##   less, less_out dice taken from the damage it suffers of type "types" (once
-##                  a turn) / from the damage of its weapons
-##   dot            {dmg, type, when, n, save, dc}: damage turn after turn
-##   heal, temp     hit points / temporary ones at the start of its turns
-##   thorns         "5 Freddo": damage to whoever hits it from close by
-##   hold           "temp": gone with the temporary hit points
-##   images, sanct  copies left / DC of the save to be able to strike it
-##   undying        the first time it falls it stays at 1 hit point
-##   near           own_rider counts only within so many squares
-##   noact          no actions; ctrl: it fights for the maker
-##   quick, blink, away, confuse, club, quiver, lv   see where they are read
+## Effects that last on a creature in the fight, kept in ini().marks, applied by Actions and GameState.
+## A mark is a Dictionary: its keys are listed in docs/DATI.md.
 
 ## What a spell leaves on its targets, by the name written in its flags.
 const KINDS := {
@@ -231,9 +188,7 @@ static func lasting(st) -> Array:
 	return all(st)
 
 
-# ------------------------------------------------------------------- rolls
-## Marks that change an attack of `a` on `t`: [advantage reasons, disadvantage
-## reasons, the marks used up by it].
+## Marks that change an attack of `a` on `t`: [advantage reasons, disadvantage reasons, marks used up by it].
 static func on_attack(st, a: String, t: String, act := {}) -> Array:
 	var adv: Array = []
 	var dis: Array = []
@@ -414,7 +369,7 @@ static func take_soft(st, ref: String) -> Dictionary:
 	return {}
 
 
-# ------------------------------------------------------------------- turns
+# Turns
 static func turn_start(st, ref: String) -> Array:
 	var lines := _tick(st, ref, "start")
 	var e: Dictionary = st.find_entity(ref)
@@ -538,7 +493,7 @@ static func hurt(st, ref: String) -> Array:
 	return drop(st, of(st, ref).filter(func(m): return bool(m.get("wake", false))))
 
 
-# ------------------------------------------------------------ spells again
+# Spells again
 ## The spell `e` is holding that can be used again without a slot, {} if none.
 static func again(st, ref: String, spell: String) -> Dictionary:
 	for m in of(st, ref):

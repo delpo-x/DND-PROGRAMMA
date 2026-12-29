@@ -1,6 +1,5 @@
 extends SceneTree
-# Limited sight on the battle map: lines of sight, light and darkness,
-# darkvision, explored squares, and what each phone receives.
+# Limited sight on the battle map, and what each phone receives.
 # godot --headless --path . -s tests/light_test.gd
 
 var fails := 0

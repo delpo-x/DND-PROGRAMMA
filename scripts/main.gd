@@ -147,7 +147,7 @@ func _make_example_campaign() -> void:
 	state.save_now()
 
 
-# --------------------------------------------------------------------- UI
+# UI
 func _build_ui() -> void:
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -299,9 +299,8 @@ func _on_whisper(char_id: String, master: bool) -> void:
 		toast("Messaggio privato da %s" % state.find_entity(char_id).get("name", "?"))
 
 
-## A tap anywhere outside a number field being typed in confirms it first:
-## buttons don't take the focus, so without this a damage amount or an
-## initiative score typed without pressing Enter would be ignored.
+## A tap outside a number field confirms it: buttons don't take the focus,
+## so an amount typed without Enter would be ignored.
 func _undo() -> void:
 	if not state.undo():
 		toast("Niente da annullare")
@@ -367,9 +366,9 @@ func _on_roll_toast(e: Dictionary) -> void:
 	if e.who_type == "pc":
 		var txt := "%s: %s = %d" % [e.who, e.reason if str(e.reason) != "" else e.kind, int(e.total)]
 		if e.outcome == "success":
-			txt += "  (RIUSCITA)"
+			txt += "  (Riuscita)"
 		elif e.outcome == "fail":
-			txt += "  (FALLITA)"
+			txt += "  (Fallita)"
 		if bool(e.get("inspired", false)):
 			txt += "  + ispirazione"
 		toast(txt)
@@ -413,7 +412,7 @@ func _react_bar() -> void:
 	UI.announce(sr, "%s può reagire: %s" % [who, q.title])
 
 
-# ------------------------------------------------------------------ modal
+# Modal
 func show_modal(title_text: String, content: Control, buttons: Array = [], width := 760) -> void:
 	close_modal()
 	modal_layer.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -473,11 +472,8 @@ func _confirm_yes(on_yes: Callable) -> void:
 	on_yes.call()
 
 
-# ------------------------------------------------------------- PDF import
-## On Android the system picker hands back a path in the shared storage,
-## which the app can only read with "all files" access. Returns true when
-## files can be read; otherwise asks for the permission (Android opens its
-## settings page) and tells the master to press the button again.
+## Android's picker returns a path the app can read only with "all files" access.
+## Returns false after asking for it: the master then presses the button again.
 func file_access_ok() -> bool:
 	if OS.get_name() != "Android":
 		return true
@@ -489,10 +485,8 @@ func file_access_ok() -> bool:
 	return false
 
 
-## System file picker shared by every import button; calls on_path(path).
-## On Android the type filters are left out: the picker there greys out files
-## whose type it doesn't recognise (a .json saved in Download, say). The
-## content is checked anyway by whoever reads the file.
+## File picker shared by every import button; calls on_path(path).
+## No type filters on Android: its picker greys out types it doesn't recognise, such as .json.
 func open_file_dialog(title_text: String, filter: String, on_path: Callable, save := false, default_name := "") -> void:
 	if not file_access_ok():
 		return
@@ -585,7 +579,7 @@ func read_pdf(bytes: PackedByteArray) -> Dictionary:
 	return doc
 
 
-# --------------------------------------------------------------------- QR
+# QR
 func show_qr() -> void:
 	var box := UI.vbox([], 14)
 	if not net.running:
@@ -593,7 +587,7 @@ func show_qr() -> void:
 	var base := net.base_url()
 	var row := UI.hbox([], 30)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	for pair in [["GIOCATORI", base + "/giocatore"], ["SCHERMO CONDIVISO", base + "/schermo"]]:
+	for pair in [["Giocatori", base + "/giocatore"], ["Schermo condiviso", base + "/schermo"]]:
 		var col := UI.vbox([], 8)
 		var t := UI.lbl(pair[0], 24, UI.HEAD)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

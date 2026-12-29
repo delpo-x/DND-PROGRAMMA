@@ -1,7 +1,5 @@
 extends Node
-## --self-test <file.json>: drives the app like a master and a player would
-## (3D dice roll, local web page, WebSocket player, visibility rules,
-## initiative) and writes the results as JSON, then quits.
+## --self-test <file.json>: drives the app like a master and a player would, writes the results, quits.
 
 var app
 var steps: Array = []
@@ -21,13 +19,13 @@ func run(a, path: String) -> void:
 	app = a
 	await _frames(10)
 	var st: GameState = app.state
-	# ---- hud
+	# Hud
 	var tab_names: Array = []
 	for i in app.tabs.get_tab_count():
 		tab_names.append(app.tabs.get_tab_title(i))
-	var hud_ok: bool = tab_names.size() == 9 and app.top_net.text.begins_with("http://") and app.tab_dice.roll_btn.text == "LANCIA"
+	var hud_ok: bool = tab_names.size() == 9 and app.top_net.text.begins_with("http://") and app.tab_dice.roll_btn.text == "Lancia"
 	_step("hud", hud_ok, "schede: %s; indirizzo: %s; pulsante %s" % [", ".join(tab_names), app.top_net.text, app.tab_dice.roll_btn.text])
-	# ---- dice roll (move + act)
+	# Dice roll (move + act)
 	app.tab_dice.counts = {20: 1, 6: 2, 100: 1}
 	app.tab_dice.mod = 2
 	app.tab_dice.roll_now()
@@ -51,12 +49,12 @@ func run(a, path: String) -> void:
 		act_ok = ranges_ok and sum == int(entry.total) and entry.dice.size() == 4
 		detail = "%s -> %s = %d" % [entry.formula, str(entry.dice.map(func(d): return d.v)), int(entry.total)]
 	_step("act", act_ok, detail)
-	# ---- web page served
+	# Web page served
 	var page := await _http_get("/giocatore")
-	_step("web_page", page.begins_with("HTTP/1.1 200") and page.contains("LANCIA"), "GET /giocatore -> %s (%d byte)" % [page.get_slice("\r\n", 0), page.length()])
+	_step("web_page", page.begins_with("HTTP/1.1 200") and page.contains("Lancia"), "GET /giocatore -> %s (%d byte)" % [page.get_slice("\r\n", 0), page.length()])
 	var page2 := await _http_get("/dice3d.js")
 	_step("dice_script", page2.begins_with("HTTP/1.1 200") and page2.contains("DiceTray"), "GET /dice3d.js -> %s" % page2.get_slice("\r\n", 0))
-	# ---- player over WebSocket
+	# Player over WebSocket
 	var ws := WebSocketPeer.new()
 	ws.connect_to_url("ws://127.0.0.1:%d" % app.net.ws_port())
 	var msgs: Array = []
@@ -72,7 +70,7 @@ func run(a, path: String) -> void:
 		if m.get("t") == "welcome" and m.get("chars", []).size() >= 2:
 			welcome_ok = true
 	_step("websocket", welcome_ok and last_state.get("me") is Dictionary, "messaggi ricevuti: %d, personaggio: %s" % [msgs.size(), (last_state.get("me") if last_state.get("me") is Dictionary else {}).get("name", "-")])
-	# ---- visibility rules
+	# Visibility rules
 	var vis_ok := true
 	var why: Array = []
 	for m in last_state.get("monsters", []):
@@ -110,7 +108,7 @@ func run(a, path: String) -> void:
 			vis_ok = false
 			why.append("animazione di un tiro segreto inviata")
 	_step("visibility", vis_ok, "ok: niente CA/PF dei mostri, niente CD, tiri segreti mascherati" if vis_ok else ", ".join(why))
-	# ---- request with hidden DC + automatic outcome
+	# Request with hidden DC + automatic outcome
 	var q: Dictionary = st.data.quests[0]
 	var chk: Dictionary = q.checks[0]
 	st.request_check(q.id, chk.id)
@@ -131,7 +129,7 @@ func run(a, path: String) -> void:
 			outcome = str(m.e.get("outcome", ""))
 	req_ok = req_ok and outcome == "success" and chk.result == "success"
 	_step("request_dc", req_ok, "richiesta arrivata senza CD; tiro 19+2 contro CD %d -> %s; prova della missione: %s" % [int(chk.dc), outcome, chk.result])
-	# ---- duplicate + initiative
+	# Duplicate + initiative
 	var gob: Dictionary = st.monsters()[0]
 	st.duplicate_monster(gob.id, 1)
 	var names: Array = st.monsters().map(func(m): return m.name)
@@ -166,7 +164,7 @@ func run(a, path: String) -> void:
 			hidden_scores = false
 	var ini_ok: bool = sorted_ok and int(st.ini().round) == 2 and hidden_scores and order.size() == n - 1
 	_step("initiative", ini_ok, "%d combattenti, round %d, ordine giocatore: %s" % [n, int(st.ini().round), ", ".join(order.map(func(o): return o.name))])
-	# ---- QR
+	# QR
 	var qr := QR.encode(app.net.base_url() + "/giocatore")
 	_step("qr", qr.size >= 21 and qr.size <= 57, "QR versione %d (%dx%d moduli)" % [qr.version, qr.size, qr.size])
 	ws.close()

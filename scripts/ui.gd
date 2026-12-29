@@ -2,9 +2,8 @@ class_name UI
 extends RefCounted
 ## Small helpers to build big, touch-friendly controls in code.
 
-# Cool graphite, flat surfaces. Colour is information: ember is the main
-# action and whoever is acting, red the enemies and what removes, blue the
-# allies, green healing and "on", violet magic, yellow a warning.
+# Colour is information: ember for the main action and whoever is acting, red enemies, blue allies,
+# green healing, violet magic, yellow warnings. See DESIGN.md.
 const ACCENT := Color("ff7a45")
 const ON_ACCENT := Color("1d0d05")  # text on a filled ember button
 const RED := Color("ff5470")
@@ -97,7 +96,7 @@ static func paint(b: Button, col: Color) -> void:
 	var ink := ON_ACCENT if main else (TEXT if plain else col.lerp(Color.WHITE, 0.62))
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, ink)
-	b.add_theme_color_override("font_disabled_color", Color(DIM, 0.6))
+	b.add_theme_color_override("font_disabled_color", Color(DIM, 0.75))
 	if main:
 		b.add_theme_font_override("font", display_font())
 
@@ -305,7 +304,7 @@ static func make_theme() -> Theme:
 		t.set_color("font_color", cls, TEXT)
 		t.set_color("font_hover_color", cls, Color.WHITE)
 		t.set_color("font_pressed_color", cls, Color.WHITE)
-		t.set_color("font_disabled_color", cls, Color(DIM, 0.6))
+		t.set_color("font_disabled_color", cls, Color(DIM, 0.75))
 	t.set_color("font_color", "Label", TEXT)
 	t.set_color("font_color", "CheckBox", TEXT)
 	t.set_color("font_hover_color", "CheckBox", Color.WHITE)
@@ -389,15 +388,11 @@ static func _tick(on: bool) -> Texture2D:
 	img.load_svg_from_string(svg)
 	return ImageTexture.create_from_image(img)
 
-# ------------------------------------------------------------ screen readers
-# Godot 4.5 exposes controls to screen readers (AccessKit: NVDA, JAWS and
-# Narrator on Windows). Buttons, labels and check boxes read their own text;
-# fields, spin boxes, menus and symbol buttons need a name, and messages that
-# appear on their own (toasts, narration) need a live region.
+# Godot exposes controls to screen readers (AccessKit), but fields, spin boxes, menus and symbol buttons
+# need a name, and messages that appear on their own need a live region.
 
-## Gives every control under root (now and later) a screen-reader name and
-## returns a hidden live-region label: pass it to announce() to have short
-## messages read aloud without moving the focus.
+## Names every control under root, now and later, and returns a hidden live-region label:
+## announce() reads short messages with it, without moving the focus.
 static func enable_a11y(root: Control) -> Label:
 	var sr := Label.new()
 	sr.name = "ScreenReaderAnnouncer"
@@ -444,6 +439,8 @@ const SYMBOL_NAMES := {"X": "Elimina", "+": "Aumenta", "-": "Diminuisci", "−":
 
 
 static func _name_control(c: Control) -> void:
+	if is_instance_valid(c) and c is BaseButton:
+		c.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if not is_instance_valid(c) or c.accessibility_name != "":
 		return
 	var nm := ""
@@ -486,7 +483,7 @@ static func _label_before(c: Control, levels := 1) -> String:
 		node = p
 	return ""
 
-# ------------------------------------------------------ encounter difficulty
+# Encounter difficulty
 const DIFFICULTY_COLORS: Array = [GREEN, WARN, ACCENT, RED]
 
 
@@ -503,7 +500,7 @@ static func difficulty_line(l: Label, d: Dictionary, extra := "") -> void:
 		txt = "Difficoltà dell'incontro: nessun mostro con PE"
 		l.add_theme_color_override("font_color", DIM)
 	else:
-		txt = "Difficoltà: %s  -  %s PE di mostri" % [str(d.name).to_upper(), Rules.fmt_thousands(int(d.xp))]
+		txt = "Difficoltà: %s  -  %s PE di mostri" % [str(d.name), Rules.fmt_thousands(int(d.xp))]
 		l.add_theme_color_override("font_color", DIFFICULTY_COLORS[int(d.level)])
 	txt += "  (gruppo di %d: bassa fino a %s, moderata %s, alta %s)" % [int(d.party),
 		Rules.fmt_thousands(int(b[0])), Rules.fmt_thousands(int(b[1])), Rules.fmt_thousands(int(b[2]))]

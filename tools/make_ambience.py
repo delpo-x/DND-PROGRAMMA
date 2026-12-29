@@ -24,7 +24,7 @@ OUT = os.path.join(HERE, "..", "web", "amb")
 SAMPLES = os.path.join(HERE, "amb_samples")
 
 
-# ------------------------------------------------------------------ helpers
+# Helpers
 def n_samples(sec=LEN + FADE):
     return int(sec * SR)
 
@@ -116,7 +116,7 @@ def finish(name, x, rms_db=-27.0):
     print("%-10s rms %.1f dB  peak %.2f" % (name, 20 * np.log10(np.sqrt((y ** 2).mean())), np.abs(y).max()))
 
 
-# ------------------------------------------------------------------ pieces
+# Pieces
 def wind(rng, n, strength=1.0):
     a = band(noise(rng, n), 180, 700) * lfo(rng, n, 0.12, 0.8, 0.2)
     b = band(noise(rng, n), 600, 1800) * lfo(rng, n, 0.2, 0.6, 0.1) * 0.35
@@ -222,7 +222,7 @@ def murmur(rng, n, voices):
     return band(out, 0, 2600, 2)
 
 
-# ------------------------------------------------------------------ places
+# Places
 def grotta(rng):
     n = n_samples()
     x = brown(rng, n) * 0.18 + wind(rng, n, 0.12)

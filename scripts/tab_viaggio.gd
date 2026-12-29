@@ -1,7 +1,6 @@
 extends VBoxContainer
-## "Viaggio" tab: counters on top, the world map of squares on the left, the
-## event of the touched square on the right. Master only: nothing here goes
-## to the phones except the checks and the text sent to the shared screen.
+## "Viaggio" tab, master only: nothing here goes to the phones
+## except the checks and the text sent to the shared screen.
 
 var app
 var counters: HFlowContainer
@@ -107,7 +106,7 @@ func refresh() -> void:
 	_panel(st, v)
 
 
-# ------------------------------------------------------------------ counters
+# Counters
 func _counters(st: GameState, v: Dictionary) -> void:
 	UI.clear(counters)
 	counters.add_child(_stepper("Ombra", "ombra", int(v.ombra), "%d / 12" % int(v.ombra)))
@@ -145,7 +144,7 @@ func _stepper(label: String, key: String, val: float, shown: String, step := 1.0
 		UI.btn("+", func(): Viaggio.set_counter(st, key, val + step), 44, 44)], 6), UI.PANEL, 6)
 
 
-# ------------------------------------------------------------------ event
+# Event
 func _panel(st: GameState, v: Dictionary) -> void:
 	UI.clear(panel)
 	var cell := str(v.aperto) if str(v.aperto) != "" else str(v.casella)
@@ -216,7 +215,7 @@ func _panel(st: GameState, v: Dictionary) -> void:
 		for c in pz.get("caselle", []):
 			var cc := str(c)
 			var cev := Viaggio.event_at(st, cc)
-			var b := UI.btn("%s %s" % [cc, str(cev.get("codice", ""))], func(): Viaggio.open_cell(st, cc), 40)
+			var b := UI.btn("%s %s" % [cc, str(cev.get("codice", ""))], func(): Viaggio.open_cell(st, cc), 44)
 			b.disabled = cc == cell
 			fl.add_child(b)
 		panel.add_child(fl)
@@ -276,7 +275,7 @@ func _links(st: GameState, t: String) -> void:
 		var ev = Viaggio.book(st).get("eventi", {}).get(code, {})
 		if ev is Dictionary and str(ev.get("casella", "")) != "":
 			var cell := str(ev.casella)
-			fl.add_child(UI.btn("→ %s %s" % [code, str(ev.get("titolo", ""))], func(): Viaggio.open_cell(st, cell), 40))
+			fl.add_child(UI.btn("%s %s" % [code, str(ev.get("titolo", ""))], func(): Viaggio.open_cell(st, cell), 44))
 	if fl.get_child_count() > 0:
 		panel.add_child(fl)
 	else:
@@ -303,7 +302,7 @@ func _rich(bb: String) -> RichTextLabel:
 	return r
 
 
-# ------------------------------------------------------------------ actions
+# Actions
 func _close(cell: String) -> void:
 	var st: GameState = app.state
 	var lv := Viaggio.close_event(st, cell)

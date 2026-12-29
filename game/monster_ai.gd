@@ -1,9 +1,6 @@
 class_name MonsterAI
-## Rule-based monster turns for Dnd The Game: no AI model, works offline.
-## Picks the action with the best expected damage, the target, recharge
-## abilities such as a dragon's breath, and when to run away.
-## Monsters share out the characters: each one already facing other monsters
-## is less attractive, and a monster in melee stays on whoever is next to it.
+## Rule-based monster turns, offline: best expected damage, target, recharge abilities, when to run away.
+## A character already facing other monsters is less attractive; in melee a monster stays on its neighbour.
 
 const SKIP_CONDS := ["Paralizzato", "Pietrificato", "Privo di sensi", "Stordito", "Incapacitato"]
 ## Creatures that never flee: no mind, or no fear.
@@ -155,9 +152,8 @@ static func reachable(st, mid: String, ids: Array) -> Array:
 		return c >= 0 and c <= left)
 
 
-## Order of preference among the characters: the ones fewer monsters are on,
-## then concentrating casters, the wounded, lower armour, the one attacked
-## before; a pinch of chance. `near` = the characters a melee attack reaches.
+## Preference: fewest monsters on them, then concentrating, wounded, lower armour, attacked before, and chance.
+## `near` = the characters a melee attack reaches.
 static func rank_targets(st, rng: RandomNumberGenerator, ids: Array, mid := "", near: Array = []) -> Array:
 	var scored: Array = []
 	for id in ids:
@@ -181,10 +177,7 @@ static func rank_targets(st, rng: RandomNumberGenerator, ids: Array, mid := "", 
 	return scored.map(func(x): return x[1])
 
 
-## Decides the monster's turn. Returns one of:
-##   {kind: "skip", why}
-##   {kind: "flee", why}
-##   {kind: "act", action, targets, why}
+## Returns one of {kind: "skip", why}, {kind: "flee", why}, {kind: "act", action, targets, why}.
 static func choose(st, mid: String, rng: RandomNumberGenerator) -> Dictionary:
 	var m: Dictionary = st.find_entity(mid)
 	if m.is_empty() or int(m.get("hp", 0)) <= 0:
@@ -272,8 +265,7 @@ static func _is_melee(a: Dictionary) -> bool:
 	return str(a.get("mode", "")) == "attack" and not bool(a.get("ranged", false))
 
 
-## On the map in play a monster first walks toward its target until its
-## attack reaches. When even running (Scatto) is not enough it only runs.
+## On the map a monster first walks until its attack reaches; when even Scatto is not enough it only runs.
 ## Returns {line, dash}.
 static func approach(st, ref: String, a: Dictionary, targets: Array) -> Dictionary:
 	var none := {"line": "", "dash": false}

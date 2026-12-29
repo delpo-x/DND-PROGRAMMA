@@ -1,6 +1,5 @@
-// Battle map for the phone and the shared screen: the map picture, its square
-// grid and the pieces. One finger drags the map (or your own piece, which
-// snaps to a square like on a checkers board), two fingers zoom.
+// Battle map for the phone and the shared screen: picture, grid and pieces.
+// One finger drags the map or your own piece, two fingers zoom.
 (function (global) {
   'use strict';
 
@@ -702,9 +701,8 @@
     if (this.marks.length) this._marks(c);
   };
 
-  // Limited sight: black where nobody has been, dark on what is only remembered,
-  // a veil on dim light. Four dots a square, so that the edges are soft without
-  // showing the square beyond.
+  // Limited sight: black where nobody has been, dark on what is remembered, a veil on dim light.
+  // Four dots a square keep the edges soft without showing the square beyond.
   var VEIL = { 0: 255, 1: 158, 2: 76, 3: 0 };
   MapView.prototype._fog = function (ox, oy, c) {
     var m = this.map, f = m.fog, w = m.cols + 2, h = m.rows + 2;

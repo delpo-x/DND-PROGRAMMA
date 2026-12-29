@@ -22,7 +22,7 @@ func _init() -> void:
 "
 		for c in st.chapters:
 			o2 += "
-##### " + c.title + " (" + str(c.text.length()) + ")
+# " + c.title + " (" + str(c.text.length()) + ")
 " + c.text.left(600) + "
 "
 		out = o2 + "

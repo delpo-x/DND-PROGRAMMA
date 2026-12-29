@@ -1,12 +1,6 @@
 class_name MapDoor
-## Doors on the battle map: mp.doors = {"x,y": kind}, one square each. A door
-## that is not open also sits in `walls` and `blocked`, so steps, sight, cover,
-## light and spells stop there like at any wall (MapSight) with no other rule.
-##   open    everybody goes through
-##   shut    whoever stands next to it opens it, players from the phone too
-##   lock    the same on the phones, but only the master opens it
-##   secret  for the players it is a wall like the others until it is open
-## Neighbouring squares of the same kind are one wide door: they move together.
+## Doors: mp.doors = {"x,y": kind}, kinds in docs/DATI.md. A closed one also sits in `walls` and `blocked`,
+## so steps, sight and spells stop there. Neighbours of the same kind move together.
 
 const KINDS := {"door": "shut", "lock": "lock", "secret": "secret"}  # as painted by the master
 const AROUND := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]

@@ -1,10 +1,7 @@
 class_name SceneArt
 extends RefCounted
-## Battle map pictures drawn by code for the place of the fight (cellar,
-## tavern, cave, crypt, forest, beach, road). Everything is drawn square by
-## square on a 48 px grid, so floor seams, walls and props line up with the
-## squares the phones draw on top. The middle of the map stays free of props:
-## that is where the heroes and the monsters are placed.
+## Battle maps drawn by code on a 48 px grid, so floor seams and walls line up with the squares of the phones.
+## The middle stays free of props: heroes and monsters are placed there.
 
 const CELL := 48
 
@@ -97,7 +94,7 @@ func _hard(cell: Vector2i) -> void:
 	rough["%d,%d" % [cell.x, cell.y]] = true
 
 
-# ------------------------------------------------------------------ places
+# Places
 func _cellar() -> void:
 	_floor_each(_flag.bind(Color(0.36, 0.33, 0.29)))
 	_walls(Color(0.30, 0.26, 0.22))
@@ -182,7 +179,7 @@ func _road() -> void:
 			_: _tree(p)
 
 
-# ------------------------------------------------------------- floors
+# Floors
 func _floor_each(f: Callable) -> void:
 	for y in rows:
 		for x in cols:
@@ -315,9 +312,7 @@ func _rock_wall(cell: Vector2i) -> void:
 		_disc(o + Vector2i(r.randi_range(8, 40), r.randi_range(8, 40)), r.randi_range(8, 16), _jit(c.lightened(0.08), 0.04))
 
 
-# -------------------------------------------------------------- props
-## Squares for props, away from the middle where the pieces stand
-## (heroes on column 6, monsters on column 12). w = width in squares.
+## Squares for props, away from the pieces (heroes on column 6, monsters on 12). w = width in squares.
 func _spots(n: int, w := 1) -> Array:
 	var out: Array = []
 	var used := {}

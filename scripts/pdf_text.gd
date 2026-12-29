@@ -1,16 +1,7 @@
 class_name PdfText
 extends RefCounted
-## Minimal PDF text extractor written in plain GDScript (no external tools),
-## so it works the same in the Windows build and on Android.
-##
-## Supports: classic xref tables and xref streams, object streams, FlateDecode
-## (with PNG predictors), page trees with inherited resources, Form XObjects,
-## simple / Type3 / Type0 (CID) fonts with ToUnicode maps.
-## Output: per page, a list of "chunks" = pieces of text on one baseline
-## separated by large gaps (table cells), with position and font size, plus
-## the values of a fillable form (AcroForm), which are not in the page text:
-##   {pages: [{w, h, chunks: [{t, x0, x1, y, s}]}], fields: {name: value}, error: ""}
-## y grows downward from the top of the page, units are PDF points.
+## PDF text extractor in plain GDScript, so it works the same on Windows and Android.
+## Output and supported features: docs/DATI.md. y grows downward, units are PDF points.
 
 const WS := [0, 9, 10, 12, 13, 32]
 
@@ -78,11 +69,8 @@ func _run(bytes: PackedByteArray) -> Dictionary:
 	return {"pages": pages_out, "fields": _form_fields(root, pages), "error": error}
 
 
-# ------------------------------------------------------------------ forms
-## Filled-in fields of a fillable PDF (exported character sheets keep their
-## values here): full field name ("parent.child") -> value as text. Empty
-## fields and check boxes that are off are left out; a check box that is on
-## gives the name of its on state (usually "Yes").
+## Fields of a fillable PDF: "parent.child" -> text. Empty fields and boxes that are off are left out;
+## a box that is on gives the name of its on state (usually "Yes").
 func _form_fields(root: Dictionary, pages: Array) -> Dictionary:
 	var out := {}
 	var form = _get(root.get(&"AcroForm"))
@@ -171,7 +159,7 @@ static func pdf_string(b: PackedByteArray) -> String:
 	return s
 
 
-# ------------------------------------------------------------------ objects
+# Objects
 func _read_xref_chain() -> bool:
 	var tail_start := maxi(0, buf.size() - 2048)
 	var tail := _ascii(buf.slice(tail_start))
@@ -436,7 +424,7 @@ func _find_bytes(needle: PackedByteArray, from: int) -> int:
 	return -1
 
 
-# ------------------------------------------------------------------ lexer
+# Lexer
 func _skip_ws() -> void:
 	var n := buf.size()
 	while pos < n:
@@ -466,9 +454,8 @@ static func _is_regular(c: int) -> bool:
 	return not (c == 40 or c == 41 or c == 60 or c == 62 or c == 91 or c == 93 or c == 123 or c == 125 or c == 47 or c == 37)
 
 
-## Returns: int/float, StringName (PDF name), PackedByteArray (string),
-## Array, Dictionary, Vector2i (reference), bool, null,
-## or a String for bare keywords (operators in content streams).
+## int/float, StringName (PDF name), PackedByteArray (string), Array, Dictionary, Vector2i (reference), bool,
+## null, or a String for bare keywords (operators in content streams).
 func _parse_value():
 	_skip_ws()
 	var n := buf.size()
@@ -654,7 +641,7 @@ func _parse_hex_string() -> PackedByteArray:
 	return out
 
 
-# ------------------------------------------------------------------ streams
+# Streams
 func _decode_stream(obj: Dictionary) -> PackedByteArray:
 	var data: PackedByteArray = obj.get("__stream", PackedByteArray())
 	var filters = _get(obj.get(&"Filter"))
@@ -768,7 +755,7 @@ static func _a85(data: PackedByteArray) -> PackedByteArray:
 	return out
 
 
-# ------------------------------------------------------------------ pages
+# Pages
 func _collect_pages(node, inherited: Dictionary, out: Array, depth: int) -> void:
 	if not node is Dictionary or depth > 40:
 		return

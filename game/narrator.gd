@@ -1,15 +1,7 @@
 class_name Narrator
 extends Node
-## Local storyteller of Dnd The Game: streams replies from a model that runs
-## on this PC through Ollama (http://127.0.0.1:11434). If Ollama is not
-## running, it is started once ("ollama serve").
-## A request with opts.cloud goes to Google Gemini instead (only when a key is
-## set and today's calls are under the cap): used for the revision pass. The
-## caller falls back to the local model when it fails.
-## A request with opts.role (route, draft, secret) can also go to the
-## OpenAI-compatible providers set for that role (Groq, NVIDIA NIM...). Each
-## request walks a chain of backends: when one fails before writing a word,
-## the next one is asked (see _chain_for).
+## Streams replies from Ollama on this PC (http://127.0.0.1:11434), Gemini or OpenAI-compatible providers.
+## Each request walks a chain (_chain_for): a backend that fails before writing a word passes to the next.
 
 signal chunk(text: String)
 signal finished(full: String, ok: bool, tag: String)
@@ -25,7 +17,7 @@ const DEFAULT_MODEL := "gemma4:e4b-it-q4_K_M"
 var model := DEFAULT_MODEL
 var busy := false
 
-# --- Gemini (optional, see ask with opts.cloud)
+# Gemini (optional, see ask with opts.cloud)
 const GEMINI_HOST := "generativelanguage.googleapis.com"
 const GEMINI_MODEL := "gemini-4-hydrogen"  # with thinking LOW: quick and careful
 const GEMINI_CAP := 300  # calls per day: well under the free daily limit
@@ -46,9 +38,8 @@ var _cloud_msgs: Array = []
 var _cloud_opts := {}
 var status := "Narratore non ancora usato"
 
-# --- Claude (optional, see ask with opts.claude): Claude Code in print mode,
-# with the login of the user's Claude subscription (no API key). It reads
-# the prompt from a file and writes the answer to a file.
+# Claude Code in print mode, with the user's own subscription login and no API key.
+# It reads the prompt from a file and writes the answer to a file.
 const CLAUDE_MODEL := "sonnet"
 const CLAUDE_TIMEOUT := 60.0
 var claude_on := false
@@ -60,7 +51,7 @@ var _claude := false
 var _pid := -1
 var _cdir := ""
 
-# --- OpenAI-compatible providers (optional, see ask with opts.role)
+# OpenAI-compatible providers (optional, see ask with opts.role)
 const PROV_USAGE := "user://the_game/fornitori_uso.json"
 const PROV_TIMEOUT := 25.0  # seconds without the first words: next backend
 const PROV_COOL := 60000  # ms a provider rests after a failure
@@ -136,9 +127,8 @@ func ask(messages: Array, opts := {}) -> bool:
 	return true
 
 
-## The backends of a request, in order. route: the providers, Gemini, this
-## PC. draft and revision (opts.cloud): Gemini, the providers, this PC.
-## secret: the providers, this PC. The rest: this PC only.
+## route: providers, Gemini, this PC. draft and revision: Gemini, providers, this PC.
+## secret: providers, this PC. The rest: this PC only.
 func _chain_for(opts: Dictionary) -> Array:
 	var role := str(opts.get("role", ""))
 	var provs: Array = providers.filter(func(p): return prov_ready(p, role)) if role != "" else []
@@ -244,9 +234,8 @@ func cancel() -> void:
 	busy = false
 
 
-## Loads the model in memory, so the first real reply is not slow.
-## Not needed when the story and the router run on remote narrators (the
-## load would keep the narrator busy for minutes).
+## Loads the model so the first real reply is not slow. Skipped when story and router run remotely:
+## the load would keep the narrator busy for minutes.
 func warm_up() -> void:
 	if remote_ready("route") and remote_ready("draft"):
 		return
@@ -452,7 +441,7 @@ func _done(ok: bool, why: String) -> void:
 	finished.emit(full, ok, tag)
 
 
-# -------------------------------------------------------------------- Gemini
+# Gemini
 ## Gemini can be used now: a key, under today's cap, not blocked by Google.
 func cloud_ready() -> bool:
 	_roll_day()
@@ -504,10 +493,8 @@ func _save_usage() -> void:
 		f.store_string(JSON.stringify({"day": gemini_day, "used": gemini_used, "blocked": gemini_blocked}))
 
 
-## The request for Gemini: the system lines become the system instruction,
-## "assistant" becomes "model", and turns of the same role are joined.
-## step: 0 the shortest thinking the model knows (the first word must come
-## quickly), 1 "low" (when the model refused the first), 2 no thinking settings.
+## Gemini wants a system instruction, "model" for "assistant", and turns of the same role joined.
+## step: 0 the shortest thinking the model knows, 1 "low" when it refused that, 2 no thinking settings.
 static func gemini_body(messages: Array, opts: Dictionary, model_name: String, step := 0) -> Dictionary:
 	var sys := PackedStringArray()
 	var contents: Array = []
@@ -605,10 +592,7 @@ func _cloud_failed() -> void:
 	_fail("Gemini (%d): %s" % [code, (gemini_blocked if gemini_blocked != "" else msg).left(140)])
 
 
-# ----------------------------------------------------------------- providers
-## A provider can answer now: switched on, with key, address and model, under
-## today's cap, not blocked today, not resting after a failure, and set for
-## this role ("" = any role).
+## A provider can answer now: on, complete, under today's cap, not blocked or resting, set for this role ("" = any).
 func prov_ready(p: Dictionary, role: String) -> bool:
 	if not bool(p.get("on", true)) or str(p.get("key", "")).strip_edges() == "" \
 			or str(p.get("url", "")).strip_edges() == "" or str(p.get("model", "")).strip_edges() == "":
@@ -759,9 +743,8 @@ func _drain_prov() -> void:
 				chunk.emit(piece)
 
 
-## A provider answered with an error: optional fields it refused are dropped
-## once; a used-up day or a wrong key stops it for today, a busy minute only
-## rests it; then the next backend of the chain is asked.
+## Optional fields the provider refused are dropped once. A used-up day or a wrong key stops it for today,
+## a busy minute only rests it; then the next backend is asked.
 func _prov_failed() -> void:
 	var code := _http.get_response_code()
 	var txt := _err_body + _buf.get_string_from_utf8()
@@ -792,7 +775,7 @@ func _prov_failed() -> void:
 	_fail("%s (%d): %s" % [name, code, (str(u.blocked) if str(u.blocked) != "" else msg).left(140)])
 
 
-# -------------------------------------------------------------------- Claude
+# Claude
 ## Claude can revise now: switched on, claude.exe found, not blocked.
 func claude_ready() -> bool:
 	if not claude_on or claude_blocked != "":

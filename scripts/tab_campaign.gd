@@ -59,7 +59,7 @@ func refresh() -> void:
 		row.add_child(UI.lbl("%d personaggi - sessione %d - %s" % [int(c.chars), int(c.session), str(c.updated).replace("T", " ").left(16)], 17, UI.DIM))
 		row.add_child(UI.spacer())
 		if is_cur:
-			row.add_child(UI.lbl("IN USO", 18, UI.GREEN))
+			row.add_child(UI.lbl("In uso", 18, UI.GREEN))
 		else:
 			row.add_child(UI.color_btn("Apri", UI.INFO, func(): _open(id), 48))
 		row.add_child(UI.btn("Duplica", _duplicate.bind(id), 48))
@@ -111,7 +111,7 @@ func _open(id: String) -> void:
 	app.net.broadcast_state()
 
 
-# ------------------------------------------------------------------ saving
+# Saving
 func _save_section(st: GameState) -> void:
 	body.add_child(UI.title("Salvataggi e copie di sicurezza"))
 	body.add_child(UI.wrap_lbl("Ogni modifica viene salvata subito. In più l'app tiene dei punti di ripristino: uno ogni 10 minuti di gioco (gli ultimi 40) e uno all'inizio di ogni sessione (tenuti per sempre). Puoi anche esportare tutta la campagna in un file da conservare altrove.", 17, UI.DIM))
@@ -172,7 +172,7 @@ func _import_campaign(txt: String) -> void:
 		app.net.broadcast_state()
 
 
-# ------------------------------------------------------------------ story
+# Story
 func _story_section(st: GameState) -> void:
 	body.add_child(UI.title("Storia della campagna (solo master)"))
 	var story: Dictionary = st.data.get("story", {})

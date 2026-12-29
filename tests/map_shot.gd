@@ -1,7 +1,6 @@
 extends SceneTree
-# Screenshot of the Map tab: godot --path . -s tests/map_shot.gd -- <out.png> <map picture> [--serve-for N]
-# Test mode (screenshot_path): the campaign is not saved; the map picture is
-# removed at the end.
+# Screenshot of the Map tab. Test mode: the campaign is not saved, the map picture is removed at the end.
+# godot --path . -s tests/map_shot.gd -- <out.png> <map picture> [--serve-for N]
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()

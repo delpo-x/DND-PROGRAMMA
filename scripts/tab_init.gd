@@ -1,7 +1,6 @@
 extends VBoxContainer
-## Initiative: whose turn it is and what they do, the ranking with scores,
-## damage and healing. A fight starts by itself: the monsters roll, the
-## phones ask the players, and the first turn opens when all have a score.
+## Turn order, damage and healing. The monsters roll, the phones ask the players,
+## and the first turn opens when all have a score.
 
 var app
 var head_lbl: Label

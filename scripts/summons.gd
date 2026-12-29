@@ -1,13 +1,9 @@
 class_name Summons
-## Creatures a spell calls: each comes with its numbers for the slot spent,
-## stands next to the caster, acts right after them, is moved and played from
-## the caster's phone, and goes away with the spell or at 0 hit points.
-## Numbers only; no text of the book.
+## Creatures a spell calls: numbers for the slot spent, a turn right after the caster's, played from its phone.
+## They go away with the spell or at 0 hit points. Numbers only, no text of the book.
 
-## kind: [Armour Class, hit points, hit points per level above `from`, from,
-##  adds the level to the Armour Class and the damage, type, variants]
-## variant: [key, label, speed in metres, attacks "name|melee/range in metres|dice|type|extra dice|extra type",
-##  other note, resist, immune, change to the hit points]
+## kind: [CA, PF, PF per level above `from`, from, adds the level to CA and damage, type, variants]
+## A variant is described in docs/DATI.md.
 const KINDS := {
 	"beast": [11, 30, 5, 2, true, "Bestia", [
 		["land", "Terra", 9, "Artigli e zanne|1.5|1d8+4|Perforante", "", "", "", 0],

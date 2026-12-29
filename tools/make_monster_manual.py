@@ -1,7 +1,5 @@
-# python tools/make_monster_manual.py
-# Generates scripts/monster_manual.gd from the summaries of the
-# dnd5e-monster-manual skill: name, CR, type and a short play note. AC, HP,
-# initiative and attacks are estimated from the CR with a simple formula.
+# Generates scripts/monster_manual.gd from the summaries of the dnd5e-monster-manual skill.
+# AC, HP, initiative and attacks are estimated from the CR, not taken from the book.
 from fractions import Fraction
 
 T = {"A": "Aberrazione", "B": "Bestia", "C": "Celestiale", "K": "Costrutto", "D": "Drago", "E": "Elementale",

@@ -1,6 +1,5 @@
 extends SceneTree
-# Combat actions: monster attacks read from notes, character attacks and
-# spells, hit vs AC, saves with half damage, conditions, slots, concentration.
+# Combat actions of monsters and characters, with their rolls and effects.
 # godot --headless --path . -s tests/actions_test.gd
 
 var fails := 0

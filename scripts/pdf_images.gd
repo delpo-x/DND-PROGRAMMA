@@ -1,12 +1,7 @@
 class_name PdfImages
 extends PdfText
-## Finds the pictures inside a PDF (battle maps are almost always one big
-## image on a page) and decodes the one the master picks.
-##
-## Supported: JPEG (DCTDecode) and Flate-compressed RGB / gray / indexed
-## pictures, 8 bits per component. JPEG 2000 and other filters are skipped.
-## Vector maps (lines drawn by the PDF itself) are not pictures: for those the
-## master can import a screenshot instead.
+## Finds the pictures inside a PDF: JPEG and Flate RGB, gray or indexed, 8 bits per component.
+## Vector maps and JPEG 2000 are skipped: for those the master imports a screenshot.
 
 const MIN_SIDE := 300  # smaller pictures are icons and ornaments, not maps
 

@@ -1,6 +1,5 @@
 extends SceneTree
-# Battle maps: grid detection on drawn grids, pieces moving square by square
-# (one per square, like checkers), what players see, and the player's move.
+# Battle maps: grid detection, pieces, what players see and move.
 # godot --headless --path . -s tests/map_test.gd
 
 var fails := 0

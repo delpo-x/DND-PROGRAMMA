@@ -5,30 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#16110d">
+<meta name="theme-color" content="#0e1217">
 <title>Tavolo D&amp;D</title>
 <style>
-  :root { --bg:#16110d; --card:#231a13; --line:#3a2c20; --text:#efe4d2; --dim:#b3a48e; --gold:#e0b25a; --red:#b8432f; }
+  :root { --bg:#0e1217; --card:#171d24; --raised:#222a33; --field:#0a0d11; --line:#323d49; --edge:#708294; --text:#e6ebf0; --dim:#9aabbb;
+          --accent:#ff7a45; --on-accent:#1d0a02; --red:#ff5470; --display:"Bahnschrift","DIN Alternate","Avenir Next Condensed","Roboto Condensed",system-ui,sans-serif; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.5 Georgia, "Times New Roman", serif;
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.5 "Segoe UI Variable", "Segoe UI", Roboto, system-ui, sans-serif;
          padding:max(20px, env(safe-area-inset-top)) 18px 40px; }
   main { max-width:620px; margin:0 auto; }
-  h1 { font-size:34px; margin:8px 0 4px; color:var(--gold); letter-spacing:.5px; }
-  h2 { font-size:21px; margin:0 0 10px; color:var(--gold); }
+  h1 { font-size:34px; margin:8px 0 4px; font-family:var(--display); font-weight:600; }
+  h2 { font-size:21px; margin:0 0 10px; font-family:var(--display); font-weight:600; }
   p { margin:0 0 10px; }
   .sub { color:var(--dim); margin-bottom:22px; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
   label { display:block; color:var(--dim); font-size:15px; margin-bottom:6px; }
-  input { width:100%; font:inherit; font-size:20px; padding:12px 14px; border-radius:10px; border:1px solid var(--line);
-          background:#120d09; color:var(--text); }
-  input:focus { outline:2px solid var(--gold); outline-offset:1px; }
+  input { width:100%; font:inherit; font-size:20px; padding:12px 14px; border-radius:9px; border:1px solid var(--edge);
+          background:var(--field); color:var(--text); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .row { display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; }
   .btn { flex:1 1 180px; display:block; text-align:center; text-decoration:none; font-size:19px; font-weight:bold;
-         padding:14px; border-radius:10px; background:var(--red); color:#fff; border:0; cursor:pointer; }
-  .btn.alt { background:#3a2c20; color:var(--text); }
-  .err { color:#ff9b85; min-height:1.5em; margin-top:8px; font-size:15px; }
+         min-height:48px; padding:14px; border-radius:9px; background:var(--accent); color:var(--on-accent); border:1px solid var(--accent); font-family:inherit; cursor:pointer; }
+  .btn.alt { background:var(--raised); color:var(--text); border-color:var(--edge); }
+  .btn:hover { border-color:var(--text); }
+  .btn:active { background:#e0602c; } .btn.alt:active { background:var(--line); }
+  .err { color:var(--red); min-height:1.5em; margin-top:8px; font-size:15px; }
   ol { margin:0; padding-left:22px; } li { margin-bottom:6px; }
-  a { color:var(--gold); }
+  a { color:var(--accent); }
   small { color:var(--dim); }
 </style>
 </head>
@@ -42,10 +45,10 @@
     <label for="addr">Indirizzo mostrato dall'app del master (es. 192.168.1.20)</label>
     <input id="addr" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.20">
     <div class="row">
-      <a class="btn" id="go-player" href="#">Sono un giocatore</a>
-      <a class="btn alt" id="go-screen" href="#">Schermo condiviso</a>
+      <button type="button" class="btn" id="go-player">Sono un giocatore</button>
+      <button type="button" class="btn alt" id="go-screen">Schermo condiviso</button>
     </div>
-    <div class="err" id="err"></div>
+    <div class="err" id="err" role="alert"></div>
     <small>Telefono e master devono essere sulla stessa rete Wi-Fi. In alternativa inquadra il QR che compare nell'app del master.</small>
   </section>
 
@@ -60,9 +63,9 @@
 
   <section>
     <h2>Per il master</h2>
-    <p>Scarica l'app per Windows (.exe) o Android (.apk) dalla pagina delle versioni, avviala e crea una campagna: l'indirizzo e il QR per i giocatori sono in alto.</p>
+    <p>Scarica l'app per Windows (.exe) o Android (.apk), avviala e crea una campagna: l'indirizzo e il QR per i giocatori sono in alto.</p>
     <div class="row">
-      <a class="btn alt" href="https://github.com/delpo-x/DND-PROGRAMMA/releases">Scarica l'app</a>
+      <a class="btn alt" href="https://github.com/delpo-x/DND-PROGRAMMA/tree/programmi">Scarica l'app</a>
       <a class="btn alt" href="https://github.com/delpo-x/DND-PROGRAMMA">Codice sorgente</a>
     </div>
   </section>
@@ -77,15 +80,14 @@
   function base() {
     let v = input.value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
     if (!v) { err.textContent = "Scrivi l'indirizzo che vedi nell'app del master."; return null; }
-    if (!/^[a-z0-9.\-]+(:\d{1,5})?$/i.test(v)) { err.textContent = 'Indirizzo non valido.'; return null; }
+    if (!/^[a-z0-9.\-]+(:\d{1,5})?$/i.test(v)) { err.textContent = 'Indirizzo non valido. Scrivilo come lo mostra l\'app, per esempio 192.168.1.20.'; return null; }
     err.textContent = '';
     localStorage.setItem('tavolo_addr', v);
     return 'http://' + (v.includes(':') ? v : v + ':' + PORT);
   }
 
   for (const [id, path] of [['go-player', '/giocatore'], ['go-screen', '/schermo']]) {
-    document.getElementById(id).addEventListener('click', e => {
-      e.preventDefault();
+    document.getElementById(id).addEventListener('click', () => {
       const b = base();
       if (b) location.href = b + path;
     });

@@ -1,10 +1,7 @@
 class_name Art
 extends RefCounted
-## Pictures for monsters and characters. The files live in web/img/ (shared
-## with the phone pages, exported as-is) and are matched by name:
-##   monsters  -> web/img/m/<key>.jpg  (key from a word in the name, e.g. "Goblin 2" -> goblin)
-##   characters -> the portrait chosen in the app (user://ritratti, key "r/<file>"),
-##                 else web/img/p/<first name>.jpg  (e.g. "Aelyra, Figlia delle Stelle" -> aelyra)
+## Pictures in web/img/, matched by name: monsters by a word of the name, characters by the first name.
+## A portrait chosen in the app (user://ritratti, key "r/<file>") wins.
 
 ## Ordered: the first match wins, so specific names come before generic ones.
 const MONSTER_WORDS := [

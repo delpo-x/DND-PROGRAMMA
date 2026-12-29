@@ -1,16 +1,10 @@
 extends Control
-## Dnd The Game: the app is the master. Same rules engine and phone pages as
-## D&D Tavolo Master, plus:
-##   - monsters play their own turns (MonsterAI, rule-based, offline);
-##   - a local model tells the story (Narrator, Ollama on this PC);
-##   - the master's voice comes from the system's text-to-speech (Voice);
-##   - players talk from the phone or type on this screen;
-##   - every chapter ends in a recap file (GameStory).
+## Dnd The Game: the app is the master, on the same rules engine and phone pages as D&D Tavolo Master.
+## Monsters (MonsterAI) and voice (Voice) work offline; Narrator tells the story, GameStory remembers it.
 
 const SETTINGS := "user://the_game/impostazioni.json"
 const FEED_KEEP := 80
-## Short lines the master says right away while the narrator is still
-## writing, so the table never waits in silence. They must fit any scene:
+## Said right away while the narrator is still writing. They must fit any scene:
 ## no actions of the characters, nothing about what will happen.
 const FILLERS := {
 	"base": ["Mmh, vediamo...", "Interessante.", "D'accordo.", "Bene, bene...", "Lasciatemi pensare un attimo...",
@@ -200,7 +194,7 @@ func _notification(what: int) -> void:
 		voice.shutdown()
 
 
-# ---------------------------------------------------------------- settings
+# Settings
 func _load_settings() -> void:
 	DirAccess.make_dir_recursive_absolute("user://the_game")
 	if FileAccess.file_exists(SETTINGS):
@@ -310,7 +304,7 @@ func _open_story() -> void:
 	_ui_dirty = true
 
 
-# ----------------------------------------------------------------------- UI
+# UI
 func _background() -> void:
 	var bg := TextureRect.new()
 	var grad := Gradient.new()
@@ -339,7 +333,7 @@ func _build_ui() -> void:
 	var root := UI.vbox([], 12)
 	margin.add_child(root)
 	# top bar
-	var title := UI.lbl("DND THE GAME", 30, UI.HEAD)
+	var title := UI.lbl("Dnd The Game", 30, UI.HEAD)
 	title.add_theme_font_override("font", UI.display_font())
 	lbl_campaign = UI.lbl("", 20, UI.DIM)
 	lbl_campaign.clip_text = true
@@ -691,7 +685,7 @@ func _apply_settings(model: LineEdit, opt: OptionButton, vlist: Array, tone: Lin
 	toast("Impostazioni salvate")
 
 
-# ---------------------------------------------------------------------- feed
+# Feed
 func add_feed(who: String, text: String, kind := "player") -> Dictionary:
 	var col: Color = {"master": UI.ACCENT, "player": UI.INFO, "combat": UI.RED, "info": UI.DIM}.get(kind, UI.TEXT)
 	var head := UI.lbl(who.to_upper() if kind == "master" else who, 16, col)
@@ -759,7 +753,7 @@ func _demo_feed() -> void:
 	add_feed("Goblin 1", "Goblin 1 usa Scimitarra. Bruno: colpito, 6 danni.", "combat")
 
 
-# ----------------------------------------------------------------- narration
+# Narration
 func _send_input() -> void:
 	var t := input.text.strip_edges()
 	if t == "":
@@ -928,11 +922,8 @@ func player_key(i: int) -> String:
 	return str(player_slot(i).key)
 
 
-## The narrator for the secret messages of this character, beside the story:
-## the Gemini key of its player slot when set, otherwise the master's
-## providers with the "secret" role. Players never enter a key.
-## null when there is none, or it is busy or failed in the last minute:
-## then the narrator of the table answers.
+## The narrator of this character's secret messages: the Gemini key of its slot, else the "secret" providers.
+## null when there is none, or it is busy or failed in the last minute: the narrator of the table answers.
 func _side_for(cid: String) -> Narrator:
 	var idx := -1
 	var chars := state.characters()
@@ -1114,9 +1105,8 @@ func _route_done(full: String, ok: bool) -> void:
 	_ask_story()
 
 
-## A reply that ends without a question and without a check or a fight
-## goes on by itself (twice at most): the players are asked only when they
-## have something to decide.
+## A reply without a question, a check or a fight goes on by itself, twice at most:
+## the players are asked only when they have something to decide.
 func _go_on(clean: String, tags: Array) -> void:
 	if not tags.is_empty() or clean.strip_edges().ends_with("?") or clean.strip_edges() == "" \
 			or _auto_more >= MORE_MAX or not checks.is_empty() or state.ini().active or _closing or _want_narration:
@@ -1203,9 +1193,7 @@ func _on_finished(full: String, ok: bool, tag: String) -> void:
 				_live["raw"] = ""
 			var msgs := story.revise_messages(full.strip_edges()) if draft != "" else story.messages()
 			_draft = full.strip_edges() if draft != "" else ""
-			# the draft was written by Gemini (or gemma when Gemini is not
-			# there); Claude revises it. Without Claude: a gemma draft goes
-			# to Gemini as before, a Gemini draft is told as it is.
+			# Claude revises the draft of Gemini (or of gemma). Without Claude, only a gemma draft goes to Gemini.
 			var from_cloud := narrator.last_cloud
 			if draft != "" and narrator.claude_ready():
 				if narrator.ask(msgs, {"max": NARRATION_TOKENS, "tag": "rev", "claude": true}):
@@ -1267,10 +1255,8 @@ func _on_finished(full: String, ok: bool, tag: String) -> void:
 		_prepare_next()
 
 
-## Gemini did not revise the draft (no internet, quota, timeout): gemma
-## revises it as before. When some words were already read, they stand.
-## A revision cut off halfway is thrown away: the draft, already complete, is
-## told instead (quicker than a second revision on this PC).
+## Gemini did not revise: gemma does, and the words already read stand.
+## A revision cut off halfway is dropped for the draft, quicker than a second revision on this PC.
 func _rev_fallback(_partial: String) -> bool:
 	if _draft == "":
 		return false
@@ -1349,10 +1335,8 @@ func _on_tag(name: String, arg: String) -> void:
 				_ask_close_chapter()
 
 
-## [[RIPOSO: lungo]] / [[RIPOSO: breve]]: the rest really happens on the
-## sheets (it used to be only told: PF stayed as they were, playtest).
-## Long rest: the 2024 rules of GameState.rest. Short rest: every wounded
-## character spends hit dice while a die would not be wasted.
+## [[RIPOSO: lungo]] or [[RIPOSO: breve]]: the rest really happens on the sheets, with GameState.rest.
+## Short rest: every wounded character spends hit dice while a die would not be wasted.
 func rest_tag(arg: String) -> bool:
 	if state.ini().active:
 		return false  # no rest in the middle of a fight
@@ -1407,7 +1391,7 @@ func _npc_tag(arg: String) -> void:
 		state.chronicle_add("png", "%s: %s%s" % [npc_name, att, (" (prima %s)" % before) if before != "" else ""], false)
 
 
-# ------------------------------------------------------------------ chapters
+# Chapters
 func _ask_close_chapter() -> void:
 	if _closing:
 		return
@@ -1452,9 +1436,7 @@ func _check_chapter() -> void:
 		toast("Capitolo %d: %s" % [story.chapter, str(pr[0].issues[0])])
 
 
-# ------------------------------------------------------------- read aloud
-## A chapter with "Da leggere" paragraphs starts by reading them: no wait for
-## the model. Without them the narrator opens the chapter as before.
+## A chapter with "Da leggere" paragraphs starts by reading them, with no wait for the model.
 func _start_chapter(event_text: String) -> void:
 	if story.reading_left():
 		add_feed("Tavolo", "Il master legge l'inizio del capitolo. Premete Pausa per fermarlo, o scrivete cosa fate: il master risponde.", "info")
@@ -1555,9 +1537,8 @@ func _reading_key() -> Array:
 	return [story.read_pos, story.transcript.size()]
 
 
-## While the reading is paused after the players' choices, the narrator is
-## idle: it prepares the next paragraph then, so Riprendi lettura reads it at
-## once. A player acting cancels it (the situation changed).
+## While the reading is paused the narrator prepares the next paragraph, so Riprendi lettura reads it at once.
+## A player acting cancels it: the situation changed.
 func _prepare_next() -> void:
 	if _reading or _adapting or _closing or narrator.busy or _want_narration:
 		return
@@ -1667,10 +1648,8 @@ func _wait_start(msg: String, event_text: String) -> void:
 	_refresh_read_btn()
 
 
-## The game starts by itself when every adventurer of the campaign has been
-## chosen on a phone and every phone has pressed Pronto (a player pressing
-## Pronto early used to start it without the others). With fewer players
-## than characters, the PC button Inizia starts it anyway.
+## Starts by itself when every adventurer has been chosen on a phone and every phone has pressed Pronto.
+## With fewer players than characters, the PC button Inizia starts it anyway.
 func _check_ready() -> void:
 	var lobby: Array = []
 	var all := true
@@ -1787,7 +1766,7 @@ func _finish_chapter(new_summary: String) -> void:
 	_start_chapter("Inizia il capitolo %d. Riprendi la storia da dove si era interrotta." % story.chapter)
 
 
-# --------------------------------------------------------------------- checks
+# Checks
 ## [[PROVA: Percezione CD 15: Aria]] / [[PROVA: TS Destrezza CD 13: tutti]]
 func ask_check(arg: String) -> Dictionary:
 	var who := ""
@@ -1902,9 +1881,7 @@ func _roll_missing() -> void:
 	_check_done()
 
 
-# --------------------------------------------------------------------- combat
-## [[COMBATTIMENTO: Goblin x2, Lupo]]: the monsters come from the campaign's
-## bestiary first, then from the Monster Manual list of the app.
+## [[COMBATTIMENTO: Goblin x2, Lupo]]: the campaign's bestiary first, then the app's monster list.
 func start_combat(arg: String) -> bool:
 	if state.ini().active:
 		return false
@@ -1912,9 +1889,8 @@ func start_combat(arg: String) -> bool:
 	if mons.is_empty():
 		add_feed("Tavolo", "Nessun mostro riconosciuto in \"%s\": il combattimento non parte." % arg, "info")
 		return false
-	# with phones at the table, only the characters a player is guiding
-	# fight: nobody could roll for the others and the fight would stall.
-	# With no phone at all every character fights (played from the PC).
+	# With phones at the table only the guided characters fight: nobody could roll for the others.
+	# With no phone every character fights, played from the PC.
 	var refs: Array = []
 	var guided := not state.online_chars.is_empty()
 	for e in state.characters():
@@ -2399,7 +2375,7 @@ func _check_end() -> bool:
 	return true
 
 
-# --------------------------------------------------------------- side panel
+# Side panel
 func _refresh_side() -> void:
 	lbl_campaign.text = "%s  ·  capitolo %d" % [state.data.get("name", ""), story.chapter]
 	var n := net.client_list().size()
@@ -2412,7 +2388,7 @@ func _refresh_side() -> void:
 		var fl := state.fallen(e)
 		if fl != "":
 			var cid := str(e.id)
-			row.add_child(UI.btn("Riporta in vita (1 PF)" if fl == "morto" else "Rianima (1 PF)", func(): _revive(cid), 40))
+			row.add_child(UI.btn("Riporta in vita (1 PF)" if fl == "morto" else "Rianima (1 PF)", func(): _revive(cid), 44))
 		party_box.add_child(row)
 	UI.clear(combat_box)
 	if not checks.is_empty():
@@ -2441,7 +2417,7 @@ func _refresh_side() -> void:
 		var cid := str(cur.ref)
 		combat_box.add_child(UI.color_btn(("Tira contro la morte per %s" if state.ai_death == cid else "Fine turno di %s") % cur.name, UI.ACCENT, func(): _end_pc_turn(cid), 48))
 	combat_box.add_child(_clock_row(true))
-	combat_box.add_child(UI.btn("Ferma il combattimento", _stop_combat, 40))
+	combat_box.add_child(UI.btn("Ferma il combattimento", _stop_combat, 44))
 
 
 ## Healing or a spell used outside the app's own actions: the table decides.

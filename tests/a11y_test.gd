@@ -1,7 +1,6 @@
 extends SceneTree
-# Screen readers (Godot 4.5 AccessKit): every field, menu, spin box and symbol
-# button of the master app and of Dnd The Game has a name, and toasts reach
-# the live-region announcer.
+# Every field, menu, spin box and symbol button of both apps has a screen-reader name,
+# and toasts reach the live-region announcer.
 
 var fails := 0
 

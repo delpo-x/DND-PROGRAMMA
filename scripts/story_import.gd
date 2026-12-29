@@ -1,9 +1,7 @@
 class_name StoryImport
 extends RefCounted
-## Turns an adventure PDF (see PdfText) into chapters for the campaign:
-##   {title, source, chapters: [{title, text}]}
-## Chapters start at the biggest headings; smaller headings become "## " lines
-## inside the text. Repeated page headers/footers are dropped.
+## Turns an adventure PDF (PdfText) into {title, source, chapters: [{title, text}]}.
+## The biggest headings open a chapter, smaller ones become "## " lines; page headers and footers are dropped.
 
 const READ_CHARS := 1400  # how much of a chapter the narrator of Dnd The Game reads
 const TONE_MAX := 240     # length of the "tone of the adventure" line
@@ -122,10 +120,8 @@ static func parse(doc: Dictionary, source: String) -> Dictionary:
 	return {"title": title.left(90), "source": source.get_file(), "chapters": out, "pcs": find_pcs(pages)}
 
 
-## Checks each chapter for what the narrator of Dnd The Game needs (see
-## GUIDA_STORIE.md). It reads only the first READ_CHARS characters of a chapter.
-## known: monster names prepared in the campaign or in the bestiary.
-## Returns [{chapter (1-based), title, issues: [String]}] for chapters with issues.
+## What the narrator needs from each chapter (GUIDA_STORIE.md): it reads only the first READ_CHARS characters.
+## known: monster names of campaign and bestiary. Returns [{chapter (1-based), title, issues}].
 static func check(story: Dictionary, known: Array) -> Array:
 	var names: Array = []
 	for k in known:
@@ -169,16 +165,14 @@ static func check(story: Dictionary, known: Array) -> Array:
 	return out
 
 
-## Paragraphs of a chapter to read aloud to the players: those starting with
-## "Da leggere:" and those under a "## Da leggere" heading, up to the next
-## heading. Returned without the label.
+## Paragraphs starting with "Da leggere:" and those under "## Da leggere", up to the next heading.
+## Returned without the label.
 static func read_aloud(text: String) -> Array:
 	return _split_read(text)[0]
 
 
-## The chapter without its read-aloud paragraphs: the master's part (sheet,
-## secrets, notes). The narrator reads its first READ_CHARS characters, so a
-## long text to read aloud does not push the sheet out of reach.
+## The chapter without its read-aloud paragraphs: the narrator reads only READ_CHARS characters,
+## so a long text to read aloud must not push the master's sheet out of reach.
 static func master_text(text: String) -> String:
 	return "\n\n".join(_split_read(text)[1])
 
@@ -219,9 +213,8 @@ static func known_monsters(st) -> Array:
 	return out
 
 
-## Ready-made characters listed in the adventure: a name followed (just below)
-## by "race, class" (e.g. "Aelyra" / "elfa, maga"). Stats mentioned in the text
-## as "Name (CA 20, 84 PF ...)" are picked up too.
+## A name followed just below by "race, class" ("Aelyra" / "elfa, maga").
+## Stats written as "Name (CA 20, 84 PF ...)" are picked up too.
 static func find_pcs(pages: Array) -> Array:
 	var cls_re := _re("(?i)\\b(" + "|".join(SheetImport.CLASSES) + ")\\b")
 	var all_text := ""

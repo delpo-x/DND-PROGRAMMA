@@ -16,46 +16,47 @@
 </head>
 <body>
 <div id="banner" class="hidden">Connessione al tavolo del master...</div>
-<div id="top">
+<header id="top">
   <div class="dot" id="conn"></div>
-  <img class="topav hidden" id="topAv" alt="">
+  <img class="topav hidden" id="topAv" alt="" width="34" height="34">
   <div class="name" id="topName">D&amp;D Tavolo</div>
   <div class="clock hidden" id="topClock" role="timer"></div>
   <div class="hp" id="topHp"></div>
   <button id="mailBtn" class="hidden" aria-label="Fogli e messaggi del master"><svg viewBox="0 0 24 24"><path d="M3.5 6h17v12h-17z"/><path d="M4 6.5l8 6.5 8-6.5"/></svg><span id="mailBadge" class="badge hidden"></span></button>
-</div>
+</header>
 <main>
   <!-- scelta personaggio -->
   <section id="v-join" class="hidden">
-    <img class="mark" src="/img/marchio.png" alt="">
-    <h1 style="text-align:center">Benvenuto al tavolo</h1>
+    <img class="mark" src="/img/marchio.png" alt="" width="84" height="84" fetchpriority="high">
+    <h1>Benvenuto al tavolo</h1>
     <p class="dim" id="joinCampaign"></p>
     <h2>Scegli il tuo personaggio</h2>
     <div id="charList"></div>
     <div id="heroList"></div>
     <div class="card">
       <h3>Oppure crea un nuovo personaggio</h3>
-      <label>Nome del personaggio</label><input id="newName" maxlength="40" placeholder="Es. Aria">
-      <label style="margin-top:8px">Il tuo nome (giocatore)</label><input id="newPlayer" maxlength="40" placeholder="Es. Marco">
+      <label for="newName">Nome del personaggio</label><input id="newName" maxlength="40" autocomplete="off" placeholder="Es. Aria">
+      <label for="newPlayer" style="margin-top:8px">Il tuo nome (giocatore)</label><input id="newPlayer" maxlength="40" autocomplete="given-name" placeholder="Es. Marco">
       <button class="green" style="width:100%;margin-top:10px" id="createBtn">Crea e gioca</button>
     </div>
     <div class="card">
       <h3>Hai la scheda in PDF?</h3>
-      <p class="dim">Caricala e il personaggio viene creato in automatico. Dopo controlla i valori nella tua scheda.</p>
-      <label style="margin-top:8px">Il tuo nome (giocatore)</label><input id="pdfPlayer" maxlength="40" placeholder="Es. Marco">
+      <p class="dim">Caricala: l'app legge i valori e crea il personaggio. Poi controllali nella tua scheda.</p>
+      <label for="pdfPlayer" style="margin-top:8px">Il tuo nome (giocatore)</label><input id="pdfPlayer" maxlength="40" autocomplete="given-name" placeholder="Es. Marco">
       <input type="file" id="pdfFile" accept="application/pdf,.pdf" class="hidden">
       <button style="width:100%;margin-top:10px" id="pdfBtn">Carica scheda PDF</button>
+      <p class="dim" id="pdfStatus" role="status"></p>
     </div>
     <div class="card">
       <h3>Non giochi?</h3>
       <p class="dim">Segui la partita senza personaggio: iniziativa, tiri pubblici e missioni visibili. Puoi solo guardare.</p>
       <a class="btnlink" href="/spettatore" id="spectBtn">Guarda come spettatore</a>
-      <p class="dim" id="pdfStatus"></p>
     </div>
   </section>
 
   <!-- dadi -->
   <section id="v-dice" class="view">
+    <h1 class="sr-only">Dadi</h1>
     <button class="lvlbtn hidden"></button>
     <div id="deathCard" class="card hidden death"></div>
     <div id="aiBox" class="card hidden aibox"></div>
@@ -72,7 +73,7 @@
     <div class="seg" id="advSeg">
       <button data-adv="dis">Svantaggio</button><button data-adv="none" class="sel">Normale</button><button data-adv="adv">Vantaggio</button>
     </div>
-    <button id="inspBtn" class="insp hidden">&#10022; Usa ispirazione: vantaggio al prossimo d20</button>
+    <button id="inspBtn" class="insp hidden">Usa ispirazione: vantaggio al prossimo d20</button>
     <div class="seg" id="modeSeg">
       <button data-mode="app" class="sel">Dadi dell'app</button><button data-mode="real">Dadi veri</button>
     </div>
@@ -95,12 +96,13 @@
 
   <!-- scheda -->
   <section id="v-sheet" class="view hidden">
+    <h1 class="sr-only">Scheda</h1>
     <button class="lvlbtn hidden"></button>
     <div id="lvlProg" class="lvlprog hidden"><span></span><div class="bar" aria-hidden="true"><i></i></div></div>
     <div class="card portrait">
       <div class="pframe" id="pFrame"></div>
       <div class="ptext">
-        <h3>Ritratto</h3>
+        <h2>Ritratto</h2>
         <p class="dim" id="pHint">Appare sulla mappa, nell'iniziativa e sullo schermo del tavolo.</p>
         <input type="file" id="pFile" accept="image/*" class="hidden">
         <button id="pBtn">Carica ritratto</button>
@@ -112,7 +114,7 @@
   <section id="v-init" class="view hidden"><div class="turnbox"></div><h1>Iniziativa</h1><div id="initBox"></div></section>
   <!-- mappa -->
   <section id="v-map" class="view hidden">
-    <div class="maphead"><b id="mapName">Mappa</b><button id="mapMe">La mia pedina</button><button id="mapFit">Intera</button></div>
+    <div class="maphead"><h1 id="mapName">Mappa</h1><button id="mapMe">La mia pedina</button><button id="mapFit">Intera</button></div>
     <div class="maptools hidden" id="mapTools" role="group" aria-label="Strumenti della mappa"><button data-tool="" class="sel">Sposta</button><button data-tool="line">Righello</button><button data-tool="cone">Cono</button><button data-tool="circle">Cerchio</button><button data-tool="square">Quadrato</button><button data-tool="beam">Linea</button><button data-tool="mark">Segnala</button><button data-tool="ink">Disegna</button></div>
     <label class="maplight hidden" id="mapLight">La tua luce <select id="mapLightSel"><option value="">Nessuna luce</option><option value="candela">Candela (1,5 + 1,5 m)</option><option value="torcia">Torcia, trucchetto Luce (6 + 6 m)</option><option value="lampada">Lampada (4,5 + 9 m)</option><option value="lanterna">Lanterna (9 + 9 m)</option></select></label>
     <div id="mapWrap"><canvas id="mapCanvas"></canvas><div id="mapEmpty">Il master non sta mostrando nessuna mappa.</div></div>
@@ -121,11 +123,11 @@
     <div class="maphint" id="mapHint" role="status">Trascina la tua pedina su una casella libera. Un dito sposta la mappa, due dita fanno lo zoom.</div>
   </section>
   <!-- missioni -->
-  <section id="v-quests" class="view hidden"><h1>Missioni</h1><div id="questBox"></div><h1 style="margin-top:22px">Cronaca della campagna</h1><div id="chronBox"></div></section>
+  <section id="v-quests" class="view hidden"><h1>Missioni</h1><div id="questBox"></div><h2>Cronaca della campagna</h2><div id="chronBox"></div></section>
   <!-- registro -->
   <section id="v-log" class="view hidden"><h1>Registro dei tiri</h1><div id="logBox"></div></section>
 </main>
-<nav id="tabs">
+<nav id="tabs" aria-label="Sezioni">
   <button data-tab="dice" class="sel"><svg viewBox="0 0 24 24"><path d="M12 2.5 20.5 7.5v9L12 21.5 3.5 16.5v-9z"/><path d="M12 2.5 7.5 15.5h9z"/><path d="M3.5 7.5l4 8M20.5 7.5l-4 8M7.5 15.5 12 21.5l4.5-6"/></svg><span>Dadi</span><span id="reqBadge" class="badge hidden">!</span></button>
   <button data-tab="sheet"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 15h7M9 19h4"/></svg><span>Scheda</span></button>
   <button data-tab="init"><svg viewBox="0 0 24 24"><path d="M5 19 17 7M14 4h6v6M19 19 7 7M10 4H4v6"/></svg><span>Iniziativa</span></button>
@@ -169,7 +171,7 @@
     act: { name: '', cat: '', targets: {}, adv: 'auto', slot: 0, key: '', busy: false, result: null, dice: false, open: false, pick: '', shape: null } };
   var tray = new DiceTray($('tray'), { hint: 'Tocca i dadi e premi Lancia' });
 
-  // ---------- rete
+  // Rete
   var link = new T.Link('player', onMessage, function (st) {
     $('conn').className = 'dot ' + (st === 'open' ? 'open' : 'closed');
     $('banner').classList.toggle('hidden', st === 'open');
@@ -251,7 +253,7 @@
       voice.add(m.f);
     }
   }
-  // ---------- reazioni fuori turno: la domanda copre qualunque pagina
+  // Reazioni fuori turno: la domanda copre qualunque pagina
   var reactId = 0, reactTick = 0;
   function renderReact(q) {
     var id = q.id || 0;
@@ -280,7 +282,7 @@
     T.buzz(15);
   });
 
-  // ---------- fogli e messaggi del master
+  // Fogli e messaggi del master
   var paperId = '', mailNew = -1, talkSig = '', mailFor = '';
   function sheetsNow() { return (S.me && S.view && S.view.sheets) || []; }
   function isOpen(id) { return !$(id).classList.contains('hidden'); }
@@ -383,7 +385,7 @@
     $('mailText').value = '';
   });
 
-  // ---------- effetti: quando i dadi in coda sono stati letti
+  // Effetti: quando i dadi in coda sono stati letti
   var fxs = [], fxTimer = 0;
   function runFx() {
     clearTimeout(fxTimer);
@@ -409,7 +411,9 @@
     el.className = ''; void el.offsetWidth; el.className = bad ? 'on bad' : 'on';
     if (bad) T.buzz(h.r === 'crit' ? [80, 40, 160] : [90]);
   }
-  var voice = new T.NarratorVoice('dnd_voce_tel', true);
+  var voice = new T.NarratorVoice('dnd_voce_tel', false);
+  // i telefoni fanno partire l'audio solo dopo un tocco
+  document.addEventListener('click', function () { if (Say.on) voice.set(true); }, { once: true });
   // con la tastiera aperta la barra in basso non copre il campo in cui si scrive
   function isTypingField(el) { return el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit)$/i.test(el.type))); }
   document.addEventListener('focusin', function (ev) { if (isTypingField(ev.target)) document.body.classList.add('typing'); });
@@ -431,7 +435,7 @@
     toast.tm = setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.classList.add('hidden'); }, 400); }, 3500);
   }
 
-  // ---------- scelta personaggio
+  // Scelta personaggio
   function renderJoin() {
     var joined = !!S.myId;
     $('v-join').classList.toggle('hidden', joined);
@@ -483,14 +487,14 @@
       { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: f })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        $('pdfStatus').textContent = j.ok ? ('Creato ' + j.name + '. Trovati: ' + (j.found || []).join(', ')) : (j.error || 'Errore');
+        $('pdfStatus').textContent = j.ok ? ('Creato ' + j.name + '. Trovati: ' + (j.found || []).join(', ')) : (j.error || 'La scheda non si legge: prova a esportarla di nuovo in PDF o crea il personaggio a mano.');
         if (j.ok) toast('Personaggio importato: ' + j.name);
       })
       .catch(function () { $('pdfStatus').textContent = 'Invio non riuscito: controlla la connessione al tavolo.'; })
       .then(function () { $('pdfBtn').disabled = false; });
   });
 
-  // ---------- ritratto: the picture is cut square and made small here, so
+  // Ritratto: the picture is cut square and made small here, so
   // even a 12 MP phone photo becomes a ~40 KB upload
   function renderPortrait() {
     var img = S.view.me_img || '';
@@ -521,7 +525,7 @@
         if (!blob) { toast('Immagine non leggibile'); done(); return; }
         fetch('/ritratto?token=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob })
           .then(function (r) { return r.json(); })
-          .then(function (j) { toast(j.ok ? 'Ritratto salvato' : (j.error || 'Errore')); })
+          .then(function (j) { toast(j.ok ? 'Ritratto salvato' : (j.error || 'La scheda non si legge: prova a esportarla di nuovo in PDF o crea il personaggio a mano.')); })
           .catch(function () { toast('Invio non riuscito: controlla la connessione al tavolo.'); })
           .then(done);
       }, 'image/jpeg', 0.86);
@@ -529,7 +533,7 @@
     im.src = url;
   });
 
-  // ---------- schede (tab)
+  // Schede (tab)
   $('tabs').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-tab]'); if (!b) return;
     showTab(b.getAttribute('data-tab'));
@@ -547,10 +551,9 @@
     setTimeout(fixTyping, 0);
     renderJoin();
     if (!S.me) return;
-    $('topName').textContent = S.me.name + (S.me.inspiration ? ' ✦' : '');
-    // Dnd The Game: the first tab is the master. Free dice, shortcuts and
-    // character values are not on it: the dice show up only for a roll the
-    // game asks for, slots and resources go to the Scheda tab.
+    $('topName').textContent = S.me.name + (S.me.inspiration ? ' (ispirato)' : '');
+    // Dnd The Game: the first tab is the master. The dice show up only for a roll the game asks for,
+    // slots and resources are in the Scheda tab.
     var aim = !!(S.view && S.view.ai);
     document.body.classList.toggle('aimode', aim);
     $('tabs').querySelector('[data-tab=dice] span').textContent = aim ? 'Master' : 'Dadi';
@@ -581,7 +584,7 @@
     renderLog();
   }
 
-  // ---------- dadi
+  // Dadi
   function renderDice() {
     var h = '';
     SIDES.forEach(function (s) {
@@ -655,7 +658,7 @@
     return { logical: logical, mod: mod };
   }
 
-  // ---------- confirmation for the actions that cannot be taken back
+  // Confirmation for the actions that cannot be taken back
   // (a big dialog instead of the browser's confirm, which some phones block)
   function askYes(title, text, yes, onYes) {
     $('askBox').innerHTML = '<h2>' + esc(title) + '</h2>' + (text ? '<p>' + esc(text) + '</p>' : '') +
@@ -665,7 +668,7 @@
     $('askOk').onclick = function () { $('askModal').classList.add('hidden'); onYes(); };
   }
 
-  // ---------- dice screen (Dnd The Game): every roll of the table, one at a
+  // Dice screen (Dnd The Game): every roll of the table, one at a
   // time, with the dice rolling and the result in big coloured letters
   var FQ = [], fPlaying = false;
   function focusOn() { clearTimeout(S.rollShow); document.body.classList.add('rolling'); tray.resize(); }
@@ -681,8 +684,8 @@
     if (e.res === 'hit') return '<div class="verdict v-hit">COLPITO</div>' + sub(e.target && 'contro ' + e.target);
     if (e.res === 'miss') return '<div class="verdict v-miss">MANCATO</div>' + sub(e.target && 'contro ' + e.target);
     if (e.kind === 'Danni') return '<div class="verdict v-dmg">' + e.total + ' DANNI</div>' + sub(e.target && 'a ' + e.target);
-    if (e.outcome === 'success') return '<div class="verdict v-hit">RIUSCITA</div>';
-    if (e.outcome === 'fail') return '<div class="verdict v-miss">FALLITA</div>';
+    if (e.outcome === 'success') return '<div class="verdict v-hit">Riuscita</div>';
+    if (e.outcome === 'fail') return '<div class="verdict v-miss">Fallita</div>';
     if (e.kind === 'Iniziativa') return '<div class="verdict">INIZIATIVA ' + e.total + '</div>';
     return '';
   }
@@ -794,7 +797,7 @@
     else if (kept20.length === 1 && kept20[0] === 1) { if (!manual) tray.celebrate('fumble'); T.flash('fumble', $('trayWrap')); T.buzz([400]); if (!DiceSfx.play('fumble', 0.9)) T.beep(160, 0.6); }
   }
 
-  // ---------- dadi veri: un tocco per dado, senza tastiera (comodo anche su iPhone).
+  // Dadi veri: un tocco per dado, senza tastiera (comodo anche su iPhone).
   // Il d100 si inserisce come al tavolo: dado delle decine (00-90), poi dado delle unità (0-9); 00 + 0 = 100.
   function askValues(logical, adv, title, onDone, onCancel) {
     var steps = [];
@@ -861,7 +864,7 @@
     document.body.classList.toggle('manual', S.manual);
     document.querySelectorAll('#modeSeg button').forEach(function (b) { b.classList.toggle('sel', (b.getAttribute('data-mode') === 'real') === S.manual); });
     $('rollBtn').textContent = S.manual ? 'Inserisci tiro' : 'Lancia';
-    if (!S.rolling) $('result').innerHTML = S.manual ? '<span class="dim">Tira i tuoi dadi, poi tocca INSERISCI TIRO o una scorciatoia</span>' : '';
+    if (!S.rolling) $('result').innerHTML = S.manual ? '<span class="dim">Tira i tuoi dadi, poi tocca Inserisci tiro, o una scorciatoia</span>' : '';
     setTimeout(function () { tray.resize(); }, 30);
   }
   $('modeSeg').addEventListener('click', function (ev) {
@@ -973,7 +976,7 @@
     if (b.closest('#shortcutsBox, #sheet, #result')) rollFrom(b);
   });
 
-  // ---------- richieste del master
+  // Richieste del master
   function syncRequests(list) {
     var ids = {};
     list.forEach(function (r) { ids[r.id] = true; if (!S.seenReq[r.id] && !S.reqs.some(function (x) { return x.id === r.id; })) { S.reqs.push(r); notifyRequest(r); } });
@@ -1004,7 +1007,7 @@
       '<div class="mod">1d20 ' + T.fmtMod(reqMod(r)) + ' (dalla tua scheda)</div>' +
       '<div class="seg" id="mAdv"><button data-adv="dis">Svantaggio</button><button data-adv="none" class="sel">Normale</button><button data-adv="adv">Vantaggio</button></div>' +
       '<div class="seg" id="mMode" style="margin-top:8px"><button data-m="app"' + (S.manual ? '' : ' class="sel"') + '>Dadi dell\'app</button><button data-m="real"' + (S.manual ? ' class="sel"' : '') + '>Dadi veri</button></div>' +
-      '<button class="primary" id="mRoll" style="width:100%;margin-top:12px;min-height:70px;font-size:28px">TIRA</button>' +
+      '<button class="primary" id="mRoll" style="width:100%;margin-top:12px;min-height:70px;font-size:28px">Tira</button>' +
       '<button id="mLater" style="width:100%;margin-top:8px">Più tardi</button>';
     $('reqBox').innerHTML = html;
     $('reqModal').classList.remove('hidden');
@@ -1043,7 +1046,7 @@
     S.reqs.forEach(function (r) { if (r.id === id) openReq(r); });
   });
 
-  // ---------- scheda personaggio (modificabile dal giocatore)
+  // Scheda personaggio (modificabile dal giocatore)
   function sheetHtml(me) {
     var h = '<div class="card"><div class="row"><h2 class="grow" style="margin:0">' + esc(me.name) + '</h2><button id="releaseBtn">Cambia personaggio</button></div>' +
       '<label style="margin-top:10px">Punti ferita</label><div class="hpctl"><button data-hp="-5">-5</button><button data-hp="-1">-1</button>' +
@@ -1055,7 +1058,7 @@
       h += '<div><label>' + f[1] + '</label><input data-k="' + f[0] + '" type="' + f[2] + '" ' + (f[2] === 'number' && f[0] !== 'init_bonus' ? 'inputmode="numeric" ' : '') + 'value="' + esc(me[f[0]]) + '"></div>';
     });
     h += '</div><label style="margin-top:8px">Condizioni</label><input data-k="conditions" value="' + esc(me.conditions || '') + '" placeholder="Es. avvelenato, prono">' + ((me.resist || me.vuln || me.immune) ? '<p class="dim" style="margin:8px 0 0">' + [me.resist ? 'Resistenze: ' + esc(me.resist) : '', me.vuln ? 'Vulnerabilità: ' + esc(me.vuln) : '', me.immune ? 'Immunità: ' + esc(me.immune) : ''].filter(Boolean).join(' · ') + '</p>' : '') + '</div>';
-    h += '<p class="dim" style="margin:10px 2px 0">Tocca un valore dorato per tirarlo (tieni premuto per vantaggio o svantaggio).</p>';
+    h += '<p class="dim" style="margin:10px 2px 0">Tocca un valore nel riquadro per tirarlo (tieni premuto per vantaggio o svantaggio).</p>';
     h += '<h2>Caratteristiche</h2><div class="abil">';
     T.ABILITIES.forEach(function (a) {
       var sc = (me.ab || {})[a[0]] || 10;
@@ -1177,8 +1180,8 @@
     }
   });
 
-  // ---------- iniziativa
-  // ---------- mappa
+  // Iniziativa
+  // Mappa
   var mapView = new MapView($('mapCanvas'), {
     onPoint: function (b) {
       // aiming a spell: the tapped point is where it goes
@@ -1278,13 +1281,13 @@
         (o.me ? ' (tu)' : '') + '</span>' + (o.me && o.score !== undefined ? '<span class="dim">' + o.score + '</span>' : '') +
         '<span class="' + T.statusClass(o.status) + '" style="font-size:14px">' + (o.kind === 'monster' ? esc(o.status) : T.deathTag(o.death)) + '</span></div>';
     });
-    if (myTurn) h = '<div class="card turnflash" style="text-align:center;font-size:24px;border-color:var(--accent)"><b>&Egrave; IL TUO TURNO!</b></div>' + h;
+    if (myTurn) h = '<div class="card turnflash" style="text-align:center;font-size:24px;border-color:var(--accent)"><b>&Egrave; il tuo turno</b></div>' + h;
     box.innerHTML = h;
     if (myTurn && !S.wasMyTurn) { T.buzz([300, 120, 300]); if (!DiceSfx.play('turn', 0.8)) T.beep(620, 0.4); var dy = S.me && S.me.hp <= 0; T.turnBanner(dy ? 'Tira per vivere!' : 'Tocca a te!', S.me ? S.me.name : '', null); if (dy && S.tab !== 'dice') showTab('dice'); }
     S.wasMyTurn = myTurn;
   }
 
-  // ---------- pannello del turno: cosa fai, su chi, tira con tutti gli effetti
+  // Pannello del turno: cosa fai, su chi, tira con tutti gli effetti
   var ADV_LABELS = [['auto', 'Auto'], ['adv', 'Vantaggio'], ['none', 'Normale'], ['dis', 'Svantaggio']];
   var HURT = { 'A terra': 0, 'Gravemente ferito': 1, 'Ferito': 2, 'Illeso': 3 };
   function sign(n) { return (n >= 0 ? '+' : '') + n; }
@@ -1316,7 +1319,7 @@
     for (var i = 0; i < tr.actions.length; i++) if (tr.actions[i].name === S.act.name && tr.actions[i].ok !== false) return i;
     return -1;
   }
-  // ---------- where an area goes: the table proposes the best spot, a tap moves it
+  // Where an area goes: the table proposes the best spot, a tap moves it
   function clearAim() {
     var st = S.act;
     if (st.shape && mapView.measure) { mapView.setMeasure(null); mapView.draw(); }
@@ -1400,11 +1403,8 @@
     });
     if (pick) st.targets[pick.ref] = true;
   }
-  // Dnd The Game: the app is the master. Its last lines, and a box to talk
-  // to it (the phone keyboard's microphone works for dictation).
-  // Speech to text in the browser (Chrome, Safari). Browsers allow the
-  // microphone only on secure pages: on the home network (http) it works after
-  // the one-time setup the toast explains.
+  // The master's last lines and a box to talk to it, by text or by voice.
+  // Browsers allow the microphone only on secure pages: over http it needs the setup the toast explains.
   var mic = null;
   function toggleMic() {
     if (mic) { mic.stop(); return; }
@@ -1422,10 +1422,8 @@
       toast('Questo browser non riconosce la voce: usa il microfono della tastiera.');
       return;
     }
-    // It keeps listening through short pauses: the message is sent after
-    // MIC_SILENCE ms of silence, or when the button is tapped again. The
-    // browser may end the recognition by itself on a pause: it is restarted
-    // and the words heard so far are kept.
+    // The message leaves after MIC_SILENCE ms of silence or on a second tap. The browser may end the recognition
+    // on a pause: it is restarted and the words heard so far are kept.
     var MIC_SILENCE = 3500, MIC_FIRST = 9000, MIC_MAX = 90000;
     var box = $('aiText'), before = box.value.trim(), said = '', cur = '', live = '';
     var t0 = Date.now(), quiet = null, done = false, r = null, denied = false;
@@ -1517,6 +1515,7 @@
       $('aiVoice').addEventListener('click', function () {
         Say.on = !Say.on;
         T.store('dnd_tavolo_voice', Say.on ? '1' : '0');
+        voice.set(Say.on);
         if (Say.on) Say.speak('Voce del master attiva su questo telefono.'); else Say.stop();
         renderAI();
       });
@@ -1534,7 +1533,7 @@
     var lobby = ai.lobby || [], meReady = lobby.some(function (x) { return x.id === S.myId && x.ready; });
     rb.classList.toggle('hidden', !rd);
     rb.classList.toggle('start', rd === 'start' && !meReady);
-    rb.textContent = rd === 'start' ? (meReady ? 'Pronto ✓ (annulla)' : 'Sono pronto') : (rd === 'on' ? 'Pausa' : 'Riprendi lettura');
+    rb.textContent = rd === 'start' ? (meReady ? 'Annulla pronto' : 'Sono pronto') : (rd === 'on' ? 'Pausa' : 'Riprendi lettura');
     // group turn: someone acted, the others add theirs or pass
     var g = ai.gather || {}, gb = $('aiGather'), gw = g.wait || [];
     var mine = gw.some(function (x) { return x.id === S.myId; });
@@ -1555,7 +1554,7 @@
     var lb = $('aiLobby');
     lb.classList.toggle('hidden', rd !== 'start' || !lobby.length);
     lb.innerHTML = rd === 'start' ? 'Pronti ' + lobby.filter(function (x) { return x.ready; }).length + ' di ' + lobby.length + ': ' +
-      lobby.map(function (x) { return '<span class="' + (x.ready ? 'ok' : 'dim') + '">' + esc(x.name) + (x.ready ? ' ✓' : (x.free ? ' (da scegliere)' : '')) + '</span>'; }).join(', ') : '';
+      lobby.map(function (x) { return '<span class="' + (x.ready ? 'ok' : 'dim') + '">' + esc(x.name) + (x.ready ? ' (pronto)' : (x.free ? ' (da scegliere)' : '')) + '</span>'; }).join(', ') : '';
     // nothing to say until the game starts
     var waiting = rd === 'start';
     $('aiText').disabled = $('aiMic').disabled = $('aiSend').disabled = $('aiSecret').disabled = waiting;
@@ -1739,8 +1738,8 @@
     renderTurn();
   });
 
-  // ---------- missioni
-  // ---------- slot incantesimo: tocca un rombo pieno per usarlo, vuoto per recuperarlo
+  // Missioni
+  // Slot incantesimo: tocca un rombo pieno per usarlo, vuoto per recuperarlo
   function renderSlots() {
     var me = S.me, box = $('slotCard');
     var mx = (me && me.slots_max) || [], used = (me && me.slots_used) || [], h = '';
@@ -1761,7 +1760,7 @@
     box.innerHTML = '<h3 style="margin:0 0 4px">Incantesimi</h3>' + h;
     box.classList.remove('hidden');
   }
-  // ---------- risorse di classe (Ira, Incanalare divinita...): rombi fino a 8 usi, poi un contatore
+  // Risorse di classe (Ira, Incanalare divinita...): rombi fino a 8 usi, poi un contatore
   var RESET = { short: 'riposo breve', long: 'riposo lungo', short1: '1 al riposo breve, tutte al lungo' };
   function renderRes() {
     var list = (S.me && S.me.resources) || [], box = $('resCard'), h = '';
@@ -1793,7 +1792,7 @@
     link.send({ t: 'slot', lvl: +b.getAttribute('data-lvl'), d: +b.getAttribute('data-d') });
   });
 
-  // ---------- tiri salvezza contro la morte (il d20 lo tira il tavolo)
+  // Tiri salvezza contro la morte (il d20 lo tira il tavolo)
   function renderDeath() {
     var me = S.me, box = $('deathCard');
     var ai = S.view && S.view.ai, fight = !!(S.view.init && S.view.init.active);
@@ -1841,7 +1840,7 @@
     };
   }
 
-  // ---------- cronaca pubblica, dalla più recente
+  // Cronaca pubblica, dalla più recente
   function renderChronicle() {
     var ch = (S.view.chronicle || []).slice().reverse(), box = $('chronBox');
     if (!ch.length) { box.innerHTML = '<p class="dim">La cronaca è ancora vuota.</p>'; return; }
@@ -1867,7 +1866,7 @@
     }).join('');
   }
 
-  // ---------- registro
+  // Registro
   function renderLog() {
     var lg = S.view.log || [];
     $('logBox').innerHTML = lg.length ? lg.map(function (e) { return '<div class="logline"><span class="time">' + esc(e.time) + '</span>' + T.rollLine(e) + '</div>'; }).join('') : '<p class="dim">Ancora nessun tiro.</p>';

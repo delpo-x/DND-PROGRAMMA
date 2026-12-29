@@ -1,8 +1,6 @@
 extends VBoxContainer
-## Turn panel (Initiative tab): what the current combatant does, on whom, and
-## the roll with every effect applied (see Actions). Two clicks are enough:
-## the action, then the big button; the target is already chosen. A monster
-## can play its whole turn by itself. "Ritocca" opens the numbers.
+## What the current combatant does and on whom; the target is already chosen, so two clicks are enough.
+## "Ritocca" opens the numbers. A monster can play its whole turn by itself.
 
 var app
 var p_actor := ""
@@ -279,9 +277,8 @@ func _pick(a: Dictionary) -> void:
 	refresh(true)
 
 
-## Picks an action and sensible targets: the first enemy still standing,
-## the most wounded ally for a healing, oneself for a buff; nobody for an
-## area (the master ticks who is caught in it).
+## Sensible targets: the first enemy standing, the most wounded ally for a healing, oneself for a buff,
+## nobody for an area (the master ticks who is caught in it).
 func _choose(a: Dictionary) -> void:
 	var st: GameState = app.state
 	p_name = str(a.name)

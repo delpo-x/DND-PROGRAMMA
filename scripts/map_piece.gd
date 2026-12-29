@@ -1,9 +1,6 @@
 class_name MapPiece
-## Big creatures on the battle map. A piece covers a block of `space` squares a
-## side (1 normal, 2 Large, 3 Huge, 4 Gargantuan); the x, y of its token are the
-## top-left square of the block. Distances, cover and sight count from whichever
-## squares of the two blocks are best. web/mapview.js repeats gap() and the
-## anchor rule for the phones.
+## A piece covers `space` squares a side (2 Large, 3 Huge, 4 Gargantuan); its token is the top-left one.
+## web/mapview.js repeats gap() and the anchor rule.
 
 const SIZES := [[1, "Normale (1 casella)"], [2, "Grande (2 × 2)"], [3, "Enorme (3 × 3)"], [4, "Mastodontica (4 × 4)"]]
 const CORNERS := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
@@ -45,7 +42,7 @@ static func guess(cname: String, notes := "") -> int:
 	return 1
 
 
-# ------------------------------------------------------------------ geometry
+# Geometry
 static func rect(st, t: Dictionary) -> Rect2i:
 	var s := space(st.find_entity(str(t.ref)))
 	return Rect2i(int(t.x), int(t.y), s, s)
@@ -94,12 +91,8 @@ static func cover(mp: Dictionary, a: Rect2i, b: Rect2i) -> int:
 	return best
 
 
-# ------------------------------------------------------------------- walking
-## The ground as a creature of that size finds it, by top-left square:
-##   shut   it does not fit there
-##   hard   difficult terrain under it
-##   tight  it does not fit, but one size smaller does: it squeezes through at
-##          extra cost and cannot stop (PHB); top-left -> the free blocks
+## The ground for a creature of that size, by top-left square: shut (no room), hard (difficult terrain),
+## tight (squeezes through at extra cost and cannot stop; top-left -> the free blocks).
 static func ground(mp: Dictionary, s: int) -> Dictionary:
 	var shut := MapSight.squares(mp, "blocked")
 	var hard := MapSight.squares(mp, "difficult")

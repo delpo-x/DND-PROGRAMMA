@@ -1,18 +1,7 @@
 class_name LevelUp
 extends RefCounted
-## Guided level up. One pass over ClassData builds the sheet at the next level
-## together with the questions still to answer, so the computer and the phone
-## show the same steps: the page sends back the answers and asks again.
-##
-##   var p := LevelUp.plan(ch, "guerriero", picks)   # what to show
-##   var r := LevelUp.finish(ch, "guerriero", picks, rng)  # {ok, error, sheet, lines}
-##
-## picks: {question key: [chosen values]}. A question is {key, title, note, n,
-## min, opts, sel, re}; an option is [value, label, note, why it cannot be
-## taken or "", group]. "re": other questions depend on this one.
-##
-## What the sheet gains: "subs" {class id: subclass} and "feats", the list of
-## features [{n name, t note, l where from}].
+## One pass over ClassData builds the sheet at the next level and the questions still to answer.
+## Computer and phone send back the answers and ask again. Format: docs/DATI.md.
 
 const XP := [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000]
 
@@ -32,9 +21,7 @@ var hp_text := ""
 var rng: RandomNumberGenerator = null  # only when finishing
 
 
-# ------------------------------------------------------- reading a sheet
-## [[class id, level], ...] from the class text of a sheet; classes that are
-## not in ClassData are left out.
+## [[class id, level], ...] from the class text of a sheet; classes not in ClassData are left out.
 static func classes_of(ch: Dictionary) -> Array:
 	var out: Array = []
 	for p in Rules.class_parts(str(ch.get("cls", "")), int(ch.get("level", 1))):
@@ -144,9 +131,7 @@ static func top_spell(id: String, lv: int, third := false) -> int:
 	return mini(9, int(ceil(lv / 2.0)))
 
 
-# ------------------------------------------------------------ entry points
-## Classes to choose from: [[id, name, current level, why not or ""], ...],
-## the ones the character already has first.
+## Classes to choose from: [[id, name, current level, why not or ""], ...], the character's own first.
 static func class_choices(ch: Dictionary) -> Array:
 	var have := classes_of(ch)
 	var out: Array = []
@@ -211,7 +196,7 @@ static func _error(ch: Dictionary) -> String:
 	return ""
 
 
-# ------------------------------------------------------------------ build
+# Build
 func _build(ch: Dictionary, id: String, chosen: Dictionary) -> void:
 	old = ch
 	w = ch.duplicate(true)
@@ -442,7 +427,7 @@ func _list_ask(key: String, title: String, list: Array, prefix: String, n: int) 
 				_record(prefix + v, x[2] if x[1] is int else x[1])
 
 
-# --------------------------------------------------- ability score or feat
+# Ability score or feat
 func _feat_ask(key: String, boon: bool) -> void:
 	var opts: Array = []
 	if boon:
@@ -511,7 +496,7 @@ func _take_feat(f: Array, key: String, top: int) -> void:
 		i += 1
 
 
-# --------------------------------------------------------------- subclass
+# Subclass
 func _sub_features(c: Dictionary) -> void:
 	if clv < 3:
 		return
@@ -556,7 +541,7 @@ func _known(c: Dictionary) -> void:
 			Rules._by_level(clv, c.invocations) - Rules._by_level(clv - 1, c.invocations))
 
 
-# ----------------------------------------------------------------- spells
+# Spells
 static func _row(key: String) -> Array:
 	return Spells.find(key)
 
@@ -644,7 +629,7 @@ func _spells(c: Dictionary) -> void:
 		_add_spell(v, true)
 
 
-# -------------------------------------------------------------- hit points
+# Hit points
 func _hp_ask() -> void:
 	var die := int(ClassData.CLASSES[cid].die)
 	var avg := die / 2 + 1
@@ -706,7 +691,7 @@ static func _tough(ch: Dictionary) -> bool:
 	return n.contains(" robusto ") or n.contains(" tough ")
 
 
-# ---------------------------------------------- numbers that follow from it
+# Numbers that follow from it
 func _close() -> void:
 	_hp()
 	lines.push_front("Livello %d, ora %d: %s" % [int(old.level), int(w.level), where])

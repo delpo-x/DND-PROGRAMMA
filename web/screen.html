@@ -13,21 +13,21 @@
 </head>
 <body class="screen">
 <div id="banner" class="hidden">Connessione al tavolo del master...</div>
-<div id="reading" class="hidden" style="position:fixed;inset:6% 10%;z-index:50;overflow:auto;background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:28px 40px;font-size:1.6em;line-height:1.5"><h2 id="readingTitle" style="margin-top:0"></h2><div id="readingText" style="white-space:pre-wrap;max-width:60ch"></div></div>
+<div id="reading" class="hidden" tabindex="0"><h2 id="readingTitle"></h2><div id="readingText"></div></div>
 <div id="paper" class="hidden"><h2 id="paperTitle"></h2><div><img id="paperImg" alt=""><p id="paperText"></p></div></div>
 <header>
   <div class="dot" id="conn"></div>
-  <img class="logo-s" src="/img/marchio.png" alt="">
-  <div class="title" id="campaign">D&amp;D Tavolo</div>
+  <img class="logo-s" src="/img/marchio.png" alt="" width="256" height="256">
+  <h1 class="title" id="campaign">D&amp;D Tavolo</h1>
   <div class="round" id="round"></div>
   <div class="turn" id="turn"></div><span class="clock hidden" id="turnClock" role="timer"></span>
   <button id="fsBtn">Schermo intero</button>
   <a id="exitBtn" class="hidden" href="/giocatore">Esci</a>
 </header>
-<div class="grid">
+<main class="grid">
   <div class="col">
     <h2>Ordine di iniziativa</h2>
-    <div id="initBox" style="overflow:hidden"></div>
+    <div id="initBox" class="fit"></div>
   </div>
   <div class="center" id="center">
     <div id="mapWrap"><canvas id="mapCanvas"></canvas><div id="fxCap" aria-hidden="true"></div></div>
@@ -36,11 +36,11 @@
   </div>
   <div class="col">
     <h2>Missioni</h2>
-    <div id="questBox" style="flex:1;overflow:hidden"></div>
+    <div id="questBox" class="fit"></div>
     <h2>Ultimi tiri</h2>
-    <div id="logBox" style="flex:1;overflow:hidden"></div>
+    <div id="logBox" class="fit"></div>
   </div>
-</div>
+</main>
 <script src="/common.js"></script>
 <script src="/dice3d.js"></script>
 <script src="/mapview.js"></script>
@@ -59,10 +59,10 @@
   var tray = new DiceTray($('tray'), { hint: 'In attesa dei dadi...', tableH: 5 });
   var queue = [], playing = false, view = null, lastTurn = null;
   var mapView = new MapView($('mapCanvas')), hadMap = false;
-  var voice = new T.NarratorVoice('dnd_voce_schermo', true);
+  var voice = new T.NarratorVoice('dnd_voce_schermo', true, document.querySelector('header'));
 
   new T.Link(spect ? 'spectator' : 'screen', function (m) {
-    if (m.t === 'state') { view = m.s; render(); }
+    if (m.t === 'state') { view = m.s; voice.available(!!view.ai); render(); }
     else if (m.t === 'roll' && !m.e.secret) { queue.push(m.e); if (queue.length > 4) queue.shift(); play(); }
     else if (m.t === 'voice') voice.add(m.f);
     else if (m.t === 'fx') { fxs.push(m.e); showFx(); }
@@ -111,7 +111,7 @@
           var cls = d.drop ? 'die drop' : (d.s === 20 && d.v === 20 ? 'die nat20' : (d.s === 20 && d.v === 1 ? 'die nat1' : 'die'));
           return '<span class="' + cls + '">' + d.v + '</span>';
         }).join('') + ' <span class="big">' + e.total + '</span>' +
-        (e.outcome === 'success' ? ' <span class="ok">RIUSCITA</span>' : e.outcome === 'fail' ? ' <span class="ko">FALLITA</span>' : '') + '</div>';
+        (e.outcome === 'success' ? ' <span class="ok">Riuscita</span>' : e.outcome === 'fail' ? ' <span class="ko">Fallita</span>' : '') + '</div>';
       if (e.nat === 20) { tray.celebrate('crit'); DiceSfx.play('crit', 0.9); T.flash('crit', $('trayWrap')); } else if (e.nat === 1) { tray.celebrate('fumble'); DiceSfx.play('fumble', 0.9); T.flash('fumble', $('trayWrap')); }
       setTimeout(function () {
         playing = false;
@@ -132,7 +132,7 @@
       $('paperText').textContent = pp.text;
       $('paper').classList.toggle('nopic', !pp.url);
       $('paper').classList.toggle('notext', !pp.text);
-      if (pp.url && $('paperImg').getAttribute('src') !== pp.url) { $('paperImg').alt = pp.title; $('paperImg').src = pp.url; }
+      if (pp.url && $('paperImg').getAttribute('src') !== pp.url) { $('paperImg').alt = pp.title; $('paperImg').width = pp.w; $('paperImg').height = pp.h; $('paperImg').src = pp.url; }
     }
     var rd = view.reading || {};
     $('reading').classList.toggle('hidden', !rd.text);
@@ -150,13 +150,16 @@
       $('turn').innerHTML = cur ? 'Turno di <b>' + esc(cur.name) + '</b>' : (ini.hidden_turn ? 'Turno: <b>???</b>' : '');
       var key = ini.round + ':' + (cur ? cur.name : '');
       if (key !== lastTurn && cur) {
-        if (lastTurn !== null) { T.turnBanner(cur.name, 'Round ' + ini.round + ' - tocca a', cur.img); DiceSfx.play('turn', 0.6); }
+        if (lastTurn !== null) { T.turnBanner(cur.name, 'Round ' + ini.round + ', tocca a', cur.img); DiceSfx.play('turn', 0.6); }
         lastTurn = key;
       }
       $('initBox').innerHTML = ini.order.map(function (o, i) {
         return '<div class="init-item' + (o.current ? ' cur' : '') + (o.status !== 'A terra' ? '' : o.death && o.death.st && o.death.st !== 'morto' ? ' dying' : ' down') + '"><span class="pos">' + (o.current ? '&#9654;' : (i + 1)) + '</span>' + T.avatar(o.img) + '<span class="nm">' + esc(o.name) + (o.cond ? ' <span class="cond">' + esc(o.cond) + '</span>' : '') + '</span>' +
           (o.kind === 'monster' ? '<span class="' + T.statusClass(o.status) + '" style="font-size:0.7em">' + esc(o.status) + '</span>' : T.deathTag(o.death)) + '</div>';
       }).join('');
+      // more fighters than the column holds: keep the one acting in sight
+      var now = $('initBox').querySelector('.cur');
+      if (now) $('initBox').scrollTop = Math.max(0, now.offsetTop - $('initBox').offsetTop - now.offsetHeight);
     } else {
       $('round').textContent = '';
       $('turn').textContent = '';
@@ -166,7 +169,7 @@
     $('questBox').innerHTML = qs.length ? qs.filter(function (q) { return q.status === 'attiva'; }).concat(qs.filter(function (q) { return q.status !== 'attiva'; })).map(function (q) {
       return '<div class="quest"><h3>' + esc(q.title) + (q.status === 'completata' ? ' <span class="ok">&#10004;</span>' : q.status === 'fallita' ? ' <span class="ko">&#10008;</span>' : '') + '</h3>' +
         q.checks.map(function (c) {
-          return '<div class="check">' + esc(c.label) + ' ' + (c.result === 'success' ? '<span class="ok">&#10004; Riuscita</span>' : c.result === 'fail' ? '<span class="ko">&#10008; Fallita</span>' : '<span class="dim">...</span>') + '</div>';
+          return '<div class="check">' + esc(c.label) + ' ' + (c.result === 'success' ? '<span class="ok">&#10004; Riuscita</span>' : c.result === 'fail' ? '<span class="ko">&#10008; Fallita</span>' : '<span class="dim">da tentare</span>') + '</div>';
         }).join('') + '</div>';
     }).join('') : '<p class="dim">Nessuna missione visibile.</p>';
     var cr = (view.chronicle || []).slice().reverse();
@@ -175,13 +178,21 @@
     $('logBox').innerHTML = lg.map(function (e) { return '<div class="logline">' + T.rollLine(e) + '</div>'; }).join('') || '<p class="dim">Ancora nessun tiro.</p>';
   }
 
+  function fsNow() { return document.fullscreenElement || document.webkitFullscreenElement; }
   $('fsBtn').addEventListener('click', function () {
     var el = document.documentElement;
-    var req = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (req) req.call(el);
-    try { if (navigator.wakeLock) navigator.wakeLock.request('screen'); } catch (e) { }
+    var f = fsNow() ? (document.exitFullscreen || document.webkitExitFullscreen).bind(document) : (el.requestFullscreen || el.webkitRequestFullscreen).bind(el);
+    var done = f();
+    if (done && done.catch) done.catch(function () {});
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) { }
   });
-  document.addEventListener('fullscreenchange', function () { setTimeout(function () { tray.resize(); mapView.resize(); }, 200); });
+  function fsChange() {
+    $('fsBtn').textContent = fsNow() ? 'Esci da schermo intero' : 'Schermo intero';
+    setTimeout(function () { tray.resize(); mapView.resize(); }, 200);
+  }
+  document.addEventListener('fullscreenchange', fsChange);
+  document.addEventListener('webkitfullscreenchange', fsChange);
+  if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen) $('fsBtn').classList.add('hidden');
 })();
 </script>
 </body>

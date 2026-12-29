@@ -1,16 +1,6 @@
 class_name Zones
-## Areas a spell leaves on the battle map: a cloud, a wall of fire, spirits
-## around a cleric. Kept in ini().zones. Whoever enters one, or starts or ends
-## a turn there, is struck without anybody having to remember it; the ground
-## under it changes, and everything goes back when the spell ends.
-##
-## A zone: id, map, by (the caster), name, conc, act (the action that strikes),
-## when ("enter", "start", "end"), cells ["x,y"], k x0 y0 x1 y1 (its shape),
-## r (squares around the caster, for one that follows), foes, fog, dark,
-## silence, halve, drift, first (damage at the start of a turn), steps (damage
-## for each square crossed), round1 (it reaches one square around the point),
-## left (turns of the caster before it ends), hit {ref: turn}, added {what it
-## changed on the map}.
+## Areas a spell leaves on the map, in ini().zones. Entering one, or starting or ending a turn there, strikes;
+## everything goes back when the spell ends. Keys: docs/DATI.md.
 
 const TURNS := 10  # a minute
 
@@ -35,9 +25,8 @@ static func square(k: String) -> Vector2i:
 	return Vector2i(int(k.get_slice(",", 0)), int(k.get_slice(",", 1)))
 
 
-# ------------------------------------------------------------- birth and death
-## Puts the area of an action on the map in play. `struck`: who has already
-## taken its effect while it was being cast. Returns the lines to tell.
+## Puts the area of an action on the map in play and returns the lines to tell.
+## `struck`: who has already taken its effect while it was being cast.
 static func start(st, actor_id: String, a: Dictionary, shape: Dictionary, spell: String, struck: Array) -> Array:
 	var mp: Dictionary = st.find_map(str(st.data.get("map_active", "")))
 	var flags := str(a.flags)
@@ -169,7 +158,7 @@ static func sig(st) -> Array:
 	return all(st).filter(func(z): return z.has("dark") or z.has("fog")).map(func(z): return [z.id, z.cells.hash()])
 
 
-# ---------------------------------------------------------------- who is there
+# Who is there
 static func inside(st, z: Dictionary, ref: String, r := Rect2i(-1, -1, 1, 1)) -> bool:
 	if str(z.map) != str(st.data.get("map_active", "")):
 		return false
@@ -199,7 +188,7 @@ static func slowed(st, ref: String) -> bool:
 	return all(st).any(func(z): return bool(z.get("halve", false)) and not _spares(st, z, ref) and inside(st, z, ref))
 
 
-# -------------------------------------------------------------------- striking
+# Striking
 ## The effect of the area on one creature, at most once in every turn.
 static func strike(st, z: Dictionary, ref: String, lines: Array) -> void:
 	var e: Dictionary = st.find_entity(ref)
@@ -298,8 +287,7 @@ static func _shift(st, z: Dictionary, how: Callable, lines: Array) -> void:
 			strike(st, z, str(t.ref), lines)
 
 
-## A creature has gone from one square to another. Along the way the areas it
-## crosses strike it; one that is held or falls stays where that happened.
+## The areas crossed on the way strike the creature; one that is held or falls stays where that happened.
 ## `jump`: it did not cross what is in between.
 static func walked(st, ref: String, from: Vector2i, jump := false) -> Array:
 	if all(st).is_empty() or from.x < 0:

@@ -1,10 +1,8 @@
 class_name Weapons
-## Every weapon of the Player's Handbook 2024: damage type, reach and range in
-## metres, properties that change the rolls. Damage and attack bonus stay the
-## ones written on the character sheet.
+## Weapons of the PHB 2024: damage type, reach and range, properties that change the rolls.
+## Damage and attack bonus stay the ones written on the sheet.
 
-## [names (Italian first, then aliases), damage type, reach (0 = only ranged),
-##  [normal, long] range or [], flags, mastery]
+## [names (Italian first), damage type, reach (0 = only ranged), [normal, long] range or [], flags, mastery]
 ## flags: light, heavy, loading, finesse
 const LIST: Array = [
 	# simple melee
@@ -108,8 +106,7 @@ static func fill(a: Dictionary) -> void:
 	a.mastery = str(w[5])
 
 
-## Who may use masteries (PHB 2024): barbarian, fighter, paladin, ranger and
-## rogue. "senza padronanza" or "padronanza" in the attack's name decides
+## Who may use masteries (PHB 2024). "senza padronanza" or "padronanza" in the attack's name decides
 ## for the weapons left out and for feats.
 static func trained(e: Dictionary, attack_name: String) -> bool:
 	var n := Actions.norm(attack_name)

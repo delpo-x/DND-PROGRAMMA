@@ -1,7 +1,6 @@
 class_name MapFx
-## Short animations of an action on the battle map of the PC: the blow, the
-## shot, the ray, the burst, then the numbers. web/mapview.js draws the same
-## events (Actions._fx_event) on the phones and on the shared screen.
+## Short animations of an action on the PC's battle map.
+## web/mapview.js draws the same events (Actions._fx_event) on phones and shared screen.
 
 const COLORS := {
 	"Acido": Color("9be15d"), "Contundente": Color("e8dcc8"), "Forza": Color("c58bff"), "Freddo": Color("8fdcff"),

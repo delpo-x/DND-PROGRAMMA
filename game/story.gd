@@ -1,14 +1,7 @@
 class_name GameStory
 extends RefCounted
-## Memory of Dnd The Game, kept small on purpose: the local model is slow
-## to read long prompts. What the narrator receives each time:
-##   - the rules of the master (fixed for the whole chapter, so Ollama can
-##     reuse it from its cache instead of reading it again);
-##   - riassunto.md: the story so far, rewritten at the end of each chapter;
-##   - the last lines said at the table in this chapter.
-## Each finished chapter is saved as capitolo_NN.md: summary, facts written
-## by the app (combat, defeats, experience...) and the full transcript.
-## Files: user://the_game/<campaign id>/
+## Memory of Dnd The Game, small on purpose: the local model reads long prompts slowly.
+## The narrator gets the fixed rules (cached by Ollama), riassunto.md and the last lines of the chapter.
 
 const RECENT := 14  # lines of the chapter sent with each request
 const PASSAGE_CHARS := 600  # text of the adventure added to one request
@@ -29,16 +22,13 @@ var chapter_title := ""
 var transcript: Array = []  # {role: "user"|"assistant", who, text}
 var chron_start := 0
 var summary := ""
-## Plots a player told the master privately: {cid, who, text, reply}. They are
-## not in the transcript (so not in the table feed, the chapter text or its
-## summary) but the narrator always knows them.
+## Plots told privately to the master: {cid, who, text, reply}. Never in the transcript,
+## but the narrator always knows them.
 var secrets: Array = []
 const SECRETS_MAX := 30
 var read_pos := 0  # next "Da leggere" paragraph of the chapter to read aloud
 var read_mark := 0  # transcript size right after the last paragraph read
-## The players acted while the chapter text was being read: from then on the
-## narrator tells the rest of it in its own words, following their choices
-## (the "Riprendi lettura" button kept stopping the game).
+## The players acted while the chapter was being read: from then on the narrator tells the rest in its own words.
 var handed := false
 var carried := false  # the new chapter starts with the last lines of the one before
 
@@ -78,9 +68,8 @@ func save() -> void:
 		"handed": handed, "carried": carried}, "\t"))
 
 
-## Paragraphs of the current chapter written to be read aloud to the players:
-## those starting with "Da leggere:" and those under a "Da leggere" heading
-## (up to the next heading). Everything else is for the master only.
+## Paragraphs to read aloud: those starting with "Da leggere:" and those under a "Da leggere" heading.
+## Everything else is for the master only.
 func read_aloud() -> Array:
 	return StoryImport.read_aloud(str(chapter_info().get("text", "")))
 
@@ -102,10 +91,8 @@ func reading_diverged() -> bool:
 	return (read_pos > 0 or carried) and transcript.size() > read_mark
 
 
-## Asks the narrator to fit the next paragraph to what the players did: the
-## paragraph rewritten, LEGGI (it fits as written) or SALTA (it no longer makes
-## sense). With gemma4 e4b, asking for the rewrite first works: given LEGGI as
-## the first option, it read a quiet inn while the players had set it on fire.
+## Fits the next paragraph to what the players did: the paragraph rewritten, LEGGI (it fits) or SALTA (no sense).
+## The rewrite is asked first: offered LEGGI first, gemma4 e4b read a quiet inn the players had set on fire.
 func adapt_messages(passage: String) -> Array:
 	return messages("[Il prossimo testo da leggere ai giocatori è: \"%s\"\n" % passage
 		+ "Il tuo compito: riscrivi questo testo perché sia coerente con quello che i giocatori hanno appena fatto e con la situazione di adesso (luogo, atmosfera, persone), con la stessa lunghezza, tenendo persone e indizi, senza la domanda finale. "
@@ -140,10 +127,8 @@ static func parse_adapt(full: String) -> Dictionary:
 static var check_hints := true
 var route := {}  # the router's reading of the last player line (see route_messages)
 
-## Words of a player's action that call for a check, and which skill.
-## Just looking ("osservo", "con attenzione") is left out: in the playtest it
-## asked for a check at almost every line, also where failing changed nothing.
-## Order matters: the first match wins. Words at the start of a word only.
+## Words that call for a check, and which skill; the first match wins, only at the start of a word.
+## Just looking ("osservo") is left out: it asked for a check at almost every line.
 const CHECK_WORDS: Array = [
 	["Percezione", ["cerco trappol", "trappol", "ascolt", "orecchio", "sbirci", "origli", "annus"]],
 	["Indagare", ["esamin", "ispezion", "frug", "perquis", "cerco indiz", "indizi", "cerco passagg", "cerco", "rovist"]],
@@ -164,9 +149,8 @@ const CHECK_WORDS: Array = [
 ]
 
 
-## Words that only ask for a roll, with no aim: "fammi fare una prova su
-## persuasione", "tiro percezione". Whatever is left once they are taken out
-## is what the player wants to get.
+## Words that only ask for a roll ("fammi fare una prova su persuasione").
+## What is left without them is what the player wants to get.
 const ROLL_WORDS := ["prova", "prove", "tiro", "tiri", "tirare", "tirate", "tiriamo", "fammi", "fatemi", "fare", "faccio",
 	"facciamo", "voglio", "vorrei", "vogliamo", "posso", "possiamo", "una", "un", "uno", "su", "sul", "sulla", "di", "del",
 	"della", "in", "a", "con", "per", "il", "la", "lo", "le", "i", "gli", "tutti", "noi", "io", "mi", "ci", "dado", "dadi",
@@ -240,9 +224,7 @@ func pending_check() -> Dictionary:
 	return {"skill": skill, "who": "tutti" if str(last.who) == "Il gruppo" else str(last.who)}
 
 
-## What the next reply of the master answers: "Risponde a German: «...»"
-## from the player lines written since the last reply (the last three),
-## "Prosegue il racconto" when nobody wrote anything (the story goes on).
+## "Risponde a German: «...»" from the last three player lines since the last reply, else "Prosegue il racconto".
 ## more: the line the table adds to make the story go on.
 func reply_label(more := "") -> String:
 	var got: Array = []
@@ -310,10 +292,8 @@ func secrets_by_char() -> Dictionary:
 	return out
 
 
-## Players' secrets for a request that answers a secret, with the master's
-## earlier private answers. Public requests get only a line saying there are
-## secrets: given the secrets themselves, even without the answers, the model
-## narrated them aloud (two playtests in tests/llm_results).
+## Players' secrets for a request that answers a secret, with the master's earlier private answers.
+## Public requests only learn that secrets exist: given the text, the model narrated it aloud.
 func _secrets_note(private := false) -> String:
 	if not private:
 		return "" if secrets.is_empty() else "[Alcuni giocatori hanno fatto mosse segrete con te in privato: qui rispondi solo a quello che si dice al tavolo e non raccontare azioni nascoste di nessuno.]
@@ -332,9 +312,8 @@ func _secrets_note(private := false) -> String:
 		+ "\nNon rivelarli, non nominarli e non riprenderne le parole in pubblico: falli pesare sulla storia solo quando accadono in scena.]\n")
 
 
-## The master's private answer, cleaned: markers and bracketed notes the model
-## copies from the request ("[Messaggio SEGRETO di ...]") and anything after
-## the first paragraph (it went on narrating the public scene).
+## The private answer without the markers and notes the model copies from the request,
+## and without what follows the first paragraph (it went on narrating the public scene).
 static func clean_secret(full: String) -> String:
 	var s := RegEx.create_from_string(TAG_RE).sub(full, "", true)
 	s = RegEx.create_from_string("\\[[^\\]]*\\]?").sub(s, "", true)
@@ -394,7 +373,7 @@ func is_new() -> bool:
 	return transcript.is_empty() and summary.strip_edges() == "" and chapter == 1
 
 
-# ----------------------------------------------------------------- prompts
+# Prompts
 func _pc_line(e: Dictionary) -> String:
 	var bits: Array = []
 	for k in ["race", "cls"]:
@@ -589,7 +568,7 @@ static func trim_unfinished(text: String) -> String:
 	return main + ("\n" + tags_part if tags_part != "" else "")
 
 
-# ----------------------------------------------------------------- router
+# Router
 ## JSON schema of the router's answer: Ollama keeps the model inside it.
 static func route_schema() -> Dictionary:
 	var skills: Array = [""]
@@ -603,8 +582,7 @@ static func route_schema() -> Dictionary:
 		"required": ["tipo", "abilita", "cd", "mostri"]}
 
 
-## A short request before the story: what kind of action the last player
-## line is. The table then asks the check or starts the fight by itself,
+## What kind of action the last player line is: the table asks the check or starts the fight by itself,
 ## and the narrator only tells what happens.
 func route_messages() -> Array:
 	var last: Dictionary = transcript.back()
@@ -650,10 +628,7 @@ static func parse_route(text: String) -> Dictionary:
 	return r
 
 
-# ------------------------------------------------------------ second pass
-## The narrator reads its own draft again and writes the final reply: small
-## local models make fewer mistakes when they check a text than when they
-## write it at once.
+## The narrator revises its own draft: small local models check a text better than they write it at once.
 func revise_messages(draft: String) -> Array:
 	var out := messages()
 	out.append({"role": "assistant", "content": draft})
@@ -679,11 +654,8 @@ static func clean_revision(text: String) -> String:
 	return t
 
 
-# ---------------------------------------------------------------- passages
-## Paragraphs of the full chapter text that talk about what was just said:
-## the narrator reads only the start of a chapter, so the details further on
-## (a room, a NPC, a clue) are looked up by their words and sent with that
-## one request. Words of the players count double, names count double too.
+## The narrator reads only the start of a chapter: later details (a room, a clue) are looked up by their words.
+## Words of the players count double, names count double too.
 func passages(limit := PASSAGE_CHARS) -> String:
 	var full := str(chapter_info().get("text", ""))
 	var text := StoryImport.master_text(full)
@@ -763,9 +735,8 @@ static func _pieces(text: String) -> Array:
 	return out
 
 
-## Words worth looking up: no short or common words, cut to a rough stem so
-## "gabbia" and "gabbie" match. With names = true, capitalised words that do
-## not start a sentence are marked with "!".
+## No short or common words, cut to a rough stem so "gabbia" and "gabbie" match.
+## With names = true, capitalised words that do not start a sentence are marked with "!".
 static func _words(text: String, names: bool) -> Array:
 	var out: Array = []
 	var sentence_start := true
@@ -784,7 +755,7 @@ static func _words(text: String, names: bool) -> Array:
 	return out
 
 
-# -------------------------------------------------------------------- tags
+# Tags
 ## [[NAME: arg]] markers of a reply: [[name lowercased, arg], ...].
 static func tags(text: String) -> Array:
 	var out: Array = []
@@ -802,7 +773,7 @@ static func strip_tags(text: String) -> String:
 	return s.strip_edges()
 
 
-# ---------------------------------------------------------------- chapters
+# Chapters
 ## Facts of this chapter written by the app itself (always exact).
 func facts() -> Array:
 	var out: Array = []

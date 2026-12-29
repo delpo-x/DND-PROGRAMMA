@@ -1,9 +1,5 @@
-# Builds the signed Android app: build\DnD_Tavolo_Master.apk
-# It asks for the password of the signing key, which is not saved anywhere.
-# Run: powershell -ExecutionPolicy Bypass -File build_apk.ps1
-# Password lost: add -NewKey. It makes a second key with a password chosen on
-# the spot and leaves the old one where it is. Android takes the new APK only
-# after the app signed with the old key has been removed from the tablet.
+# Builds the signed build\DnD_Tavolo_Master.apk and asks for the key's password, which is not saved anywhere.
+# -NewKey makes a second key: Android takes that APK only after the app signed with the old one is removed.
 param([string]$Alias = "", [switch]$NewKey, [string]$KeyFile = "", [string]$Out = "build\DnD_Tavolo_Master.apk")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot

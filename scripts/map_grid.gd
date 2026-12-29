@@ -1,10 +1,7 @@
 class_name MapGrid
 extends RefCounted
-## Finds the square grid printed on a battle map: the size of one square and
-## where the first line starts, in pixels of the original picture.
-## Method: grid lines are sharp edges repeating at a fixed step, so the edge
-## strength of every column (and row) is folded on candidate steps; the step
-## where the folded profile has the sharpest peak wins.
+## Finds the grid printed on a battle map: size of a square and first line, in pixels of the picture.
+## Edge strength is folded on candidate steps; the step with the sharpest peak wins.
 
 
 ## Returns {cell, ox, oy, score} or {} when no clear grid is found.
@@ -28,9 +25,8 @@ static func detect(img: Image) -> Dictionary:
 	var row := PackedFloat32Array()
 	row.resize(h)
 	row.fill(0)
-	# brightness of every column and row: a grid line is a thin dip (or peak).
-	# Unlike edge strength, it keeps its total when the picture is shrunk and
-	# a line falls between two pixels.
+	# Brightness of every column and row: a grid line is a thin dip. Unlike edge strength,
+	# it keeps its total when the picture is shrunk and a line falls between two pixels.
 	for y in h:
 		var o := y * w
 		for x in w:
@@ -54,16 +50,14 @@ static func detect(img: Image) -> Dictionary:
 	var top: Array = _refine(col, row, best_p)
 	var fine: float = top[0]
 	best_s = top[1]
-	# a grid also scores at 2x, 3x its step (and the coarse search can miss a
-	# small step by a fraction of a pixel): try the fractions of the best step
-	# and keep the smallest one that scores nearly as well
+	# A grid also scores at 2x and 3x its step: try the fractions of the best one
+	# and keep the smallest that scores nearly as well.
 	for k in [4, 3, 2]:
 		var q: float = fine / k
 		if q < 8.0:
 			continue
-		# folded on the real step or on a multiple of it, every line falls in
-		# the same bin: the peak keeps the full height of a line. Folded on a
-		# wrong fraction, only some lines fall there and the peak drops.
+		# On the real step, or a multiple, every line falls in the same bin and the peak keeps its height.
+		# On a wrong fraction only some lines do, and the peak drops.
 		var r: Array = _refine(col, row, q)
 		if _peak(col, r[0]) + _peak(row, r[0]) >= 0.65 * (_peak(col, fine) + _peak(row, fine)):
 			fine = r[0]

@@ -1,12 +1,7 @@
 class_name NetServer
 extends Node
-## Local network server on the master device.
-## HTTP (port P) serves the player and shared-screen pages from res://web/.
-## WebSocket (port P+1) carries real-time messages.
-## The same on HTTPS (P+2) and secure WebSocket (P+3), with a self-signed
-## certificate made once on this PC: browsers allow the microphone (the Parla
-## button) only on secure pages. Every client only gets
-## the view allowed by the visibility rules (GameState.player_view / screen_view).
+## Port P serves the pages, P+1 the WebSocket, P+2 and P+3 the same over TLS with a self-signed certificate:
+## browsers allow the microphone only on secure pages. Clients get only player_view or screen_view.
 
 signal clients_changed
 signal player_message(text: String)
@@ -186,7 +181,7 @@ func _process(delta: float) -> void:
 		broadcast_state()
 
 
-# ------------------------------------------------------------------- HTTP
+# HTTP
 func _poll_http(delta: float) -> void:
 	while http.is_connection_available():
 		var tcp := http.take_connection()
@@ -438,7 +433,7 @@ func _file(fname: String) -> PackedByteArray:
 	return b
 
 
-# -------------------------------------------------------------- WebSocket
+# WebSocket
 func _poll_ws(delta: float) -> void:
 	while ws_server.is_connection_available():
 		var tcp := ws_server.take_connection()

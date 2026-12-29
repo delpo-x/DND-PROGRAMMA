@@ -1,8 +1,6 @@
 extends VBoxContainer
-## Battle maps: a picture (from a PDF or an image file) with its square grid,
-## and one piece per character or monster that moves square by square like
-## checkers. The map marked "in gioco" is shown on the shared screen and on
-## the phones, where each player can move their own piece.
+## Battle maps: a picture with its grid and one piece per creature.
+## The map marked "in gioco" is the one on the shared screen and on the phones.
 
 var app
 var map_opt: OptionButton
@@ -171,7 +169,7 @@ func refresh() -> void:
 	empty_lbl.visible = not has
 	map_opt.disabled = not has
 	var live: bool = has and str(st.data.map_active) == cur_id
-	show_btn.text = "In gioco ✔ (togli)" if live else "Mostra ai giocatori"
+	show_btn.text = "In gioco (togli)" if live else "Mostra ai giocatori"
 	show_btn.modulate = Color(0.6, 1.0, 0.6) if live else Color.WHITE
 	if has:
 		cell_spin.set_value_no_signal(float(mp.cell))
@@ -358,7 +356,7 @@ func _delete() -> void:
 		cur_id = "")
 
 
-# ------------------------------------------------------------------ import
+# Import
 func _added(mp: Dictionary) -> void:
 	if mp.is_empty():
 		app.toast("Impossibile salvare la mappa")
@@ -423,7 +421,7 @@ func _pdf_chooser(bytes: PackedByteArray, fname: String, imgs: Array) -> void:
 	app.show_modal("Quale immagine è la mappa?", sc, [["Annulla", app.close_modal]], 860)
 
 
-# ------------------------------------------------------------------ view
+# View
 class MapView extends Control:
 	var app
 	var mp: Dictionary = {}

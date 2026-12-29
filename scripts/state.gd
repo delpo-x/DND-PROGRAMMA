@@ -74,7 +74,7 @@ func _init() -> void:
 	rng.randomize()
 
 
-# ------------------------------------------------------------------ helpers
+# Helpers
 func now_str() -> String:
 	return Time.get_datetime_string_from_system(false, true)
 
@@ -90,9 +90,8 @@ func new_id(prefix: String) -> String:
 	return "%s%d" % [prefix, n]
 
 
-## The side a creature fights on: "pc" for the characters, their summoned
-## creatures and the allies the master marks; whoever is dominated fights for
-## the one who holds the spell.
+## "pc" for the characters, their summoned creatures and the master's allies;
+## whoever is dominated fights for the one who holds the spell.
 func side(ref: String) -> String:
 	for m in ini().get("marks", []):
 		if m.has("ctrl") and str(m.on) == ref and str(m.by) != ref:
@@ -173,10 +172,8 @@ func can_undo() -> bool:
 	return not _undo.is_empty()
 
 
-## Goes back to before the last change (damage, healing, an action with its
-## rolls, a condition, a rest...). The phones keep their characters; sheets and
-## private messages have already been read, so they stay too, and drawings
-## have their own way back.
+## Goes back to before the last change. Sheets and private messages have already been read, so they stay;
+## drawings have their own way back.
 func undo() -> bool:
 	if _undo.is_empty():
 		return false
@@ -196,7 +193,7 @@ func undo() -> bool:
 	return true
 
 
-# ---------------------------------------------------------------- campaigns
+# Campaigns
 func empty_campaign(cname: String) -> Dictionary:
 	var now := now_str()
 	return {
@@ -212,9 +209,8 @@ func empty_campaign(cname: String) -> Dictionary:
 		# {id, t (date-time), s (session), cat, text, auto, public}
 		"chronicle": [],
 		"xp_total": 0,
-		# battle maps: {id, name, file, w, h, cell, ox, oy, grid, tokens: [{ref, x, y}]}
-		# the picture is user://mappe/<file>.jpg; cell/ox/oy in picture pixels,
-		# token x/y in squares. map_active = the map the players see ("" = none).
+		# {id, name, file, w, h, cell, ox, oy, grid, tokens: [{ref, x, y}]}: cell/ox/oy in picture pixels, x/y in squares.
+		# map_active = the map the players see ("" = none).
 		"maps": [], "map_active": "",
 		"handouts": [], "whispers": {},  # see Papers
 		"ink": {},  # free drawing on the maps, see MapInk
@@ -265,14 +261,13 @@ func save_now() -> void:
 		s.close()
 
 
-# ------------------------------------------------------------------ backups
+# Backups
 func backup_dir(id: String) -> String:
 	return "%s/%s" % [BACKUP_DIR, id]
 
 
-## Snapshot of the current campaign in user://campagne/backup/<id>/.
-## The oldest automatic snapshots are removed beyond BACKUP_KEEP; snapshots
-## taken for a reason (new session, restore, import) are kept.
+## Snapshot in user://campagne/backup/<id>/. Automatic ones are removed beyond BACKUP_KEEP;
+## those taken for a reason (new session, restore, import) are kept.
 func backup_now(reason := "manuale") -> void:
 	if not persist or data.is_empty():
 		return
@@ -348,7 +343,7 @@ func import_json(txt: String) -> String:
 	return str(data.name)
 
 
-# --------------------------------------------------------------- chronicle
+# Chronicle
 const CHRONICLE_CATS := {
 	"sessione": "Sessione", "combattimento": "Combattimento", "sconfitta": "Sconfitte e cadute",
 	"personaggio": "Personaggi", "mostro": "Mostri e PNG", "missione": "Missioni", "tiro": "Tiri memorabili",
@@ -590,7 +585,7 @@ func current_session() -> Dictionary:
 	return {}
 
 
-# --------------------------------------------------------------- characters
+# Characters
 func characters() -> Array:
 	return data.get("characters", [])
 
@@ -599,10 +594,8 @@ func monsters() -> Array:
 	return data.get("monsters", [])
 
 
-## Encounter difficulty (2024 rules) of the given monsters (ids; monsters at
-## 0 PF do not count) plus extra_xp, against the given characters, by default
-## every character of the campaign. Adds "unknown": monsters without XP (made
-## by hand, challenge rating unknown) and "party": number of characters.
+## Difficulty of these monsters (not those at 0 PF) plus extra_xp, by default against every character.
+## Adds "unknown" (monsters without XP) and "party" (number of characters).
 func encounter(monster_ids: Array, pc_ids: Array = [], extra_xp := 0) -> Dictionary:
 	var levels: Array = []
 	for c in characters():
@@ -673,7 +666,7 @@ func import_character(sheet: Dictionary, player := "") -> Dictionary:
 	return ch
 
 
-# ---------------------------------------------------------------- heroes
+# Heroes
 static func first_name(n: String) -> String:
 	return n.strip_edges().split(" ")[0].split(",")[0].to_lower()
 
@@ -743,9 +736,8 @@ func add_hero(n: String, player := "") -> Dictionary:
 	return ch
 
 
-## Creates the story's ready-made characters that don't exist yet
-## (same first name = already there). A hero saved with the same first
-## name is used instead of the story's short sheet. Returns the names created.
+## Creates the story's ready-made characters that don't exist yet and returns their names.
+## A hero saved with the same first name replaces the story's short sheet.
 func import_story_pcs() -> Array:
 	var made: Array = []
 	for pc in data.get("story", {}).get("pcs", []):
@@ -794,9 +786,8 @@ func set_pinned(t: String) -> void:
 	touch()
 
 
-## Factions of the campaign, one per line ("Goblin di Sgnacco: vogliono il sale
-## della carovana"). At the end of each chapter the narrator writes what each
-## one did meanwhile (faction_moves).
+## One faction per line ("Goblin di Sgnacco: vogliono il sale della carovana").
+## At the end of a chapter the narrator writes what each did (faction_moves).
 func set_factions(t: String) -> void:
 	data.factions = text_lines(t, FACTIONS_MAX)
 	if data.factions.is_empty():
@@ -907,13 +898,12 @@ func delete_character(id: String) -> void:
 	touch()
 
 
-# ---------------------------------------------------------------- portraits
+# Portraits
 static func portrait_path(file: String) -> String:
 	return "%s/%s.jpg" % [PORTRAIT_DIR, file]
 
 
-## Saves a character's picture: a square cut from the middle (from the upper
-## part of a tall picture, where the face usually is), at most 384 px.
+## A square cut from the middle (higher up in a tall picture, where the face is), at most 384 px.
 ## Each change gets a new file name, so phones never show a cached old one.
 func set_portrait(char_id: String, img: Image) -> bool:
 	var ch := find_entity(char_id)
@@ -969,7 +959,7 @@ func char_claimed_by(id: String) -> Array:
 	return out
 
 
-# ----------------------------------------------------------------- monsters
+# Monsters
 func add_monster(m: Dictionary) -> Dictionary:
 	var hp_max := maxi(1, int(m.get("hp_max", m.get("hp", 7))))
 	var mon := {
@@ -1065,11 +1055,8 @@ func delete_monster(id: String) -> void:
 	touch()
 
 
-## amount < 0 = damage (temporary HP first), amount > 0 = healing.
-## Characters (2024 rules): damage while at 0 PF = one failed death save
-## (and no longer stable); damage still left after reaching 0 PF that equals
-## or exceeds the PF maximum = instant death. A dead character can't be healed
-## until the master resets the death saves (e.g. after a revival spell).
+## amount < 0 = damage (temporary HP first), > 0 = healing. 2024 rules: damage at 0 PF = a failed death save,
+## damage left over that reaches the PF maximum = death, and the dead heal only once the saves are reset.
 func change_hp(id: String, amount: int, crit := false) -> void:
 	var e := find_entity(id)
 	if e.is_empty() or amount == 0:
@@ -1214,9 +1201,8 @@ func _hp_events(e: Dictionary, id: String, before: int) -> void:
 			ini().defeated.erase(id)
 
 
-## How the party goes up: "pe" (experience points) or "tappe" (events of a
-## Viaggio campaign). One way at a time, so that nobody climbs twice for the
-## same deed. Without a choice of the master, tappe where the book has them.
+## "pe" or "tappe" (events of a Viaggio campaign), one at a time: nobody climbs twice for the same deed.
+## Without a choice of the master, tappe where the book has them.
 func level_by() -> String:
 	if not has_tappe():
 		return "pe"
@@ -1335,9 +1321,8 @@ func level_up(id: String, cls: String, picks: Dictionary) -> Dictionary:
 	return r
 
 
-## Short rest: just noted (hit dice are spent by the players).
-## Long rest: characters with at least 1 PF back to full PF and spell slots;
-## a character at 0 PF (stable or dead) gets no benefit (2024 rules).
+## Short rest: only noted. Long rest: full PF and slots,
+## except for a character at 0 PF, who gets no benefit (2024 rules).
 func rest(long: bool) -> void:
 	if long:
 		var left_out: Array = []
@@ -1418,8 +1403,6 @@ func death_save(id: String, roll: int) -> String:
 	return out
 
 
-## Turns one Player's Handbook condition on or off in a character's
-## comma-separated "conditions" text, keeping any free text already there.
 ## Spends (delta > 0) or recovers (delta < 0) spell slots of one level (1-9).
 func use_slot(id: String, lvl: int, delta: int) -> void:
 	var ch := find_entity(id)
@@ -1430,8 +1413,7 @@ func use_slot(id: String, lvl: int, delta: int) -> void:
 	touch()
 
 
-## Casts a spell of the character's list: cantrips are free, otherwise the
-## lowest free slot of the spell's level or higher is spent.
+## Cantrips are free, otherwise the lowest free slot of the spell's level or higher is spent.
 ## Returns a short description, or "" if no slot is left.
 func cast_spell(id: String, idx: int) -> String:
 	var ch := find_entity(id)
@@ -1611,7 +1593,7 @@ func status_of(e: Dictionary) -> String:
 	return Rules.status_text(e.get("hp", 0), e.get("hp_max", 1))
 
 
-# --------------------------------------------------------------- initiative
+# Initiative
 func ini() -> Dictionary:
 	return data.initiative
 
@@ -1787,9 +1769,8 @@ func next_turn() -> void:
 		map_event.emit("Fine del turno", Actions.public_lines(self, ended))
 
 
-# --------------------------------------------------------------- turn timer
-## Seconds a character has for its turn (0 = no timer) and what happens when
-## they are over: the turn passes, or the table is only told.
+## Seconds a character has for its turn (0 = no timer),
+## and whether the turn then passes or the table is only told.
 func set_turn_timer(secs: int, auto: bool) -> void:
 	data["turn_secs"] = clampi(secs, 0, 3600)
 	data["turn_auto"] = auto
@@ -1967,7 +1948,7 @@ func combat_end() -> void:
 	touch()
 
 
-# ------------------------------------------------------------------- quests
+# Quests
 func add_quest(title: String, desc: String, hidden: bool) -> Dictionary:
 	var q := {"id": new_id("q"), "title": title.strip_edges().left(80) if title.strip_edges() != "" else "Nuova missione",
 		"desc": desc.left(2000), "hidden": hidden, "status": "attiva", "checks": []}
@@ -2030,7 +2011,7 @@ func request_check(qid: String, cid: String) -> void:
 	make_request(ids, c.kind, c.param, int(c.dc), "" if bool(q.hidden) or bool(c.hidden) else str(q.title), {"quest": qid, "check": cid})
 
 
-# ----------------------------------------------------------------- requests
+# Requests
 func make_request(char_ids: Array, type: String, param: String, dc: int, reason: String, link := {}) -> Dictionary:
 	var r := {"id": new_id("r"), "chars": char_ids.duplicate(), "type": type, "param": param, "dc": dc,
 		"reason": reason.left(120), "quest": link.get("quest", ""), "check": link.get("check", ""),
@@ -2065,16 +2046,15 @@ func request_label(r: Dictionary) -> String:
 	return Rules.check_label(str(r.type), str(r.param))
 
 
-# -------------------------------------------------------------------- rolls
+# Rolls
 func _mod_suffix(m: int) -> String:
 	if m == 0:
 		return ""
 	return " + %d" % m if m > 0 else " - %d" % -m
 
 
-## Adds a roll to the log. info: who, who_id, who_type, kind, dice [{s,v,drop}],
-## mod, adv, reason, secret, formula, optional dc, check_hidden, manual
-## (true = values typed in from real dice instead of the app's dice).
+## info: who, who_id, who_type, kind, dice [{s,v,drop}], mod, adv, reason, secret, formula, optional dc,
+## check_hidden, manual (true = values typed in from real dice).
 func add_roll(info: Dictionary, emit := true) -> Dictionary:
 	var dice: Array = []
 	var total := int(info.get("mod", 0))
@@ -2243,7 +2223,7 @@ func player_roll(char_id: String, msg: Dictionary) -> Dictionary:
 	return entry
 
 
-# --------------------------------------------------------------- visibility
+# Visibility
 ## What everyone may see about a roll. Secret rolls become a placeholder.
 func public_entry(e: Dictionary) -> Dictionary:
 	if bool(e.secret):
@@ -2392,6 +2372,7 @@ func screen_view() -> Dictionary:
 		"quests": _public_quests(), "log": _public_log(),
 		"chronicle": _public_chronicle().slice(-6),
 		"reading": data.get("viaggio_lettura", {}), "sheet": Papers.for_screen(self),
+		"ai": ai_master,  # the narrator voice button only works in Dnd The Game
 	}
 
 
@@ -2407,7 +2388,7 @@ func char_choices(token: String) -> Array:
 	return out
 
 
-# ---------------------------------------------------------------- battle maps
+# Battle maps
 func find_map(id: String) -> Dictionary:
 	for mp in data.get("maps", []):
 		if mp.id == id:
@@ -2594,9 +2575,8 @@ func set_space(ref: String, s: int) -> bool:
 	return true
 
 
-## Puts (or moves) the piece of a character/monster on square x, y (the
-## top-left one of a big piece). Like checkers: one piece per square. Returns
-## false if it can't go there.
+## Puts or moves a piece on square x, y (the top-left one of a big piece), one piece per square.
+## Returns false if it can't go there.
 func place_token(map_id: String, ref: String, x: int, y: int) -> bool:
 	var mp := find_map(map_id)
 	if mp.is_empty() or find_entity(ref).is_empty():
@@ -2657,9 +2637,8 @@ func map_pos(ref: String) -> Vector2i:
 	return map_rect(ref).position
 
 
-## Distance in metres between two pieces on the map in play (PHB 2024: every
-## square, diagonals too, is 1.5 m; big creatures count from their nearest
-## square), or -1 when one is not on the map.
+## Metres between two pieces (every square, diagonals too, is 1.5 m, from the nearest squares),
+## or -1 when one is not on the map.
 func map_dist_m(a: String, b: String) -> float:
 	var ra := map_rect(a)
 	var rb := map_rect(b)
@@ -2696,9 +2675,7 @@ static func _sq_key(x: int, y: int) -> String:
 	return "%d,%d" % [x, y]
 
 
-## Difficult terrain (PHB): every square of it costs one extra square of
-## movement. Kept per map as "x,y" keys.
-## Walls and props of a drawn scene: nobody stands or walks there.
+## Difficult terrain, "x,y" keys per map: every square costs one extra square of movement.
 static func is_blocked(mp: Dictionary, x: int, y: int) -> bool:
 	return mp.get("blocked", []).has(_sq_key(x, y))
 
@@ -2707,12 +2684,8 @@ static func is_difficult(mp: Dictionary, x: int, y: int) -> bool:
 	return mp.get("difficult", []).has(_sq_key(x, y))
 
 
-## Kinds of ground the master paints: "wall" stops everything, "low" gives
-## half cover and stops walking, "tall" (trees, pillars) the same with three
-## quarters, "gap" (chasm, deep water) only stops walking, "difficult" costs
-## double, "" clears. "torch" and "blaze" put a fixed light on the square and
-## leave the ground as it is. "door", "lock" and "secret" are the doors of
-## MapDoor, painted shut.
+## "wall" stops everything, "low" gives half cover, "tall" three quarters, "gap" only stops walking, "" clears.
+## "torch" and "blaze" are lights and leave the ground as it is; "door", "lock", "secret" are shut doors.
 func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 	var mp := find_map(map_id)
 	if mp.is_empty():
@@ -2759,9 +2732,8 @@ func set_terrain(map_id: String, x: int, y: int, kind: String) -> void:
 		touch()
 
 
-## Cheapest way in squares (diagonals cost 1, difficult squares 2), around
-## walls and props; a straight line on a map without them. -1: no way there.
-## s = squares a side of the creature (MapPiece).
+## Cheapest way in squares (diagonals cost 1, difficult squares 2); straight on a map without obstacles.
+## -1: no way there. s = squares a side of the creature (MapPiece).
 static func path_cost(mp: Dictionary, from: Vector2i, to: Vector2i, s := 1) -> int:
 	if mp.get("blocked", []).is_empty():
 		var hard: Dictionary = MapPiece.ground(mp, s).hard
@@ -2823,9 +2795,8 @@ func move_left(ref: String) -> int:
 	return maxi(0, allow - int(ini().get("moved", {}).get(ref, 0)))
 
 
-## Squares ("x,y") a character can still walk to this turn, by the same rule
-## as player_move; empty outside its own turn. Hidden monsters are not left
-## out: a hole in the list would give them away.
+## Squares ("x,y") a character can still walk to this turn, by the same rule as player_move.
+## Hidden monsters are not left out: a hole in the list would give them away.
 func move_reach(ref: String) -> Array:
 	var mp := find_map(str(data.get("map_active", "")))
 	var p0 := map_pos(ref)
@@ -2883,10 +2854,8 @@ func _fighting(ref: String) -> bool:
 	return false
 
 
-## A player moves their own piece on the map they are shown. "" = done.
-## In a fight: only on their own turn and as far as their movement allows
-## (difficult terrain and crawling while prone cost double), and leaving an
-## enemy's reach provokes its attack of opportunity.
+## A player moves their own piece; "" = done. In a fight only on their turn and within their movement
+## (difficult ground and crawling cost double). Leaving an enemy's reach provokes its attack.
 func player_move(char_id: String, x: int, y: int) -> String:
 	char_id = hand(char_id)
 	var mp := find_map(str(data.get("map_active", "")))
@@ -2998,9 +2967,8 @@ func _opportunity_attacks(ref: String, from: Vector2i) -> void:
 					["%s si allontana da %s: attacco di opportunità." % [find_entity(ref).get("name", "?"), foe]] + Actions.public_lines(self, res.lines)))
 
 
-## Movement actions of a turn (PHB): Scatto (Dash) doubles this turn's
-## movement, Disimpegno (Disengage) avoids attacks of opportunity, Rialzati
-## (stand up from prone) costs half the speed. Returns {ok, error, line}.
+## Scatto doubles this turn's movement, Disimpegno avoids attacks of opportunity, Rialzati costs half
+## the speed (PHB). Returns {ok, error, line}.
 func maneuver(ref: String, kind: String) -> Dictionary:
 	ref = hand(ref)
 	var e := find_entity(ref)
@@ -3043,11 +3011,8 @@ func maneuver(ref: String, kind: String) -> Dictionary:
 	return {"ok": false, "error": "Azione sconosciuta"}
 
 
-## Cheapest walk from a creature to every square of the map in play:
-## Vector2i -> [cost, previous square]. Walls and enemies stop it; it may
-## squeeze past its own side (one extra square) but not stop there. Squares
-## where it cannot stop have a third value. For a big creature the squares are
-## the top-left ones.
+## Cheapest walk to every square: Vector2i -> [cost, previous square], plus a third value where it cannot stop.
+## It may squeeze past its own side for one extra square. Big creatures: the top-left squares.
 func walk_map(ref: String) -> Dictionary:
 	var mp := find_map(str(data.get("map_active", "")))
 	var from := map_pos(ref)
@@ -3093,9 +3058,8 @@ func walk_map(ref: String) -> Dictionary:
 	return best
 
 
-## The free square within `want` squares of the target, with no wall between
-## (unless `blind`), that costs least to walk to; (-1, -1) when there is none.
-## s = squares a side of who is walking.
+## The free square within `want` of the target, with no wall between (unless `blind`), cheapest to reach.
+## (-1, -1) when there is none. s = squares a side of who is walking.
 func _walk_goal(tid: String, want: int, walk: Dictionary, s: int, blind := false) -> Vector2i:
 	var mp := find_map(str(data.get("map_active", "")))
 	var t := map_rect(tid)
@@ -3121,10 +3085,8 @@ func walk_cost(ref: String, tid: String, want: int, walk := {}) -> int:
 	return -1 if goal.x < 0 else int(walk[goal][0])
 
 
-## Moves a monster toward a target by the cheapest way until it is within
-## `want` squares or its movement runs out. When every place around the
-## target is taken it gets as close as it can.
-## Returns the squares of movement spent.
+## Moves a monster by the cheapest way until it is within `want` squares or its movement runs out.
+## With every place around the target taken it gets as close as it can. Returns the squares spent.
 func monster_approach(ref: String, tid: String, want: int) -> int:
 	var mp := find_map(str(data.get("map_active", "")))
 	var me := map_rect(ref)
@@ -3239,7 +3201,7 @@ func _public_map(char_id: String) -> Variant:
 		"light": str(find_entity(char_id).get("light", "")) if char_id != "" else ""}
 
 
-# ---------------------------------------------------------------- csv export
+# Csv export
 func log_csv() -> String:
 	var lines: Array = ["Data;Ora;Sessione;Chi;Tipo;Formula;Dadi;Modificatore;Totale;Motivo;Visibilita;CD;Esito;Dadi veri"]
 	for e in data.get("log", []):

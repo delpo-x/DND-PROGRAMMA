@@ -1,18 +1,6 @@
 class_name ClassData
-## The twelve classes of the Player's Handbook 2024 from level 1 to 20, for the
-## guided level up. Tables, class features and the first subclass written for
-## each class were checked against the System Reference Document 5.2
-## (CC-BY-4.0, Wizards of the Coast). The other subclasses, their spells and
-## most feats are not in it: names and short reminders only. Every note is
-## written for this app, it is not the text of the book.
-##
-## A feature is [level, name, note, extras]. Extras:
-##   ask     a choice the player makes: see LevelUp._ask
-##   sp      spells always prepared from then on (last alias in Spells.LIST)
-##   res     [uses, reset]: uses a number, "SAG" (modifier, at least 1),
-##           "PB" (proficiency bonus) or [[level, uses], ...]
-##   speed, dark, ac, prof (saves), init (ability), resist, up (abilities +4)
-##   hp      hit points at once; hplv hit points at every level
+## The twelve classes from level 1 to 20, checked against the SRD 5.2 (CC-BY-4.0, Wizards of the Coast).
+## What is not in it has names and short reminders written for this app. Format: docs/DATI.md.
 
 const PREP_FULL := [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22]
 const PREP_HALF := [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15]

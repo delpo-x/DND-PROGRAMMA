@@ -1,8 +1,6 @@
 class_name MapMeasure
-## Rulers and areas on the battle map: how far a point is and which squares a
-## spell takes. Points are in squares from the corner of the grid, so the
-## centre of the first square is (0.5, 0.5). web/mapview.js (Measure) follows
-## the same rules: tests/measure_cases.json keeps the two together.
+## Rulers and areas, in squares from the corner of the grid: the centre of the first square is (0.5, 0.5).
+## web/mapview.js (Measure) repeats the rules; tests/measure_cases.json keeps the two together.
 
 const KINDS := ["line", "cone", "circle", "square", "beam"]
 const NAMES := {"line": "Righello", "cone": "Cono", "circle": "Cerchio", "square": "Quadrato", "beam": "Linea"}
@@ -28,9 +26,8 @@ static func snap_end(k: String, p: Vector2) -> Vector2:
 	return p.floor() + Vector2(0.5, 0.5) if k == "line" else p
 
 
-## {len: size in squares, m: metres, cells: Array[Vector2i]}. The ruler counts
-## like movement (a diagonal is one square); an area takes the squares whose
-## centre it covers.
+## {len: squares, m: metres, cells: Array[Vector2i]}. The ruler counts a diagonal as one square;
+## an area takes the squares whose centre it covers.
 static func area(k: String, a: Vector2, b: Vector2) -> Dictionary:
 	var d := b - a
 	var cells: Array = []

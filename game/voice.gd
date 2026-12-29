@@ -1,13 +1,7 @@
 class_name Voice
 extends RefCounted
-## Spoken master, free and offline. Two engines:
-## - Piper (neural voices, much more natural): a "piper" folder next to the
-##   app with piper.exe and one or more *.onnx voices. One Piper process runs
-##   in the background; every sentence becomes a WAV file in a temporary
-##   folder, played in order.
-## - the system's own text-to-speech (Windows and Android voices) otherwise.
-## Streamed text is spoken one sentence at a time, so the voice starts before
-## the whole reply is written.
+## Spoken master, offline: Piper when its folder is next to the app, else the system's text-to-speech.
+## Streamed text is spoken one sentence at a time, so the voice starts before the reply is written.
 
 var enabled := true
 var available := false

@@ -1,10 +1,6 @@
 class_name SpellLists
-## Which classes have each spell of Spells.LIST and its school, for the guided
-## level up. From the System Reference Document 5.2 (CC-BY-4.0, Wizards of the
-## Coast) for the spells that are in it.
-##
-## {last alias in Spells.LIST: "classes school"}: b bard, c cleric, d druid,
-## p paladin, r ranger, s sorcerer, w warlock, m wizard (mago).
+## Classes and school of each spell of Spells.LIST, from the SRD 5.2 (CC-BY-4.0, Wizards of the Coast).
+## b bard, c cleric, d druid, p paladin, r ranger, s sorcerer, w warlock, m wizard (mago).
 
 const SCHOOLS := {"abi": "Abiurazione", "amm": "Ammaliamento", "div": "Divinazione", "evo": "Evocazione",
 	"ill": "Illusione", "inv": "Invocazione", "nec": "Necromanzia", "tra": "Trasmutazione"}

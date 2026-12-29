@@ -1,6 +1,5 @@
 extends SceneTree
-# Sheets shown to the players and private messages: who receives what, what the
-# server hands out, undo, saving. Everything here is invented.
+# Sheets shown to the players and private messages. Everything here is invented.
 # godot --headless --path . -s tests/papers_test.gd
 
 const Net := preload("res://scripts/net.gd")
@@ -33,7 +32,7 @@ func _init() -> void:
 	var a: String = st.add_character("Aria", "").id
 	var b: String = st.add_character("Bruno", "").id
 
-	# ---- sheets
+	# Sheets
 	check("empty sheet refused", Papers.add(st, "Solo il titolo", "  ").is_empty() and st.data.handouts.is_empty())
 	var l := Papers.add(st, "Lettera", "Vieni al mulino.")
 	var p := Papers.add(st, "", "", pic(3000, 1500, Color(0, 0, 0, 0)))
@@ -72,7 +71,7 @@ func _init() -> void:
 	check("text only", Papers.edit(st, p.id, "Mappa", "Nord in alto", null, true) and p.file == "" and not FileAccess.file_exists(Papers.path(files[2])))
 	check("cannot be emptied", not Papers.edit(st, p.id, "Mappa", "") and p.text == "Nord in alto")
 
-	# ---- messages
+	# Messages
 	var told: Array = []
 	st.whispered.connect(func(c, m): told.append([c, m]))
 	check("empty message refused", not Papers.write(st, a, "   ", false) and not Papers.write(st, "nessuno", "ciao", true))
@@ -93,7 +92,7 @@ func _init() -> void:
 		Papers.write(st, b, str(i), false)
 	check("long threads trimmed", Papers.thread(st, b).l.size() == Papers.KEPT and st.player_view(b).chat.list.size() == Papers.SENT and st.player_view(b).chat.list[-1].x == "229")
 
-	# ---- undo and saving
+	# Undo and saving
 	st.undo_reset()
 	st._last_touch = -100000  # as if some time had passed
 	st.change_hp(a, -1)
@@ -118,7 +117,7 @@ func _init() -> void:
 	check("Dnd The Game keeps its own secrets", st.player_view(a).chat == null)
 	st.ai_master = false
 
-	# ---- what a phone may ask
+	# What a phone may ask
 	var net = Net.new()
 	net.state = st
 	var n := func(role: String, cid: String, msg: Dictionary) -> void:

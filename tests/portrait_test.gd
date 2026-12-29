@@ -1,6 +1,5 @@
 extends SceneTree
-# Character portraits: saved square and small, used as picture key everywhere,
-# replaced without leaving old files, removed with the character.
+# Character portraits: saved square and small, replaced without leaving old files.
 # godot --headless --path . -s tests/portrait_test.gd
 
 var fails := 0

@@ -50,7 +50,7 @@ func refresh() -> void:
 	_refresh_talk()
 
 
-# -------------------------------------------------------------------- sheets
+# Sheets
 func _names(ids: Array) -> String:
 	return ", ".join(ids.map(func(c): return str(app.state.find_entity(str(c)).get("name", ""))).filter(func(n): return n != ""))
 
@@ -183,7 +183,7 @@ func _form(id: String, title_text := "", body_text := "", pick := {}) -> void:
 	app.show_modal("Nuovo foglio" if h.is_empty() else "Modifica foglio", UI.vbox([title, row, text], 10), buttons)
 
 
-# ------------------------------------------------------------------ messages
+# Messages
 func _refresh_talk() -> void:
 	var st: GameState = app.state
 	var chars := st.characters()

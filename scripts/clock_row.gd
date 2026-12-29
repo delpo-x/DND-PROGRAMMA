@@ -1,7 +1,5 @@
 extends HFlowContainer
-## Turn timer of the characters: how long, what happens at the end, the
-## countdown with pause and more time. Used by the master app and by Dnd The
-## Game; the clock itself is in GameState (turn_tick).
+## Turn timer controls shared by the master app and by Dnd The Game. The clock is GameState.turn_tick.
 
 const TIMES := [0, 30, 45, 60, 90, 120, 180, 300]
 

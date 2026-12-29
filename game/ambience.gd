@@ -1,10 +1,7 @@
 class_name Ambience
 extends Node
-## Background sound of the place the party is in (cave drips, tavern chatter,
-## wind...). The loops live in web/amb/ and are made by tools/make_ambience.py.
-## The place is guessed from the words of the narrator: the last place word in a
-## reply wins. Two players crossfade when the place changes, and the sound
-## gets quieter while the master's voice is speaking.
+## Background loop of the place the party is in: the last place word in the narrator's reply wins.
+## The loops are in web/amb/ (tools/make_ambience.py) and get quieter while the voice is speaking.
 
 const PLACES := {
 	"grotta": ["grotta", "caverna", "miniera", "galleria", "tunnel", "cunicol", "stalattit"],

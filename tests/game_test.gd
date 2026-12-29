@@ -1,6 +1,5 @@
 extends SceneTree
-# Dnd The Game: monster turns, combat from the narrator's tags, checks,
-# chapters, phone view. The local model is not called (test_mode).
+# Dnd The Game without calling the local model (test_mode).
 # godot --headless --path . -s tests/game_test.gd
 
 var fails := 0

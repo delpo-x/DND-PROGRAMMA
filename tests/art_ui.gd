@@ -1,7 +1,6 @@
 extends SceneTree
-## godot --path app --script res://tests/art_ui.gd -- <out_dir>
-## Starts a fight with pictured monsters, advances the turn (banner) and
-## damages a goblin (flash), then screenshots initiative and bestiary.
+## Fight with pictured monsters: screenshots of initiative and bestiary.
+## godot --path . -s tests/art_ui.gd -- <out_dir>
 
 func _shot(path: String) -> void:
 	await RenderingServer.frame_post_draw

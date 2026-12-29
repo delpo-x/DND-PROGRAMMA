@@ -1,5 +1,4 @@
-// Compiles the inline scripts of the phone and screen pages and the shared
-// .js files, so a syntax error cannot reach the players unnoticed.
+// Compiles the scripts of the web pages, so a syntax error cannot reach the players unnoticed.
 // node tests/web_syntax.js
 const fs = require('fs');
 const path = require('path');

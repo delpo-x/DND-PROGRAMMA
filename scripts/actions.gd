@@ -1,26 +1,7 @@
 class_name Actions
 extends RefCounted
-## Combat actions: what a combatant can do on its turn (weapon attacks, spells,
-## special abilities) and their resolution with real dice and every effect:
-## hit against AC, critical hits, saving throws, half damage, damage defenses,
-## conditions, spell slots, concentration (and the check when hurt), healing.
-##
-## An action is a Dictionary:
-##   name, group ("Attacchi", "Incantesimi", "Speciali", "Personalizzata")
-##   mode: "attack" (d20 + bonus vs AC), "save" (targets roll vs dc),
-##         "auto" (always hits, e.g. Magic Missile, Divine Smite),
-##         "heal", "effect" (only a condition or a note)
-##   bonus, dc, save (ability id: FOR DES COS INT SAG CAR)
-##   dmg ("2d6+3"), type (damage type), dmg2, type2 (second damage)
-##   half (half damage on a successful save), cond ("Prono, Incapacitato")
-##   times (attack rolls, darts or rays), targets (how many; 0 = area)
-##   lvl (-1 not a spell, 0 cantrip, 1-9), upcast (dice per higher slot level)
-##   up_times / up_targets (a higher slot adds a ray / a target)
-##   conc (concentration), ranged, drain (heals half the damage dealt)
-##   hit_save {save, dc, cond} (a hit also forces a save), note
-##   mastery (weapon mastery the actor may use), cast (A, B, R, L: see Spells),
-##   area ("circle6"), flags (those of the Spells table), spell (its name when
-##   the action is a spell already cast, used again)
+## What a combatant can do on its turn and how it is resolved, with real dice and every effect.
+## The keys of an action are listed in docs/DATI.md.
 
 const ABILITY_NAMES := {"FOR": "Forza", "DES": "Destrezza", "COS": "Costituzione",
 	"INT": "Intelligenza", "SAG": "Saggezza", "CAR": "Carisma"}
@@ -54,7 +35,7 @@ static var _re_cap := RegEx.create_from_string("([A-ZÀ-Ù][a-zà-ù' ]*)\\s*$")
 static var _re_recharge := RegEx.create_from_string("\\(([^)]*ricarica[^)]*)\\)")
 
 
-# ----------------------------------------------------------------- helpers
+# Helpers
 static func norm(s: String) -> String:
 	var t := s.to_lower().strip_edges()
 	for p in [["à", "a"], ["è", "e"], ["é", "e"], ["ì", "i"], ["ò", "o"], ["ù", "u"], ["’", "'"]]:
@@ -162,7 +143,7 @@ static func roll(rng: RandomNumberGenerator, formula: String, crit := false) -> 
 	return {"total": maxi(0, total), "dice": dice, "mod": int(p.mod)}
 
 
-# ----------------------------------------------------------- action lists
+# Action lists
 static func blank_action() -> Dictionary:
 	return {"name": "Azione personalizzata", "group": "Personalizzata", "mode": "attack", "bonus": 4, "dc": 13,
 		"save": "DES", "dmg": "1d6+2", "type": "", "dmg2": "", "type2": "", "half": true, "cond": "",
@@ -228,9 +209,8 @@ static func spell_action(sp: Array, shown_name: String, level: int, atk: int, dc
 	return a
 
 
-## Everything a combatant can do: weapon attacks and spells of a character,
-## attacks and special abilities read from a monster's notes. A blank custom
-## action is always last.
+## Attacks and spells of a character, or the attacks and abilities read from a monster's notes.
+## A blank custom action is always last.
 static func list_for(st, id: String) -> Array:
 	var e: Dictionary = st.find_entity(id)
 	var out: Array = []
@@ -434,10 +414,8 @@ static func bare_hands(e: Dictionary) -> Array:
 	return out
 
 
-## Attacks and abilities written in a monster's notes, in the style of the
-## ready-made stat blocks: "Scimitarra +4, 1d6+2; arco corto +4, 1d6+2",
-## "Soffio di fuoco (ricarica 5-6): cono 4,5 m, 7d6, TS Des CD 13",
-## "Artigli +4, 1d4+2: TS Cos CD 10 o paralizzato".
+## Reads the style of the ready-made stat blocks: "Scimitarra +4, 1d6+2; arco corto +4, 1d6+2",
+## "Soffio di fuoco (ricarica 5-6): cono 4,5 m, 7d6, TS Des CD 13".
 static func parse_monster(notes: String) -> Array:
 	var out: Array = []
 	var multi := 1
@@ -530,11 +508,8 @@ static func parse_monster(notes: String) -> Array:
 	return out
 
 
-# -------------------------------------------------------------- resolution
-## Advantage from conditions (PHB 2024). Returns [state, reasons]:
-## A melee attack with reach (portata 3 m, "reach 10 ft."): it may hit from
-## farther than 1.5 m, so it is not an automatic critical on a paralysed or
-## unconscious target.
+## A melee attack with reach ("portata 3 m", "reach 10 ft."): from farther than 1.5 m
+## it is not an automatic critical on a paralysed or unconscious target.
 static func is_reach(a: Dictionary) -> bool:
 	if float(a.get("reach", 0.0)) > 0.0:
 		return float(a.reach) > 1.5
@@ -561,10 +536,8 @@ static func range_of(a: Dictionary) -> Array:
 	return [float(m.get_string(1).replace(",", ".")) * f, float(m.get_string(2).replace(",", ".")) * f]
 
 
-## Checks reach, range and walls on the map in play (only when both pieces are
-## on it). Returns [error, extra disadvantage reasons, cover bonus, shot].
-## Players get an error when the target can't be reached; monsters don't (the
-## master moves them). shot: a thrown weapon used beyond its reach is ranged.
+## Returns [error, extra disadvantage reasons, cover bonus, shot] for two pieces on the map in play.
+## Only players get the error; shot: a thrown weapon used beyond its reach is ranged.
 static func map_check(st, actor_id: String, a: Dictionary, tid: String) -> Array:
 	var ranged := bool(a.get("ranged", false))
 	var d: float = st.map_dist_m(actor_id, tid)
@@ -776,9 +749,8 @@ static func _who_type(st, id: String) -> String:
 	return "pc" if st.is_pc(id) else "monster"
 
 
-## Performs the action. opts: {adv: "auto"|"adv"|"none"|"dis", slot: int}.
-## Returns {ok, error, lines: [String]}. Everything is applied to the state
-## and written to the roll log, so phones and the shared screen see it.
+## opts: {adv: "auto"/"adv"/"none"/"dis", slot: int}. Returns {ok, error, lines: [String]}.
+## Writes to the state and to the roll log, so phones and shared screen see it.
 static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts := {}) -> Dictionary:
 	a = a.duplicate(true)
 	a.merge(blank_action())  # an action written by hand may miss some keys
@@ -1145,7 +1117,7 @@ static func resolve(st, actor_id: String, a: Dictionary, targets: Array, opts :=
 	return {"ok": true, "error": "", "lines": lines, "failed": failed, "hits": hits}
 
 
-# ------------------------------------------------------- choices and special cases
+# Choices and special cases
 ## The action with the choice made while casting. Without one, the first.
 static func _picked(a: Dictionary, pick: String) -> Dictionary:
 	a = a.duplicate(true)
@@ -1334,7 +1306,7 @@ static func _first_aid(st, actor_id: String, tid: String, lines: Array) -> void:
 		t.death_ok = 3
 
 
-# --------------------------------------------------- weapons, sneak attack
+# Weapons, sneak attack
 ## Ability modifier a weapon attack uses.
 static func weapon_mod(e: Dictionary, a: Dictionary) -> int:
 	var ab: Dictionary = e.get("ab", {})
@@ -1354,9 +1326,8 @@ static func without_mod(e: Dictionary, a: Dictionary, dmg: String) -> String:
 	return dice_text(p)
 
 
-## Sneak Attack dice for this hit, "" when it does not apply: rogue, finesse or
-## ranged weapon, once a turn, with advantage or a friend next to the target
-## and no disadvantage. Left alone when the sheet already has its own entry.
+## Sneak Attack dice for this hit, "" when it does not apply.
+## Left alone when the sheet already has its own entry.
 static func sneak_dice(st, actor_id: String, a: Dictionary, tid: String, _ranged: bool, adv: int) -> String:
 	var e: Dictionary = st.find_entity(actor_id)
 	if not st.is_pc(actor_id) or str(a.get("group", "")) != "Attacchi" or adv < 0 or st.friends(tid, actor_id) or st.turn_flag("sneak", actor_id):
@@ -1455,7 +1426,7 @@ static func _push(st, actor_id: String, tid: String, metres: float, lines: Array
 	lines.append("   %s è %s di %s m" % [t.name, way, GameState._m(1.5 * done)] if done > 0 else "   %s non può essere %s: c'è un ostacolo" % [t.name, way])
 
 
-# ------------------------------------------------- what a spell leaves behind
+# What a spell leaves behind
 ## Conditions, lasting effects and pushes of an action on one target.
 static func _impose(st, actor_id: String, tid: String, a: Dictionary, conds: String, spell: String, lines: Array) -> void:
 	var t: Dictionary = st.find_entity(tid)
@@ -1599,11 +1570,8 @@ static func _cure(st, tid: String, flags: String, lines: Array) -> void:
 				return
 
 
-# ---------------------------------------------------------- effects to watch
-## What happened to each target of the action being resolved, for the
-## animation on the maps: {ref, x, y, s, r, n, t, c}. r: dmg, crit, miss, save,
-## heal, temp, aura, cond. x, y: the square in the middle (half squares for an
-## even size); s: squares a side.
+## What happened to each target, for the map animations: {ref, x, y, s, r, n, t, c}.
+## r: dmg, crit, miss, save, heal, temp, aura, cond. x, y: the middle square; s: squares a side.
 static var _shown: Array = []
 
 
@@ -1847,11 +1815,8 @@ static func _apply_conds(st, tid: String, conds: String, lines: Array) -> void:
 			lines.append("   %s perde la concentrazione su %s (%s)" % [t.name, conc, cc.to_lower()])
 
 
-# ------------------------------------------------------------ phone players
-## The turn panel of a player's phone: only on their own turn, while
-## standing. Actions are the character's attacks and prepared spells (the
-## custom action stays with the master); targets are the combatants the
-## players can see, without monster AC or HP.
+## The turn panel of a phone: only on that character's turn, while standing, without the custom action.
+## Targets are the combatants the players can see, without monster AC or HP.
 static func phone_turn(st, viewer: String) -> Dictionary:
 	var char_id: String = st.hand(viewer)  # a creature they summoned, in its turn
 	var ini: Dictionary = st.ini()
@@ -1914,10 +1879,8 @@ static func phone_actions(st, char_id: String) -> Array:
 	return out
 
 
-# ------------------------------------------------------------ action economy
-## PHB 2024, one turn: one action (the Attack action gives one attack, more
-## with Extra Attack), one bonus action, movement. Kept in ini().econ:
-## {ref: {action: bool, attacks: int, bonus: bool}}, cleared at every turn.
+## One turn (PHB 2024): one action, one bonus action, movement.
+## ini().econ = {ref: {action: bool, attacks: int, bonus: bool}}, cleared at every turn.
 const LIGHT_WEAPONS := ["pugnale", "dagger", "spada corta", "shortsword", "scimitarra", "scimitar", "ascia", "handaxe",
 	"martello leggero", "light hammer", "falcetto", "sickle", "randello", "club"]
 
@@ -1967,9 +1930,8 @@ static func off_hand(e: Dictionary, a: Dictionary) -> Dictionary:
 	return b
 
 
-## What doing `a` now costs: "attack", "action", "bonus", "react" (reaction),
-## "nick" (light weapon with that mastery: part of the attack), "free" (a
-## spell under way), or "" when the turn has nothing left for it.
+## "attack", "action", "bonus", "react", "nick" (light weapon with that mastery), "free" (a spell under way),
+## or "" when the turn has nothing left for it.
 static func action_cost(st, ref: String, a: Dictionary) -> String:
 	var ec := economy(st, ref)
 	var e: Dictionary = st.find_entity(ref)
@@ -2071,9 +2033,8 @@ static func target_visible(st, ref: String) -> bool:
 	return not e.is_empty() and bool(e.get("revealed", false)) and st.in_combat(ref)
 
 
-## An action sent by a phone: {name, i, targets, adv, slot}. Same checks as
-## the panel plus: it must be that character's turn, the action must still be
-## theirs, targets must be in combat and visible.
+## An action sent by a phone: {name, i, targets, adv, slot}. Never trusted: it must be that character's turn,
+## the action must still be theirs, targets must be in combat and visible.
 static func phone_act(st, viewer: String, msg: Dictionary) -> Dictionary:
 	if phone_turn(st, viewer).is_empty():
 		return {"ok": false, "error": "Non è il tuo turno", "lines": []}

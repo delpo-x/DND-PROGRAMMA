@@ -1,7 +1,6 @@
 extends SceneTree
-# Import of a fillable character sheet: the values are only in the form
-# fields (AcroForm), not in the page text. Builds a small PDF in memory with
-# the field names of a typical fillable 5e sheet and checks the character.
+# Import of a fillable sheet whose values are only in the form fields (AcroForm).
+# Builds a small PDF in memory with the usual field names of a 5e sheet.
 
 var ok := true
 
@@ -20,10 +19,8 @@ func u16(s: String) -> String:
 
 
 func build_pdf(fields: Array, annots_only := false) -> PackedByteArray:
-	# fields: [name, value_pdf_token]; one terminal field each, plus a
-	# parent "Extra" with a kid to test hierarchical names. annots_only: no
-	# /AcroForm, the fields are only widget annotations of the page (what
-	# some PDF merging tools leave)
+	# fields: [name, value_pdf_token], plus a parent "Extra" with a kid to test hierarchical names.
+	# annots_only: no /AcroForm, only widget annotations (what some PDF merging tools leave).
 	var objs: Array = []
 	objs.append("<< /Type /Catalog /Pages 2 0 R >>" if annots_only else "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [%s] >> >>")
 	objs.append("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")

@@ -1,17 +1,5 @@
 extends SceneTree
-# Reference tests for the local narrator of Dnd The Game.
-#
-# Plays fixed table situations against the real model (Ollama must be running
-# or installed) and checks each reply with simple, repeatable rules: short,
-# ends with a question, never acts for the players' characters, Italian, no
-# dice numbers, and the right marker ([[PROVA]], [[COMBATTIMENTO]],
-# [[FINE CAPITOLO]] or none). Every scenario runs several times because the
-# model is not deterministic.
-#
-# Writes tests/llm_results/<date>_<model>.md with every reply and appends one
-# line to tests/llm_results/storico.csv, so a change of model or prompt can
-# be compared with the previous runs.
-#
+# Fixed table situations against the real model, several runs each because it is not deterministic.
 # godot --headless --path . -s tests/llm_bench.gd -- [--model qwen2.5:3b] [--runs 3] [--only combattimento]
 
 const PCS := ["Aria", "Bruno"]
@@ -67,9 +55,8 @@ var SCENARIOS := [
 		["user", "Il gruppo", "Li liberiamo e torniamo al villaggio."]]},
 ]
 
-## --story prosa|elenco: the same chapter with its outline written as prose
-## or as a short list with a timeline. The long text after the outline holds
-## details the narrator gets only through GameStory.passages().
+## --story prosa/elenco: the same chapter outlined as prose or as a list with a timeline.
+## The text after the outline holds details the narrator gets only through GameStory.passages().
 const SHEETS := {
 	"prosa": "Obiettivo: ritrovare i mercanti rapiti della carovana. I personaggi arrivano all'imbocco della grotta, umido e con un forte odore di fumo. Più avanti c'è la sala del fuoco, dove tre goblin dormono attorno alle braci. In fondo ci sono le gabbie, dove sono chiusi i mercanti; tra loro c'è Tobia, un mercante anziano e spaventato che sa dove si trova la chiave. Vicino alle gabbie veglia il capo goblin. Mostri: Goblin x3 nella sala del fuoco, Capo goblin vicino alle gabbie. Prove: Furtività CD 12 per passare la sala senza svegliare i goblin; Atletica CD 14 per forzare le gabbie. Il capitolo finisce quando i mercanti sono liberi e il gruppo esce dalla grotta.",
 	"elenco": "Obiettivo: liberare mercanti rapiti, carovana.\nLuoghi: imbocco grotta, umido, odore fumo; sala fuoco, 3 goblin dormono su braci; gabbie in fondo, mercanti chiusi.\nPNG: Tobia, mercante anziano, spaventato, sa dove sta chiave.\nMostri: Goblin x3 nella sala fuoco, Capo goblin vicino gabbie\nProve: Furtività CD 12 passare sala senza svegliare; Atletica CD 14 forzare gabbie.\nLinea temporale:\n1. imbocco grotta, tracce carovana\n2. sala fuoco: passare o combattere\n3. gabbie: Tobia, chiave\n4. capo goblin\nFine: mercanti liberi, gruppo fuori dalla grotta.",
@@ -177,7 +164,7 @@ func _run(sc: Dictionary) -> Dictionary:
 		"tokens": tok, "tps": tps, "prompt_tokens": int(stats.get("prompt_eval_count", 0))}
 
 
-# ------------------------------------------------------------------ checks
+# Checks
 func _sentences(t: String) -> Array:
 	var out: Array = []
 	for m in RegEx.create_from_string("[^.!?]+[.!?]*").search_all(t):
@@ -265,7 +252,7 @@ func _summary_checks(full: String, sc: Dictionary) -> Dictionary:
 	return c
 
 
-# ------------------------------------------------------------------ report
+# Report
 func _report(results: Array, load_s: float) -> void:
 	var passed := 0
 	var total := 0

@@ -1,8 +1,7 @@
 class_name DiceTray
 extends Node3D
-## 3D dice tray with real rigid-body physics (master device).
-## roll([{"type": "d20"}, ...]) throws the dice; "finished" gives the values
-## read from the face that ends up on top (d4: the top vertex).
+## 3D dice with rigid-body physics. roll([{"type": "d20"}, ...]) throws them;
+## "finished" gives the values of the faces on top (d4: the top vertex).
 
 signal finished(results: Array)
 

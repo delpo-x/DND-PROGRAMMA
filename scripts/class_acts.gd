@@ -1,8 +1,6 @@
 class_name ClassActs
-## Class features as buttons: they pay their own uses, roll what has to be
-## rolled and leave their mark, so nobody has to remember the sums.
-## Every one is an ordinary action of Actions; "cl=key" in the flags means that
-## `use` below does the work.
+## Class features as buttons: they pay their uses, roll and leave their mark.
+## Every one is an ordinary action; "cl=key" in the flags means that `use` below does the work.
 
 ## Animals to turn into: [key, name, highest challenge a druid needs (level),
 ##  Armour Class, hit points, speed in metres, attacks [name, bonus, dice, type, blows]]

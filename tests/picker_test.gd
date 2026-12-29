@@ -1,6 +1,5 @@
 extends SceneTree
-# Import buttons: every picker goes through main.open_file_dialog; the
-# picked file is read and checked before the callback runs.
+# Every import button goes through main.open_file_dialog, which reads and checks the file first.
 # godot --headless --path . -s tests/picker_test.gd
 
 var fails := 0

@@ -1,12 +1,7 @@
 class_name SheetImport
 extends RefCounted
-## Turns the text of a character-sheet PDF (see PdfText) into a character
-## dictionary compatible with Rules.merge_sheet. Works on Italian and English
-## sheets by looking for labels and the values next to / below them.
-## Fillable sheets (for example the PDF export of online character builders)
-## keep their values in form fields: those are read by field name and win
-## over what the page text suggests.
-## Everything is a best guess: the master reviews the sheet before saving.
+## Turns the text of a sheet PDF (PdfText) into a dictionary for Rules.merge_sheet, by labels and neighbours.
+## Form fields win over the page text. All of it is a best guess: the master reviews the sheet.
 
 const AB_LABELS := {
 	"FOR": ["Forza", "Strength", "FOR", "STR"],
@@ -56,7 +51,7 @@ func _parse(doc: Dictionary) -> Dictionary:
 	text = PdfText.plain_text(doc)
 	var ch := Rules.blank_character("")
 	var found: Array = []   # what was recognised, shown to the master
-	# ---- name: biggest text on the first page that isn't a generic title
+	# Name: biggest text on the first page that isn't a generic title
 	var best := {}
 	for it in items:
 		if int(it.p) > 0:
@@ -77,7 +72,7 @@ func _parse(doc: Dictionary) -> Dictionary:
 	var pl := _match1("(?im)\\b(?:giocatore|player(?: name)?)\\s*:\\s*([^\\t\\n|]+)")
 	if pl != "":
 		ch.player = pl.strip_edges().left(40)
-	# ---- race / class / level
+	# Race / class / level
 	var lvl := _match1("(?i)\\b(?:livello|level|liv\\.)\\s*(\\d{1,2})\\b")
 	if lvl == "":
 		lvl = _match1("(?i)\\b(?:" + "|".join(CLASSES) + ")\\s+(\\d{1,2})\\b")
@@ -110,14 +105,14 @@ func _parse(doc: Dictionary) -> Dictionary:
 		found.append("classe")
 	if ch.race != "":
 		found.append("razza")
-	# ---- proficiency bonus
+	# Proficiency bonus
 	var prof := _value("(?i)bonus (?:di )?competenza|proficiency bonus", "^\\+?(\\d)\\b")
 	if prof != "":
 		ch.prof = clampi(int(prof.trim_prefix("+")), 1, 9)
 		found.append("competenza")
 	else:
 		ch.prof = 2 + int((int(ch.level) - 1) / 4)
-	# ---- abilities and saves
+	# Abilities and saves
 	for a in Rules.ABILITIES:
 		var res := _ability(a)
 		if res.score > 0:
@@ -128,7 +123,7 @@ func _parse(doc: Dictionary) -> Dictionary:
 			ch.saves.append(a)
 	if ch.saves.size() > 0:
 		found.append("tiri salvezza")
-	# ---- hit points, armour class, speed, initiative
+	# Hit points, armour class, speed, initiative
 	var hp := _value("(?i)punti ferita(?: massimi| max)?|hit points?(?: maximum)?|\\bpf\\b|\\bhp\\b", "^(\\d{1,3})\\b")
 	if hp != "":
 		ch.hp_max = clampi(int(hp), 1, 999)
@@ -150,7 +145,7 @@ func _parse(doc: Dictionary) -> Dictionary:
 	var ini := _value("(?i)iniziativa|initiative", "^([+-]?\\d{1,2})\\b")
 	if ini != "":
 		ch.init_bonus = clampi(int(ini) - Rules.mod(ch.ab.DES), -20, 20)
-	# ---- skills
+	# Skills
 	for sid in SKILL_ALIASES:
 		for alias in SKILL_ALIASES[sid]:
 			var m := _re("(?i)(?<![\\p{L}])" + _esc(alias) + "\\s*(?:\\([A-Za-z]{3}\\))?\\s*[:=]?\\s*([+-]\\d{1,2})\\b").search(text)
@@ -165,11 +160,11 @@ func _parse(doc: Dictionary) -> Dictionary:
 				break
 	if ch.skills.size() > 0:
 		found.append("abilità")
-	# ---- attacks
+	# Attacks
 	ch.attacks = _attacks()
 	if ch.attacks.size() > 0:
 		found.append("attacchi")
-	# ---- notes: the whole sheet as text, for reference
+	# Notes: the whole sheet as text, for reference
 	var lines := PackedStringArray()
 	var footer := _re("(?i)^(page|pagina)\\s*\\d+\\s*(of|di)\\s*\\d+$")
 	for ln in text.split("\n"):
@@ -183,7 +178,7 @@ func _parse(doc: Dictionary) -> Dictionary:
 	return {"char": ch, "found": found}
 
 
-# ------------------------------------------------------------ form fields
+# Form fields
 ## Ability names as they appear in field names (lower case, letters only).
 const AB_KEYS := {
 	"FOR": ["str", "strength", "for", "forza"], "DES": ["dex", "dexterity", "des", "destrezza"],
@@ -297,9 +292,8 @@ func _apply_fields(fields: Dictionary, ch: Dictionary, found: Array) -> void:
 	# saving throws and skills: proficiency read from the total bonus
 	var saves: Array = []
 	var save_fields := false
-	# some exports also mark the proficiency next to the total ("StrProf" = "•",
-	# "AthleticsProf" = "P", "E" for expertise, "H" for half): when the marks
-	# are there they win over the totals, which magic items can raise
+	# Some exports mark the proficiency too ("StrProf" = "•", "AthleticsProf" = "P", "E" expertise, "H" half).
+	# The marks win over the totals, which magic items can raise.
 	var save_marks := {}
 	for a in AB_KEYS:
 		for alias in AB_KEYS[a]:
@@ -435,10 +429,8 @@ func _apply_fields(fields: Dictionary, ch: Dictionary, found: Array) -> void:
 		ch.notes = ("Importato da PDF compilabile.\n" + "\n\n".join(notes)).left(4000)
 
 
-## Spell list of a D&D Beyond export: "spellHeader1" = "=== 1st LEVEL ===" opens
-## a level, then "spellName2" = "Hunter's Mark" and "spellPrepared2" = "P"
-## (prepared) or "O" (always ready, cantrips). The fields come in page order,
-## so each name belongs to the last header before it. Duplicates are dropped.
+## D&D Beyond export: "spellHeader1" = "=== 1st LEVEL ===" opens a level, "spellPrepared2" = "P" or "O".
+## The fields come in page order, so each name belongs to the last header before it.
 static func _spells(fields: Dictionary) -> Array:
 	var out: Array = []
 	var seen := {}

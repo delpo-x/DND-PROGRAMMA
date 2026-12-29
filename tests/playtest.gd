@@ -1,17 +1,5 @@
 extends SceneTree
-# A whole evening of Dnd The Game played by itself: the real local narrator
-# and four players, each played by the same local model with their own
-# character, temper and memory (they only know what was said at the table,
-# plus their own secrets). Fights are played by simple rules on the battle
-# map: walk to the nearest enemy, Scatto when too far, Rialzati when prone,
-# attack.
-#
-# It measures what can be counted (times, length, markers, checks, fights,
-# reading adapted or skipped, secrets, names the narrator invents, how much a
-# reply picks up the player's words) and writes the whole evening to
-# tests/llm_results/<date>_partita.md so a person can judge the rest:
-# coherence, quotes, how the story bends to the players' choices.
-#
+# A whole evening of Dnd The Game: the real narrator and four players acted by the same local model.
 # godot --headless --path . -s tests/playtest.gd -- [--minutes 60] [--model gemma4:e4b-it-q4_K_M]
 
 const STOP := ["della", "delle", "degli", "nella", "nelle", "sulla", "dalla", "questo", "questa", "quello", "quella",
@@ -118,7 +106,7 @@ func _pc(name: String) -> Dictionary:
 	return {}
 
 
-# ------------------------------------------------------------------ the table
+# The table
 func _idle() -> bool:
 	var tag: String = g.narrator.current_tag()
 	return (not g.narrator.busy or tag == "prep") and not g._reading and not g._adapting and g.checks.is_empty() \
@@ -201,7 +189,7 @@ func _log(who: String, text: String, kind: String) -> void:
 	tlog.append({"t": now_s(), "who": who, "text": text, "kind": kind})
 
 
-# ---------------------------------------------------------------- the players
+# The players
 func _player_turn() -> void:
 	# who speaks: the one the master named last, else the next one around
 	var last_master := ""
@@ -285,7 +273,7 @@ func _ask_player(p: Dictionary, me: Dictionary) -> String:
 	return t.trim_suffix("\"").trim_suffix("»").strip_edges().left(300)
 
 
-# ----------------------------------------------------------------- the fights
+# The fights
 func _fight_step() -> void:
 	var st: GameState = g.state
 	var cur: Dictionary = st.current_combatant()
@@ -377,7 +365,7 @@ func _walk_to(cid: String, tid: String) -> void:
 			return
 
 
-# ------------------------------------------------------------- the measures
+# The measures
 func _on_master(full: String, ok: bool, tag: String) -> void:
 	var ms := Time.get_ticks_msec() - _busy_since if _busy_since > 0 else -1
 	var first := _first_ms

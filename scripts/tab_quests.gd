@@ -62,10 +62,10 @@ func _check_row(q: Dictionary, c: Dictionary) -> Control:
 	var res := "In attesa"
 	var col := UI.DIM
 	if c.result == "success":
-		res = "RIUSCITA"
+		res = "Riuscita"
 		col = UI.GREEN
 	elif c.result == "fail":
-		res = "FALLITA"
+		res = "Fallita"
 		col = UI.RED
 	var target := "chiunque"
 	if str(c.target) != "":

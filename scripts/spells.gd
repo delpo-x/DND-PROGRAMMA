@@ -1,51 +1,6 @@
 class_name Spells
-## Every spell of the Player's Handbook 2024, levels 0 to 9, with what it does
-## to the rolls. Numbers checked against the System Reference Document 5.2
-## (CC-BY-4.0, Wizards of the Coast) for the spells that are in it; the notes
-## are reminders written for this app, not the text of the book.
-##
-## [names (Italian first, then other translations and English), level, mode,
-##  save, damage, type, half, condition, targets (0 = area or many),
-##  concentration, upcast, flags, note, casting time, range in metres, area]
-## mode: attack, save, auto (always hits), heal, effect
-## casting time: A action, B bonus action, R reaction, L a minute or more
-## range: 0 = oneself, 1.5 = touch, -1 = no limit
-## area: shape and size in metres, "circle6" "cone9" "square6" "beam30"
-## flags:
-##   scale / beams   cantrip: dice / rays grow at 5th, 11th and 17th level
-##   times3          three darts or rays; upt / upn = one more dart / target per slot
-##   mod             adds the spellcasting ability; drain; touch = melee attack
-##   multi           one attack against each target
-##   d2=2d6_Fuoco    second damage; hs=FOR:Prono a hit also asks for a save
-##   blast=DES:2d6:Freddo:1d6   burst around the target (save, dice, type, upcast)
-##   m=bless         effect of Marks.KINDS left on the target
-##   rep, rep=COS    the target tries again at the end of its turns
-##   then=X          condition at the second failure; wake = damage ends it
-##   t=mine|start|its   the condition ends with the caster's next turn, when it
-##                   starts, or with the target's next turn
-##   again=A|B|0     while it lasts it can be used again without a slot, as an
-##                   action, a bonus action or for free; next=1d12 its damage then
-##   push=3          metres pushed away (negative = pulled)
-##   temp            temporary hit points; revive, stable, cure=all, cure1=first
-##   self            the area starts from the caster; foe = meant for enemies
-##   z=enter,end     the area stays on the map (Zones) and strikes whoever
-##                   enters it, starts or ends a turn there ("none": it only
-##                   changes the ground); zs=2d6:Freddo damage at the start of
-##                   a turn, steps=2d4:Perforante for every square crossed
-##   rough fog dark silence solid lamp   what the area does to the squares
-##   follow          it moves with the caster; halve = foes inside are slower;
-##                   drift = it moves 3 m away every turn; foes = spares friends
-##   friends         every friend inside the area, no need to pick them
-##   dot=1d6:Fuoco:start:0:COS:1d6   damage later on: dice ("=" the spell's
-##                   own), type, when (start or end of its turns, mine), how many
-##                   times (0 = as long as it lasts), save that stops it, upcast
-##   fail=4d10:Psichico   damage at every failed new save
-##   tele=9          the caster may then move that many metres on the map
-##   sum=beast       creatures of Summons; pick=beast a choice of PICKS
-##   gone, ctrl      the target leaves the map / fights for the caster
-##   only=umanoid, dis=costrutt   kinds of creature it works on / that save worse
-##   fight           whoever is already fighting saves with advantage
-##   cl=...          see ClassActs
+## Spells of levels 0 to 9; numbers checked against the SRD 5.2 (CC-BY-4.0, Wizards of the Coast).
+## Notes are reminders written for this app. Columns and flags are listed in docs/DATI.md.
 
 const LIST: Array = [
 	# cantrips

@@ -1,7 +1,5 @@
 extends SceneTree
-# Dnd The Game with the real local narrator (Ollama must be installed, with
-# the model in the settings). Prints the reply, its markers and the time.
-# Slow on a PC without a big graphics card: run it by hand.
+# Dnd The Game with the real local narrator (Ollama). Slow without a big graphics card: run it by hand.
 # godot --headless --path . -s tests/game_llm_test.gd
 
 func _init() -> void:

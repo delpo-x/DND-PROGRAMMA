@@ -1,8 +1,6 @@
 extends SceneTree
-# Serves a combat where it's a wizard's turn, to try the phone turn panel:
+# Serves a combat on a wizard's turn, to try the phone panel at /giocatore?char=<printed id>. Saves nothing.
 # godot --path . -s tests/turn_phone.gd -- --serve-for 600
-# then open http://127.0.0.1:8080/giocatore?char=<printed id>
-# Test mode: the app saves nothing while --serve-for is given.
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
