@@ -76,10 +76,11 @@ func _init() -> void:
 		if m.get("t") == "state":
 			view = m.s
 	_check("spectator gets the shared-screen view", view.has("init") and view.has("log") and not view.has("me") and not view.has("requests"), view.keys())
-	var listed := false
-	for c in app.net.client_list():
-		listed = true
-	_check("spectator not listed for the master", not listed)
+	# by peer: a browser tab left open on this port may connect too, and is rightly listed
+	var watchers: Array = app.net.clients.keys().filter(func(id): return app.net.clients[id].role == "spectator")
+	var listed: Array = app.net.client_list().map(func(c): return c.peer)
+	_check("spectator connected", not watchers.is_empty())
+	_check("spectator not listed for the master", not watchers.any(func(id): return id in listed), listed)
 	var log_before: int = st.data.log.size()
 	var hp_before := int(a.hp)
 	for bad in [{"t": "roll", "dice": [{"s": 20, "v": 20, "drop": false}], "mod": 0, "kind": "Libero"},

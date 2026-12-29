@@ -22,7 +22,10 @@ Pagine del telefono e dello schermo condiviso:
 - ogni campo, menu e casella ha un nome per i lettori di schermo; le icone decorative sono nascoste;
 - pulsanti di scelta con `aria-pressed`, scheda attiva con `aria-current`, finestre con ruolo `dialog`, fuoco sul primo comando e ritorno del fuoco alla chiusura, Esc per annullare;
 - avvisi, risultato dei dadi e cambio di turno annunciati (`aria-live`), stato del collegamento anche a parole;
-- comandi di almeno 44 px di altezza e caselle di spunta di 24×24 px, fuoco da tastiera sempre visibile, animazioni ridotte con `prefers-reduced-motion`, zoom del telefono libero.
+- comandi di almeno 44 px di altezza e caselle di spunta di 24×24 px, fuoco da tastiera sempre visibile, animazioni ridotte con `prefers-reduced-motion`, zoom del telefono libero;
+- larghezze da 320 a 956 px, in verticale e in orizzontale, senza scorrimento laterale, anche con la spaziatura del testo aumentata (1.4.12). La misura di riferimento è 402×874, l'iPhone 18 Pro.
+
+Questi valori li misura `tests/phone_audit.js` su ogni scheda della pagina del telefono, in Chrome con lo schermo emulato. Non sostituisce una prova con VoiceOver o TalkBack su un telefono vero.
 
 App master e Dnd The Game: testo secondario a 4.5:1, bordi dei campi a 3:1, tutti i comandi raggiungibili con Tab e attivabili con Invio o Spazio, contorno chiaro sul comando che ha il fuoco, stato dei telefoni scritto e non solo colorato.
 

@@ -24,7 +24,7 @@ html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); f
 body { min-height: 100vh; min-height: 100dvh; }
 h1, h2, h3 { font-family: var(--display); font-weight: 600; color: #fff; text-wrap: balance; line-height: 1.2; }
 h1 { font-size: 28px; margin: 22px 0 10px; } h2 { font-size: 22px; margin: 26px 0 8px; } h3 { font-size: 18px; margin: 18px 0 8px; }
-button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--edge); border-radius: var(--r-m); padding: 10px 14px; min-height: 48px; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background-color .12s ease-out, border-color .12s ease-out; }
+button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--edge); border-radius: var(--r-m); padding: 10px 14px; min-height: 48px; min-width: 44px; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background-color .12s ease-out, border-color .12s ease-out; }
 a[href], button, summary, select, label[for], label:has(input[type=checkbox], input[type=radio]), input[type=checkbox], input[type=radio], [role=button] { cursor: pointer; }
 @media (hover: hover) { button:hover:not(:disabled), a.btnlink:hover, #exitBtn:hover { border-color: var(--text); } }
 button:active, a.btnlink:active, #exitBtn:active { background: var(--line); }
@@ -96,8 +96,16 @@ button.insp { width: 100%; margin-top: 10px; color: var(--accent); border-color:
 .skillrow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .skillrow .nm { flex: 1; } .skillrow .v { width: 44px; text-align: right; font-weight: bold; color: #fff; }
 .skillrow select { width: 130px; min-height: 44px; padding: 6px; }
-.hpctl { display: flex; align-items: center; gap: 8px; }
+.hpctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hpctl .val { font-size: 30px; font-weight: bold; min-width: 90px; text-align: center; font-family: var(--display); }
+/* narrow phones: the hit points sit above their four buttons, skills and saves wrap */
+@media (max-width: 370px) {
+  .hpctl .val { order: -1; flex: 1 0 100%; } .hpctl button { flex: 1; }
+  .skillrow { flex-wrap: wrap; } .skillrow .nm { flex: 1 1 110px; min-width: 0; overflow-wrap: anywhere; } .skillrow .v { width: auto; min-width: 44px; }
+  .seg { flex-wrap: wrap; } .seg button { flex: 1 1 auto; padding-inline: 6px; }
+  #tabs button { flex: 1 1 auto; padding-inline: 0; }
+}
+@media (max-width: 350px) { .abil { grid-template-columns: repeat(2, 1fr); } }
 .init-item { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: var(--r-m); background: var(--panel); margin: 8px 0; border: 1px solid var(--line); font-size: 19px; transition: background-color .35s, border-color .35s; }
 .init-item.me { border-color: var(--blue); }
 .init-item.cur { background: var(--panel2); border-color: var(--accent); }
